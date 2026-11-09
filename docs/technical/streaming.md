@@ -148,7 +148,10 @@ publisher stop + new session resumed the video on the **same** viewer connection
 `viewer.joined`); a clean publisher close is reported at once; a publisher that vanishes without
 closing (killed process, lost Wi-Fi) is dropped after ~30 s (ICE consent timeout + 5 s grace).
 
-Not yet measured: a real iPhone (Safari, H.264 vs VP8) and a real webcam in Chrome.
+Real-device check (Nov 9, office LAN, run by Jason): a real camera streamed through the phone app
+(server received 720×1280 @ 30 fps, portrait) and the dashboard showed 360×640 @ 15.0 fps; phone
+Stop/Start, dashboard refresh and two dashboard tabs all recovered without restarting the backend.
+Backend CPU with a real camera and the iPhone's codec choice (H.264 vs VP8) are not recorded yet.
 
 ## Tests
 
