@@ -13,11 +13,13 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import system
+from app.api import events, sessions, stream, system
 from app.core.config import Settings, get_settings
+from app.core.events import EventBus
 from app.core.logging import configure_logging
 from app.database.session import create_engine, create_session_factory
 from app.storage.s3 import S3Storage
+from app.streaming.manager import StreamManager
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +40,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             bucket=settings.s3_bucket,
         )
         state.models_loaded = {}  # filled as each model module is added
-        psutil.cpu_percent(interval=None)  # prime the CPU counter for /status
+        state.bus = EventBus()
+        state.streams = StreamManager(settings, state.bus)
+        state.streams.start()
+        state.process = psutil.Process()
+        psutil.cpu_percent(interval=None)  # prime the CPU counters for /status
+        state.process.cpu_percent(interval=None)
         logger.info(
             "backend %s started: strategy=%s provider=%s device=%s",
             __version__,
@@ -49,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await state.streams.shutdown()  # close every peer connection
             await state.engine.dispose()
             logger.info("backend stopped")
 
@@ -57,6 +65,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.dependency_overrides[get_settings] = lambda: settings
     app.include_router(system.router)
+    app.include_router(sessions.router)
+    app.include_router(stream.router)
+    app.include_router(events.router)
     return app
 
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app import __version__
-from app.core.config import Settings, Strategy, Thresholds, get_settings
+from app.core.config import IceServer, Settings, Strategy, Thresholds, get_settings
 from app.database.session import ping as ping_database
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -26,7 +26,8 @@ class CheckResult(BaseModel):
 
 
 class Resources(BaseModel):
-    cpu_percent: float
+    cpu_percent: float  # whole machine, % of all cores
+    process_cpu_percent: float  # this backend process, % of all cores
     ram_used_mb: int
     ram_total_mb: int
     gpu: str | None = None  # filled in once a CUDA model is loaded
@@ -52,6 +53,7 @@ class SystemConfig(BaseModel):
     server_sample_fps: float
     frame_retention_minutes: int
     thresholds: Thresholds
+    ice_servers: list[IceServer]
 
 
 def get_probes(request: Request) -> dict[str, Probe]:
@@ -94,6 +96,9 @@ async def system_status(
         queue_depth=0,  # analysis queue arrives with the processing module
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
+            process_cpu_percent=round(
+                state.process.cpu_percent(interval=None) / (psutil.cpu_count() or 1), 1
+            ),
             ram_used_mb=mem.used // 2**20,
             ram_total_mb=mem.total // 2**20,
         ),
@@ -108,4 +113,5 @@ async def system_config(settings: Annotated[Settings, Depends(get_settings)]) ->
         server_sample_fps=settings.server_sample_fps,
         frame_retention_minutes=settings.frame_retention_minutes,
         thresholds=settings.thresholds,
+        ice_servers=settings.ice_servers,
     )

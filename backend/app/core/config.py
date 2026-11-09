@@ -35,6 +35,14 @@ class Thresholds(BaseModel):
     retrieval_top_k: int = 5
 
 
+class IceServer(BaseModel):
+    """One STUN/TURN server (same shape as the browser's RTCIceServer)."""
+
+    urls: str | list[str]
+    username: str | None = None
+    credential: str | None = None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=REPO_ROOT / ".env",
@@ -69,6 +77,19 @@ class Settings(BaseSettings):
     server_sample_fps: float = Field(default=2.0, gt=0)
     frame_retention_minutes: int = Field(default=30, gt=0)
     thresholds: Thresholds = Thresholds()
+
+    # live streaming (WebRTC)
+    # LAN only: host candidates are enough, so no ICE servers by default.
+    # Env example: ICE_SERVERS='[{"urls": "stun:stun.l.google.com:19302"}]'
+    ice_servers: list[IceServer] = []
+    # Viewer (dashboard) copies are downscaled so the long side is at most this many pixels
+    # (landscape 640x360, portrait 360x640) and rate-limited before encoding. The frame
+    # grabber always keeps full-resolution frames.
+    viewer_max_width: int = Field(default=640, ge=160)
+    viewer_fps: float = Field(default=15.0, gt=0, le=60)
+    stream_stats_interval_s: float = Field(default=2.0, gt=0)
+    # A peer connection stuck in "disconnected" this long is closed.
+    peer_disconnect_timeout_s: float = Field(default=5.0, gt=0)
 
     # TLS (paths relative to the repository root)
     tls_cert: str = "infrastructure/certs/server.pem"

@@ -15,6 +15,10 @@ asyncpg==0.32.0
 alembic==1.20.1
 pgvector==0.5.1
 
+# live streaming (WebRTC)
+aiortc==1.16.0
+av==18.1.0
+
 # storage
 boto3==1.43.126
 
