@@ -21,6 +21,7 @@ export interface SystemConfig {
   server_sample_fps: number
   frame_retention_minutes: number
   thresholds: Thresholds
+  ice_servers: RTCIceServer[]
 }
 
 const STRATEGIES: readonly Strategy[] = ['server_only', 'hybrid', 'hybrid_ai']

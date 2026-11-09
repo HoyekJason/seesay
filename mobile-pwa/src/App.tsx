@@ -1,41 +1,143 @@
-// Day 1 screen: proves the iPhone reaches the server over trusted HTTPS.
-// Camera, streaming, filtering, detection and voice are added module by module.
-import { useEffect, useState } from 'react'
+// Phone screen: one large Start/Stop button, a camera preview and a spoken-friendly status line.
+// Start = open the rear camera, create a session, publish over WebRTC (auto-reconnects).
+// Stop = close the connection, release the camera and the screen wake lock.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchSystemConfig, type SystemConfig } from './api/system.ts'
+import { CameraError, cameraErrorMessage, cameraPreflight, openRearCamera } from './camera/camera.ts'
+import { ScreenWakeLock } from './camera/wakeLock.ts'
+import { loadDeviceId, saveDeviceId } from './streaming/device.ts'
+import { StreamPublisher, type PublisherState } from './streaming/publisher.ts'
+import { createSession } from './streaming/signaling.ts'
 
-type ServerState =
-  | { kind: 'loading' }
-  | { kind: 'ok'; config: SystemConfig }
+type Phase =
+  | { kind: 'idle'; message: string }
+  | { kind: 'starting'; message: string }
+  | { kind: 'streaming'; message: string; live: boolean }
   | { kind: 'error'; message: string }
 
+const preflight = cameraPreflight()
+
+function describe(state: PublisherState): Phase {
+  switch (state.kind) {
+    case 'connecting':
+      return { kind: 'streaming', live: false, message: state.attempt > 0 ? 'Reconnecting…' : 'Connecting to the server…' }
+    case 'live':
+      return { kind: 'streaming', live: true, message: 'Streaming. The camera is live.' }
+    case 'reconnecting':
+      return {
+        kind: 'streaming',
+        live: false,
+        message: `Connection lost. Reconnecting in ${Math.round(state.delayMs / 1000)} s (attempt ${state.attempt}).`,
+      }
+    case 'fatal':
+      return { kind: 'error', message: state.message }
+  }
+}
+
 export default function App() {
-  const [server, setServer] = useState<ServerState>({ kind: 'loading' })
-  const secure = window.isSecureContext
-  const hasCamera = Boolean(navigator.mediaDevices?.getUserMedia)
+  const [config, setConfig] = useState<SystemConfig | null>(null)
+  const [serverError, setServerError] = useState<string | null>(null)
+  const [phase, setPhase] = useState<Phase>(
+    preflight ? { kind: 'error', message: cameraErrorMessage(preflight) } : { kind: 'idle', message: 'Ready. Press Start.' },
+  )
+  const [resolution, setResolution] = useState<string | null>(null)
+
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const publisherRef = useRef<StreamPublisher | null>(null)
+  const wakeLockRef = useRef(new ScreenWakeLock())
 
   useEffect(() => {
     fetchSystemConfig()
-      .then((config) => setServer({ kind: 'ok', config }))
-      .catch((err: unknown) =>
-        setServer({ kind: 'error', message: err instanceof Error ? err.message : String(err) }),
-      )
+      .then(setConfig)
+      .catch((err: unknown) => setServerError(err instanceof Error ? err.message : String(err)))
   }, [])
+
+  const release = useCallback(() => {
+    publisherRef.current?.stop()
+    publisherRef.current = null
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+    if (videoRef.current) videoRef.current.srcObject = null
+    setResolution(null)
+    void wakeLockRef.current.release()
+  }, [])
+
+  useEffect(() => release, [release]) // stop everything if the page unmounts
+
+  const start = useCallback(async () => {
+    setPhase({ kind: 'starting', message: 'Opening the camera…' })
+    try {
+      const stream = await openRearCamera()
+      streamRef.current = stream
+      if (videoRef.current) videoRef.current.srcObject = stream
+
+      const track = stream.getVideoTracks()[0]
+      const s = track?.getSettings()
+      if (s?.width && s.height) setResolution(`${s.width}×${s.height}${s.frameRate ? ` @ ${Math.round(s.frameRate)} fps` : ''}`)
+      track?.addEventListener('ended', () => {
+        release()
+        setPhase({ kind: 'error', message: 'The camera stopped. Press Start again.' })
+      })
+
+      setPhase({ kind: 'starting', message: 'Starting a session…' })
+      const session = await createSession(loadDeviceId())
+      saveDeviceId(session.device_id)
+      if (!streamRef.current) return // stopped while waiting
+
+      const publisher = new StreamPublisher(stream, session.id, config?.ice_servers ?? [], (state) => {
+        if (state.kind === 'fatal') release()
+        setPhase(describe(state))
+      })
+      publisherRef.current = publisher
+      publisher.start()
+      void wakeLockRef.current.acquire()
+    } catch (err) {
+      release()
+      const message =
+        err instanceof CameraError
+          ? err.message
+          : `Could not reach the server: ${err instanceof Error ? err.message : String(err)}`
+      setPhase({ kind: 'error', message })
+    }
+  }, [config, release])
+
+  const stop = useCallback(() => {
+    release()
+    setPhase({ kind: 'idle', message: 'Stopped. Press Start to stream again.' })
+  }, [release])
+
+  const running = phase.kind === 'starting' || phase.kind === 'streaming'
+  const statusClass = phase.kind === 'error' ? 'bad' : phase.kind === 'streaming' && phase.live ? 'ok' : ''
 
   return (
     <main>
       <h1>Describe the World</h1>
-      <ul aria-live="polite">
-        <li className={secure ? 'ok' : 'bad'}>
-          {secure ? 'Secure connection.' : 'Not secure: install and trust the certificate.'}
+
+      <button
+        type="button"
+        className={`main-button ${running ? 'stop' : 'start'}`}
+        onClick={running ? stop : () => void start()}
+        disabled={preflight !== null}
+      >
+        {running ? 'Stop' : 'Start'}
+      </button>
+
+      <p role="status" aria-live="polite" className={`status ${statusClass}`}>
+        {phase.message}
+      </p>
+
+      <video ref={videoRef} className="preview" autoPlay muted playsInline hidden={!running} aria-label="Camera preview" />
+
+      <ul className="details">
+        <li>
+          {serverError
+            ? `Server not reachable: ${serverError}`
+            : config
+              ? `Server connected. Mode: ${config.strategy}.`
+              : 'Contacting the server…'}
         </li>
-        <li className={hasCamera ? 'ok' : 'bad'}>
-          {hasCamera ? 'Camera available.' : 'Camera not available on this connection.'}
-        </li>
-        <li className={server.kind === 'ok' ? 'ok' : server.kind === 'error' ? 'bad' : ''}>
-          {server.kind === 'loading' && 'Contacting the server…'}
-          {server.kind === 'ok' && `Server connected. Mode: ${server.config.strategy}.`}
-          {server.kind === 'error' && `Server not reachable: ${server.message}`}
-        </li>
+        {resolution && <li>Camera: {resolution}</li>}
       </ul>
     </main>
   )
