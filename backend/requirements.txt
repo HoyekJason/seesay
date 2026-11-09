@@ -1,0 +1,27 @@
+# Backend skeleton dependencies (Python 3.11), pinned to the versions verified on Day 1.
+# ML / streaming packages (aiortc, opencv, ultralytics, easyocr, sentence-transformers,
+# faster-whisper, google-genai) are added by the module that first uses them.
+
+# web
+fastapi==0.162.2
+uvicorn[standard]==0.54.0
+pydantic==2.14.3
+pydantic-settings==2.16.2
+python-multipart==0.0.33
+
+# database
+sqlalchemy[asyncio]==2.1.8
+asyncpg==0.32.0
+alembic==1.20.1
+pgvector==0.5.1
+
+# storage
+boto3==1.43.126
+
+# system status
+psutil==7.2.2
+
+# dev / test
+pytest==9.2.0
+httpx==0.28.1
+ruff==0.17.4

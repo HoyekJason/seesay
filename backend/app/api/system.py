@@ -1,0 +1,111 @@
+"""System endpoints: health/status for the dashboard and runtime config for the phone."""
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Literal
+
+import psutil
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel
+
+from app import __version__
+from app.core.config import Settings, Strategy, Thresholds, get_settings
+from app.database.session import ping as ping_database
+
+router = APIRouter(prefix="/api/system", tags=["system"])
+
+Probe = Callable[[], Awaitable[float]]
+PROBE_TIMEOUT_S = 3.0
+
+
+class CheckResult(BaseModel):
+    ok: bool
+    latency_ms: float | None = None
+    detail: str | None = None
+
+
+class Resources(BaseModel):
+    cpu_percent: float
+    ram_used_mb: int
+    ram_total_mb: int
+    gpu: str | None = None  # filled in once a CUDA model is loaded
+
+
+class SystemStatus(BaseModel):
+    status: Literal["ok", "degraded"]
+    version: str
+    uptime_s: float
+    strategy: Strategy
+    vision_provider: str
+    device: str
+    models_loaded: dict[str, bool]
+    queue_depth: int
+    resources: Resources
+    checks: dict[str, CheckResult]
+
+
+class SystemConfig(BaseModel):
+    """What the phone needs to pick its processing path."""
+
+    strategy: Strategy
+    server_sample_fps: float
+    frame_retention_minutes: int
+    thresholds: Thresholds
+
+
+def get_probes(request: Request) -> dict[str, Probe]:
+    """Dependency: async health probes for external services (overridden in tests)."""
+    state = request.app.state
+    return {
+        "database": lambda: ping_database(state.engine),
+        "storage": state.storage.ping,
+    }
+
+
+async def _run_probe(probe: Probe) -> CheckResult:
+    try:
+        async with asyncio.timeout(PROBE_TIMEOUT_S):
+            latency = await probe()
+        return CheckResult(ok=True, latency_ms=round(latency, 1))
+    except Exception as exc:  # report, never raise: status must answer even when deps are down
+        return CheckResult(ok=False, detail=f"{type(exc).__name__}: {exc}"[:200])
+
+
+@router.get("/status", response_model=SystemStatus)
+async def system_status(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    probes: Annotated[dict[str, Probe], Depends(get_probes)],
+) -> SystemStatus:
+    names = list(probes)
+    results = await asyncio.gather(*(_run_probe(probes[n]) for n in names))
+    checks = dict(zip(names, results, strict=True))
+    mem = psutil.virtual_memory()
+    state = request.app.state
+    return SystemStatus(
+        status="ok" if all(c.ok for c in checks.values()) else "degraded",
+        version=__version__,
+        uptime_s=round(time.monotonic() - state.started_at, 1),
+        strategy=settings.strategy,
+        vision_provider=settings.vision_provider,
+        device=settings.device,
+        models_loaded=dict(state.models_loaded),
+        queue_depth=0,  # analysis queue arrives with the processing module
+        resources=Resources(
+            cpu_percent=psutil.cpu_percent(interval=None),
+            ram_used_mb=mem.used // 2**20,
+            ram_total_mb=mem.total // 2**20,
+        ),
+        checks=checks,
+    )
+
+
+@router.get("/config", response_model=SystemConfig)
+async def system_config(settings: Annotated[Settings, Depends(get_settings)]) -> SystemConfig:
+    return SystemConfig(
+        strategy=settings.strategy,
+        server_sample_fps=settings.server_sample_fps,
+        frame_retention_minutes=settings.frame_retention_minutes,
+        thresholds=settings.thresholds,
+    )
