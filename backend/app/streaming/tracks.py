@@ -19,6 +19,7 @@ from uuid import UUID
 
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from av import VideoFrame
+from av.video.reformatter import VideoReformatter
 
 if TYPE_CHECKING:
     from app.streaming.manager import StreamManager
@@ -33,16 +34,45 @@ def target_size(width: int, height: int, max_side: int) -> tuple[int, int]:
     return max(2, int(width * scale) // 2 * 2), max(2, int(height * scale) // 2 * 2)
 
 
-def scale_frame(frame: VideoFrame, max_side: int) -> VideoFrame:
-    """Return a NEW yuv420p frame no larger than `max_side` (the source frame is shared with
-    other relay consumers and must never be mutated)."""
+def scale_frame(frame: VideoFrame, max_side: int, reformatter: VideoReformatter) -> VideoFrame:
+    """Return a NEW yuv420p frame no larger than `max_side`.
+
+    The source frame is shared by every relay consumer, possibly in other threads, so it must
+    never be mutated — and `frame.reformat()` must NOT be used: PyAV caches one swscale context
+    on the frame object, and two threads scaling the same frame through it crash the process
+    (access violation in swscale). Each caller passes its own `reformatter` instead.
+    """
     width, height = target_size(frame.width, frame.height, max_side)
-    out = frame.reformat(width=width, height=height, format="yuv420p")
+    out = reformatter.reformat(frame, width=width, height=height, format="yuv420p")
     if out is frame:  # PyAV returns the same object when nothing changes: copy it
         out = VideoFrame(width, height, "yuv420p")
         for dst, src in zip(out.planes, frame.planes, strict=True):
             dst.update(bytes(src))
     return out
+
+
+class FramePacer:
+    """Picks which source frames to forward to reach a target rate.
+
+    Sending slots follow a fixed schedule (next slot = previous slot + interval), not "time since
+    the last frame sent", so source jitter does not lower the output rate: a jittery 30 fps
+    source gives a steady 15 fps. A frame up to a quarter interval early still takes its slot.
+    After a gap (no frames for more than one interval) the schedule restarts, so it never bursts.
+    """
+
+    def __init__(self, fps: float) -> None:
+        self._interval = 1.0 / fps
+        self._early = self._interval / 4
+        self._next_due: float | None = None
+
+    def should_send(self, now: float) -> bool:
+        if self._next_due is not None and now < self._next_due - self._early:
+            return False
+        if self._next_due is None or now - self._next_due > self._interval:
+            self._next_due = now + self._interval  # first frame, or catching up after a gap
+        else:
+            self._next_due += self._interval
+        return True
 
 
 class ForwardingTrack(MediaStreamTrack):
@@ -60,11 +90,12 @@ class ForwardingTrack(MediaStreamTrack):
         self._manager = manager
         self._session_id = session_id
         self._max_side = max_side
-        self._min_interval = 1.0 / fps
+        self._pacer = FramePacer(fps)
+        # Own scaler per viewer: never shared across threads (see scale_frame).
+        self._reformatter = VideoReformatter()
         self._source: MediaStreamTrack | None = None
         self._generation = -1
         self._start = time.monotonic()
-        self._last_sent: float | None = None
         self.frames_sent = 0
 
     def _drop_source(self) -> None:
@@ -91,12 +122,10 @@ class ForwardingTrack(MediaStreamTrack):
                 continue
 
             now = time.monotonic()
-            # 0.9: tolerate jitter so a 30 fps source gives a steady 15 fps, not 10.
-            if self._last_sent is not None and now - self._last_sent < self._min_interval * 0.9:
+            if not self._pacer.should_send(now):
                 continue
-            self._last_sent = now
 
-            out = await asyncio.to_thread(scale_frame, frame, self._max_side)
+            out = await asyncio.to_thread(scale_frame, frame, self._max_side, self._reformatter)
             out.pts = int((now - self._start) * VIDEO_CLOCK_RATE)
             out.time_base = VIDEO_TIME_BASE
             self.frames_sent += 1

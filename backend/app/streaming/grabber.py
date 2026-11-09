@@ -5,6 +5,11 @@ MediaRelay subscription: if this consumer is slow, the relay drops frames for it
 queueing them, so it can never slow down the viewers. No conversion happens here — callers
 convert the frame (e.g. to an ndarray) themselves, off the event loop.
 
+WARNING for callers: the frame object is shared with the viewer tracks, which scale it in worker
+threads. Never call `frame.reformat()` / `frame.to_ndarray(...)` with a format or size change on
+it from another thread — PyAV caches one swscale context on the frame and concurrent use crashes
+the process. Use your own `av.video.reformatter.VideoReformatter` (see streaming/tracks.py).
+
 Nothing is written to disk: the live stream is never recorded (CLAUDE.md rule 3).
 """
 
