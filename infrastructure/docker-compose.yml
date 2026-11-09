@@ -1,0 +1,51 @@
+# Local infrastructure for development.
+#   docker compose -f infrastructure/docker-compose.yml up -d
+# S3 keys and bucket name come from the repository's root .env (see .env.example).
+
+name: mmai
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    restart: unless-stopped
+    environment:
+      # Local development credentials only (match DATABASE_URL in .env.example).
+      POSTGRES_USER: mmai
+      POSTGRES_PASSWORD: mmai
+      POSTGRES_DB: mmai
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mmai -d mmai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Single SeaweedFS container: master + volume + filer + S3 gateway (`weed server -s3`).
+  # The entrypoint writes the S3 identity from .env, starts the server and creates the
+  # bucket on every start (idempotent). Healthy = bucket exists and S3 is reachable.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.51
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/opt/mmai/entrypoint.sh"]
+    env_file:
+      - path: ../.env
+        required: true
+    ports:
+      - "8333:8333"   # S3 API
+      - "8888:8888"   # filer UI (browse stored objects while developing)
+    volumes:
+      - seaweedfs-data:/data
+      - ./seaweedfs/entrypoint.sh:/opt/mmai/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/mmai-ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  seaweedfs-data:
