@@ -1,0 +1,46 @@
+# Secrets and local config (rule 7: no secrets in git)
+.env
+.env.*
+!.env.example
+infrastructure/certs/*
+!infrastructure/certs/.gitkeep
+*.pem
+*.key
+
+# Model weights
+models/**/*.pt
+models/**/*.onnx
+models/**/*.bin
+models/**/*.safetensors
+models/weights/
+*.pt
+*.onnx
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node / frontends
+node_modules/
+dist/
+dev-dist/
+*.tsbuildinfo
+coverage/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

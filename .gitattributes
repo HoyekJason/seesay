@@ -1,0 +1,23 @@
+# Normalize line endings: LF in the repository and in the working tree for
+# source files, scripts and Dockerfiles (containers and shells break on CRLF).
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF.
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never touch.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.m4a binary
+*.wav binary
+*.onnx binary
+*.pt binary
+*.pem binary
+*.p12 binary
