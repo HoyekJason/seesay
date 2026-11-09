@@ -15,7 +15,13 @@ export interface SystemStatus {
   device: string
   models_loaded: Record<string, boolean>
   queue_depth: number
-  resources: { cpu_percent: number; ram_used_mb: number; ram_total_mb: number; gpu: string | null }
+  resources: {
+    cpu_percent: number
+    process_cpu_percent: number
+    ram_used_mb: number
+    ram_total_mb: number
+    gpu: string | null
+  }
   checks: Record<string, CheckResult>
 }
 

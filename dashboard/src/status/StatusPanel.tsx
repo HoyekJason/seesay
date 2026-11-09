@@ -49,6 +49,8 @@ export function StatusPanel() {
         <dd>{status.vision_provider}</dd>
         <dt>Device</dt>
         <dd>{status.device}</dd>
+        <dt>Backend CPU</dt>
+        <dd>{r.process_cpu_percent.toFixed(1)}% of all cores</dd>
         <dt>CPU / RAM</dt>
         <dd>
           {r.cpu_percent.toFixed(0)}% · {(r.ram_used_mb / 1024).toFixed(1)} /{' '}
