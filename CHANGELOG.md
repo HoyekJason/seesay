@@ -8,3 +8,5 @@
 - feat(backend): FastAPI skeleton (Python 3.11) with settings, `GET /api/system/status`
   (database + storage checks, CPU/RAM) and `GET /api/system/config`; Alembic migration `0001`
   (extensions `vector`, `pg_trgm`; tables `devices`, `sessions`).
+- feat(mobile-pwa): React 19 + Vite 8 + TypeScript 6 (strict) PWA scaffold on port 5173 with
+  HTTPS (mkcert) and a proxy to the backend; Day 1 screen checks secure context, camera and server.
