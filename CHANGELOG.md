@@ -10,3 +10,5 @@
   (extensions `vector`, `pg_trgm`; tables `devices`, `sessions`).
 - feat(mobile-pwa): React 19 + Vite 8 + TypeScript 6 (strict) PWA scaffold on port 5173 with
   HTTPS (mkcert) and a proxy to the backend; Day 1 screen checks secure context, camera and server.
+- feat(dashboard): React 19 + Vite 8 + TypeScript 6 (strict) dashboard on port 5174 with HTTPS and
+  a backend proxy; system status panel (services, CPU/RAM, strategy) polling every 5 s.
