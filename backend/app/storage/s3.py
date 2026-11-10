@@ -6,9 +6,15 @@ event loop (and the live stream) never waits on storage.
 
 import asyncio
 import time
+from collections.abc import Iterator
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
+
+
+class ObjectNotFoundError(KeyError):
+    """The requested object key does not exist in the bucket."""
 
 
 class S3Storage:
@@ -28,6 +34,29 @@ class S3Storage:
                 retries={"max_attempts": 1},
             ),
         )
+
+    # The three methods below are blocking: call them from a worker thread
+    # (`asyncio.to_thread`), never directly on the event loop.
+
+    def put_bytes(self, key: str, data: bytes, content_type: str) -> None:
+        """Write one object. Rule 3: the ONLY caller is `FramePipeline._store`, which receives
+        already-blurred images (enforced by tests/processing/test_faces.py)."""
+        self._client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
+
+    def open_stream(self, key: str) -> tuple[Iterator[bytes], int]:
+        """Open an object for streaming: (chunk iterator, size). Raises ObjectNotFoundError."""
+        try:
+            obj = self._client.get_object(Bucket=self.bucket, Key=key)
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                raise ObjectNotFoundError(key) from exc
+            raise
+        return obj["Body"].iter_chunks(64 * 1024), int(obj["ContentLength"])
+
+    def delete_keys(self, keys: list[str]) -> None:
+        """Delete objects; a key that is already gone is not an error (idempotent)."""
+        for key in keys:
+            self._client.delete_object(Bucket=self.bucket, Key=key)
 
     async def ping(self) -> float:
         """HEAD the bucket; return latency in ms. Raises if unreachable or missing."""

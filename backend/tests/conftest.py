@@ -13,7 +13,11 @@ from app.main import create_app
 @pytest.fixture
 def settings() -> Settings:
     # _env_file=None: ignore the developer's real .env so tests are deterministic.
-    return Settings(_env_file=None, strategy="hybrid", vision_provider="mock")
+    # models_dir points at a folder without weights: no model is loaded, so these tests stay
+    # fast and need no downloads (the pipeline then refuses to store, which is the real rule).
+    return Settings(
+        _env_file=None, strategy="hybrid", vision_provider="mock", models_dir="models/none"
+    )
 
 
 def make_client(settings: Settings, probes: dict) -> TestClient:

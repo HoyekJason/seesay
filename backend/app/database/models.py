@@ -7,8 +7,22 @@ Tables are added module by module (frames, detections, OCR, embeddings, question
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, Text, func, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -57,3 +71,62 @@ class Session(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     device: Mapped[Device | None] = relationship(back_populates="sessions")
+
+
+class Frame(Base):
+    """One stored keyframe. The image itself lives in SeaweedFS and is ALWAYS face-blurred
+    (rule 3); this row holds the object keys and metadata. Deleted by the retention job once
+    `expires_at` has passed (rule 4)."""
+
+    __tablename__ = "frames"
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'deleted')", name="ck_frames_status"),
+        CheckConstraint("source IN ('phone', 'server')", name="ck_frames_source"),
+        Index("ix_frames_session_captured", "session_id", "captured_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    source: Mapped[str] = mapped_column(String(10))  # phone upload | server sampling
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    bucket: Mapped[str] = mapped_column(String(63))
+    object_key: Mapped[str] = mapped_column(Text)
+    thumb_key: Mapped[str] = mapped_column(Text)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    size_bytes: Mapped[int] = mapped_column(Integer)  # stored (blurred) JPEG
+    blur_score: Mapped[float] = mapped_column(Float)  # server-side Laplacian variance
+    brightness: Mapped[float] = mapped_column(Float)
+    phash: Mapped[str] = mapped_column(String(16))  # 64-bit perceptual hash, hex
+    enhanced: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    faces_blurred: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    status: Mapped[str] = mapped_column(String(10), server_default=text("'active'"))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class PipelineEvent(Base):
+    """One timed pipeline step (or phone-side counter report) — the raw data for the strategy
+    comparison. Survives the frame it belongs to: `frame_id` becomes NULL on retention."""
+
+    __tablename__ = "pipeline_events"
+    __table_args__ = (Index("ix_pipeline_events_session_created", "session_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="CASCADE")
+    )
+    frame_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("frames.id", ondelete="SET NULL"), index=True
+    )
+    step: Mapped[str] = mapped_column(String(30))
+    strategy: Mapped[str] = mapped_column(String(20))
+    bytes: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[float | None] = mapped_column(Float)
+    kept: Mapped[bool] = mapped_column(Boolean)
+    detail: Mapped[dict | None] = mapped_column(JSONB)  # rejection reason, counters, scores
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

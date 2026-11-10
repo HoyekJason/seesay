@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import EventBus
 from app.database.repositories import sessions as sessions_repo
+from app.processing.pipeline import FramePipeline
+from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
 
 
@@ -29,6 +31,14 @@ def get_streams(request: Request) -> StreamManager:
 
 def get_bus(request: Request) -> EventBus:
     return request.app.state.bus
+
+
+def get_pipeline(request: Request) -> FramePipeline:
+    return request.app.state.pipeline
+
+
+def get_storage(request: Request) -> S3Storage:
+    return request.app.state.storage
 
 
 SessionLookup = Callable[[UUID], Awaitable[bool]]

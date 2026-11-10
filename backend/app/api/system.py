@@ -53,6 +53,7 @@ class SystemConfig(BaseModel):
     server_sample_fps: float
     frame_retention_minutes: int
     thresholds: Thresholds
+    frame_max_upload_bytes: int
     ice_servers: list[IceServer]
 
 
@@ -93,7 +94,7 @@ async def system_status(
         vision_provider=settings.vision_provider,
         device=settings.device,
         models_loaded=dict(state.models_loaded),
-        queue_depth=0,  # analysis queue arrives with the processing module
+        queue_depth=state.analysis.depth,
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(
@@ -113,5 +114,6 @@ async def system_config(settings: Annotated[Settings, Depends(get_settings)]) ->
         server_sample_fps=settings.server_sample_fps,
         frame_retention_minutes=settings.frame_retention_minutes,
         thresholds=settings.thresholds,
+        frame_max_upload_bytes=settings.frame_max_upload_bytes,
         ice_servers=settings.ice_servers,
     )

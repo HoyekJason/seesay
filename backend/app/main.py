@@ -4,6 +4,7 @@ Heavy models are loaded once here, in the lifespan, never per request. CPU/GPU-h
 to the worker queue so the event loop (and the live stream) never blocks.
 """
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator
@@ -13,13 +14,18 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import events, sessions, stream, system
+from app.api import events, frames, sessions, stream, system
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus
 from app.core.logging import configure_logging
+from app.database.repositories.frames import DbFrameSink
 from app.database.session import create_engine, create_session_factory
+from app.processing.loader import load_detectors
+from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
+from app.workers.analysis import AnalysisQueue
+from app.workers.retention import RetentionJob
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +45,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             secret_key=settings.s3_secret_key.get_secret_value(),
             bucket=settings.s3_bucket,
         )
-        state.models_loaded = {}  # filled as each model module is added
         state.bus = EventBus()
+        # Models are loaded once, here (seconds) — in a thread so startup stays responsive.
+        # If one is missing the backend still runs, but the pipeline stores nothing (rule 3).
+        detectors = await asyncio.to_thread(load_detectors, settings)
+        state.models_loaded = detectors.loaded()  # extended as each model module is added
+        state.analysis = AnalysisQueue(settings.analysis_workers, settings.analysis_queue_size)
+        state.pipeline = FramePipeline(
+            settings,
+            detectors,
+            state.storage,
+            DbFrameSink(state.session_factory),
+            state.bus,
+            state.analysis,
+        )
+        state.retention = RetentionJob(
+            state.session_factory, state.storage, state.bus, settings.retention_interval_s
+        )
+        state.retention.start()
         state.streams = StreamManager(settings, state.bus)
         state.streams.start()
         state.process = psutil.Process()
@@ -57,6 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await state.streams.shutdown()  # close every peer connection
+            await state.retention.stop()
+            state.analysis.shutdown()
             await state.engine.dispose()
             logger.info("backend stopped")
 
@@ -67,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(system.router)
     app.include_router(sessions.router)
     app.include_router(stream.router)
+    app.include_router(frames.router)
     app.include_router(events.router)
     return app
 

@@ -30,6 +30,9 @@ class Thresholds(BaseModel):
     phash_min_hamming_distance: int = 10
     keyframe_max_per_second: float = 2.0
     keyframe_min_interval_ms: int = 500
+    # Phone filter: how often a frame is checked, and the JPEG quality of an uploaded keyframe.
+    keyframe_check_interval_ms: int = 250
+    keyframe_jpeg_quality: float = 0.85
     ocr_keep_confidence: float = 0.4
     ocr_uncertain_below: float = 0.6
     retrieval_top_k: int = 5
@@ -77,6 +80,32 @@ class Settings(BaseSettings):
     server_sample_fps: float = Field(default=2.0, gt=0)
     frame_retention_minutes: int = Field(default=30, gt=0)
     thresholds: Thresholds = Thresholds()
+
+    # model weights (models/download_models.py); directory relative to the repository root
+    models_dir: str = "models/weights"
+    yunet_model: str = "face_detection_yunet_2023mar.onnx"
+
+    # face blur (rule 3). The detector threshold is deliberately low: a false positive only
+    # blurs a patch of the image, a miss would store a face.
+    face_score_threshold: float = Field(default=0.4, gt=0, lt=1)
+    face_box_padding: float = Field(default=0.25, ge=0)  # added on every side of a face box
+    # Gaussian sigma as a fraction of the padded box's long side (kernel scales with the face).
+    face_blur_strength: float = Field(default=0.2, gt=0)
+    person_confidence: float = Field(default=0.25, gt=0, lt=1)
+    # Backup: blurred top part of a YOLO `person` box that has no detected face inside.
+    person_head_fraction: float = Field(default=0.30, gt=0, le=1)
+
+    # keyframe ingestion
+    frame_max_upload_bytes: int = Field(default=2 * 1024 * 1024, gt=0)
+    frame_jpeg_quality: int = Field(default=85, ge=40, le=100)
+    thumbnail_px: int = Field(default=320, ge=64)  # long side
+    # Analysis runs off the event loop. Start with 1 worker; raise to 2 only if the live
+    # stream's fps holds. Pending = running + waiting; beyond it POST /api/frames answers 503.
+    analysis_workers: int = Field(default=1, ge=1, le=8)
+    analysis_queue_size: int = Field(default=8, ge=1)
+    # Cap for torch and OpenCV intra-op threads so inference cannot starve the live stream.
+    processing_threads: int = Field(default=2, ge=1)
+    retention_interval_s: float = Field(default=60.0, gt=0)
 
     # live streaming (WebRTC)
     # LAN only: host candidates are enough, so no ICE servers by default.
