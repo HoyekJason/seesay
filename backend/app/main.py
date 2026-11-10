@@ -26,6 +26,7 @@ from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
 from app.workers.analysis import AnalysisQueue
 from app.workers.retention import RetentionJob
+from app.workers.sampler import ServerSampler
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +66,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state.retention.start()
         state.streams = StreamManager(settings, state.bus)
         state.streams.start()
+        # server_only: the server picks keyframes from the live track itself. In the hybrid
+        # strategies the phone uploads them, so no sampler runs.
+        state.sampler = None
+        if settings.strategy == "server_only":
+            state.sampler = ServerSampler(
+                state.streams, state.pipeline, settings.strategy, settings.server_sample_fps
+            )
+            state.sampler.start()
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status
         state.process.cpu_percent(interval=None)
@@ -78,6 +87,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            if state.sampler is not None:
+                await state.sampler.stop()
             await state.streams.shutdown()  # close every peer connection
             await state.retention.stop()
             state.analysis.shutdown()

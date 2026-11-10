@@ -1,5 +1,5 @@
 // Subscribes to WS /ws/events (proxied by Vite) with automatic reconnect.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { backoffDelay } from '../live/backoff.ts'
 
 export interface ServerEvent {
@@ -21,12 +21,32 @@ export interface StreamSnapshot {
 
 const MAX_LOG = 50
 const QUIET_TYPES = new Set(['stream.stats', 'stream.state']) // shown as a summary, not logged
+// Keyframe events arrive several times per second: the timeline shows them, the log does not.
+const isFrameEvent = (type: string) => type.startsWith('frame.') || type.startsWith('frames.')
+
+export type EventListener = (event: ServerEvent) => void
+
+export interface EventStream {
+  connected: boolean
+  log: ServerEvent[]
+  stream: StreamSnapshot | null
+  /** Receive every event as it arrives; returns the unsubscribe function. */
+  subscribe: (listener: EventListener) => () => void
+}
 
 export function eventsUrl(loc: Pick<Location, 'protocol' | 'host'> = window.location): string {
   return `${loc.protocol === 'https:' ? 'wss' : 'ws'}://${loc.host}/ws/events`
 }
 
-export function useEventStream(): { connected: boolean; log: ServerEvent[]; stream: StreamSnapshot | null } {
+/** One WebSocket for the whole dashboard: call this once (in App) and pass the result down. */
+export function useEventStream(): EventStream {
+  const listeners = useRef(new Set<EventListener>())
+  const subscribe = useCallback((listener: EventListener) => {
+    listeners.current.add(listener)
+    return () => {
+      listeners.current.delete(listener)
+    }
+  }, [])
   const [connected, setConnected] = useState(false)
   const [log, setLog] = useState<ServerEvent[]>([])
   const [stream, setStream] = useState<StreamSnapshot | null>(null)
@@ -50,8 +70,9 @@ export function useEventStream(): { connected: boolean; log: ServerEvent[]; stre
         } catch {
           return
         }
+        listeners.current.forEach((listener) => listener(event))
         if (QUIET_TYPES.has(event.type)) setStream(event as unknown as StreamSnapshot)
-        else setLog((prev) => [event, ...prev].slice(0, MAX_LOG))
+        else if (!isFrameEvent(event.type)) setLog((prev) => [event, ...prev].slice(0, MAX_LOG))
       }
       ws.onclose = () => {
         setConnected(false)
@@ -68,5 +89,5 @@ export function useEventStream(): { connected: boolean; log: ServerEvent[]; stre
     }
   }, [])
 
-  return { connected, log, stream }
+  return { connected, log, stream, subscribe }
 }

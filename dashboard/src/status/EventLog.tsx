@@ -1,5 +1,5 @@
 // Stream summary (as measured by the server) and the latest stream events.
-import { useEventStream, type ServerEvent } from './events.ts'
+import type { EventStream, ServerEvent } from './events.ts'
 
 function describe(e: ServerEvent): string {
   const short = (v: unknown) => (typeof v === 'string' ? v.slice(0, 8) : '')
@@ -19,8 +19,8 @@ function describe(e: ServerEvent): string {
   }
 }
 
-export function EventLog() {
-  const { connected, log, stream } = useEventStream()
+export function EventLog({ events }: { events: EventStream }) {
+  const { connected, log, stream } = events
   return (
     <section className="panel">
       <h2>
