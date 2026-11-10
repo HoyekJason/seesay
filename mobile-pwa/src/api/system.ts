@@ -11,6 +11,8 @@ export interface Thresholds {
   phash_min_hamming_distance: number
   keyframe_max_per_second: number
   keyframe_min_interval_ms: number
+  keyframe_check_interval_ms: number
+  keyframe_jpeg_quality: number
   ocr_keep_confidence: number
   ocr_uncertain_below: number
   retrieval_top_k: number
@@ -21,6 +23,7 @@ export interface SystemConfig {
   server_sample_fps: number
   frame_retention_minutes: number
   thresholds: Thresholds
+  frame_max_upload_bytes: number
   ice_servers: RTCIceServer[]
 }
 

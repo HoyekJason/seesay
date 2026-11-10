@@ -1,10 +1,12 @@
 // Phone screen: one large Start/Stop button, a camera preview and a spoken-friendly status line.
 // Start = open the rear camera, create a session, publish over WebRTC (auto-reconnects).
+// In the hybrid strategies it also runs the keyframe filter (Web Worker) and uploads kept frames.
 // Stop = close the connection, release the camera and the screen wake lock.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchSystemConfig, type SystemConfig } from './api/system.ts'
 import { CameraError, cameraErrorMessage, cameraPreflight, openRearCamera } from './camera/camera.ts'
 import { ScreenWakeLock } from './camera/wakeLock.ts'
+import { KeyframeSampler, type KeyframeStats } from './filtering/index.ts'
 import { loadDeviceId, saveDeviceId } from './streaming/device.ts'
 import { StreamPublisher, type PublisherState } from './streaming/publisher.ts'
 import { createSession } from './streaming/signaling.ts'
@@ -41,10 +43,12 @@ export default function App() {
     preflight ? { kind: 'error', message: cameraErrorMessage(preflight) } : { kind: 'idle', message: 'Ready. Press Start.' },
   )
   const [resolution, setResolution] = useState<string | null>(null)
+  const [keyframes, setKeyframes] = useState<KeyframeStats | null>(null)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const publisherRef = useRef<StreamPublisher | null>(null)
+  const samplerRef = useRef<KeyframeSampler | null>(null)
   const wakeLockRef = useRef(new ScreenWakeLock())
 
   useEffect(() => {
@@ -56,6 +60,9 @@ export default function App() {
   const release = useCallback(() => {
     publisherRef.current?.stop()
     publisherRef.current = null
+    samplerRef.current?.stop()
+    samplerRef.current = null
+    setKeyframes(null)
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     if (videoRef.current) videoRef.current.srcObject = null
@@ -91,6 +98,20 @@ export default function App() {
       })
       publisherRef.current = publisher
       publisher.start()
+
+      // The phone filters and uploads keyframes only in the hybrid strategies; in server_only
+      // the server samples the stream itself. Thresholds come from the server config.
+      if (config && session.strategy !== 'server_only' && videoRef.current) {
+        const sampler = new KeyframeSampler(
+          videoRef.current,
+          session.id,
+          config.thresholds,
+          config.frame_max_upload_bytes,
+          setKeyframes,
+        )
+        samplerRef.current = sampler
+        sampler.start()
+      }
       void wakeLockRef.current.acquire()
     } catch (err) {
       release()
@@ -138,6 +159,12 @@ export default function App() {
               : 'Contacting the server…'}
         </li>
         {resolution && <li>Camera: {resolution}</li>}
+        {keyframes && (
+          <li>
+            Keyframes: {keyframes.checked} checked, {keyframes.uploaded} sent, {keyframes.stored} stored
+            {keyframes.lastError ? ` (last problem: ${keyframes.lastError})` : ''}
+          </li>
+        )}
       </ul>
     </main>
   )
