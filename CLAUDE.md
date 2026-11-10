@@ -181,7 +181,8 @@ docker compose -f infrastructure/docker-compose.yml up -d
 # backend
 cd backend
 python -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt            # requirements-gpu.txt on the NVIDIA laptop
+pip install -r requirements-cpu.txt        # requirements-gpu.txt on the NVIDIA laptop
+python ..\models\download_models.py        # YuNet + YOLO weights (git-ignored)
 alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure/certs/server.pem --ssl-keyfile ../infrastructure/certs/server-key.pem
 pytest -q
@@ -222,7 +223,9 @@ POST /api/stream/watch             dashboard SDP offer → answer (relayed track
 WS   /ws/events                    status, new frames, questions/answers → dashboard
 POST /api/frames                   multipart: image + metadata JSON (scores, phash, objects)
 GET  /api/frames                   list (paged, filters: session, time range)
-GET  /api/frames/{id}              detail + presigned image URL
+GET  /api/frames/{id}              detail (image_url / thumb_url point to the two routes below)
+GET  /api/frames/{id}/image        stored (face-blurred) JPEG, streamed through the backend
+GET  /api/frames/{id}/thumb        its thumbnail (no presigned S3 URLs are given to browsers)
 GET  /api/frames/search            q, lang, from, to, object → ranked frames
 POST /api/questions                multipart audio OR JSON text, lang
 GET  /api/questions/history

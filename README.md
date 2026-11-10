@@ -37,7 +37,7 @@ docker compose -f infrastructure/docker-compose.yml up -d
 # 3. backend (Python 3.11)
 cd backend
 py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-cpu.txt
 alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure/certs/server.pem --ssl-keyfile ../infrastructure/certs/server-key.pem
 pytest -q

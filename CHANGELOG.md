@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.3.0 — unreleased (Week 1, Day 3: keyframes, face blur, storage, retention)
+
+- feat(processing): keyframe pipeline — quality check on a 640 px grey image (Laplacian variance,
+  brightness, perceptual hash), YuNet face detection (threshold 0.4, full resolution plus a coarse
+  pass, boxes padded 25 %), YOLO `person` boxes for the backup head blur, blur kernel scaled to
+  the face size. `FramePipeline.ingest` is the only code path that writes to object storage; only
+  the blurred image and a thumbnail made from it are stored; a missing or raising detector drops
+  the frame. Bounded analysis queue (1 worker, `503` when full), torch/OpenCV thread caps.
+- feat(api): `POST /api/frames` (existing session, `image/jpeg` only, max 2 MB),
+  `GET /api/frames` (only frames with `expires_at > now`), `GET /api/frames/{id}`, and
+  `/image` + `/thumb` streamed through the backend (no presigned S3 URLs). Events
+  `frame.stored`, `frame.rejected`, `frames.expired`. `/api/system/config` adds
+  `frame_max_upload_bytes` and the phone filter settings; `/api/system/status` reports the real
+  queue depth and loaded models.
+- feat(workers): retention job every 60 s (mark deleted → delete objects → delete rows,
+  idempotent); `server_only` sampling of the live track through the same pipeline.
+- feat(database): migration `0002` — `frames`, `pipeline_events`.
+- feat(mobile-pwa): keyframe filter in a Web Worker (checks a frame every 250 ms, thresholds from
+  the server config) and upload of kept frames as full-resolution JPEG with scores and counters.
+- feat(dashboard): frame timeline with live thumbnails; one shared events socket.
+- chore(backend): `requirements.txt` without torch, `requirements-cpu.txt`,
+  `requirements-gpu.txt` (not verified yet); `models/download_models.py`;
+  `scripts/measure_keyframes.py`; `backend/tests/fixtures/faces/` git-ignored.
+- docs: `docs/technical/keyframes.md`, `docs/diagrams/keyframes.md`.
+
 ## 0.2.0 — unreleased (Week 1, Day 2: live streaming)
 
 - feat(streaming): WebRTC with aiortc 1.16 — `POST /api/sessions`, `POST /api/stream/offer`
