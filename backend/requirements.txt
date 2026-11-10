@@ -1,6 +1,8 @@
-# Backend skeleton dependencies (Python 3.11), pinned to the versions verified on Day 1.
-# ML / streaming packages (aiortc, opencv, ultralytics, easyocr, sentence-transformers,
-# faster-whisper, google-genai) are added by the module that first uses them.
+# Backend dependencies shared by every machine (Python 3.11), pinned to verified versions.
+# Do NOT install this file alone: install requirements-cpu.txt (dev PC) or requirements-gpu.txt
+# (NVIDIA laptop). They include this file and add torch + ultralytics from the right index.
+# Later ML packages (easyocr, sentence-transformers, faster-whisper, google-genai) are added by
+# the module that first uses them.
 
 # web
 fastapi==0.162.2
@@ -21,6 +23,12 @@ av==18.1.0
 
 # storage
 boto3==1.43.126
+
+# image processing (quality checks, YuNet face detection, blur, JPEG)
+# opencv-python (not -headless): ultralytics depends on it, and two OpenCV builds in one venv
+# overwrite each other's cv2 package.
+opencv-python==5.0.0.93
+numpy==2.4.6
 
 # system status
 psutil==7.2.2

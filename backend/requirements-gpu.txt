@@ -1,0 +1,9 @@
+# NVIDIA laptop (CUDA 13.0 wheels):  pip install -r requirements-gpu.txt   then DEVICE=cuda
+# NOT VERIFIED YET: written on the CPU dev PC. torch 2.15.0 has no cu130 wheel yet (checked
+# 2026-11-10), so this pins the newest CUDA build; confirm on the laptop before relying on it.
+-r requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+torchvision==0.29.1+cu130
+# keep in sync with requirements-cpu.txt
+ultralytics==8.4.208

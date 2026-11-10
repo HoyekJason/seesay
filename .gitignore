@@ -16,6 +16,9 @@ models/weights/
 *.pt
 *.onnx
 
+# Test photos of real people (consented, local only — never committed)
+backend/tests/fixtures/faces/
+
 # Python
 __pycache__/
 *.py[cod]
