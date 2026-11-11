@@ -37,7 +37,8 @@ docker compose -f infrastructure/docker-compose.yml up -d
 # 3. backend (Python 3.11)
 cd backend
 py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
-pip install -r requirements-cpu.txt
+pip install -r requirements-cpu.txt         # requirements-gpu.txt on the NVIDIA laptop
+python ..\models\download_models.py         # YuNet + YOLO weights into models/weights (git-ignored)
 alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure/certs/server.pem --ssl-keyfile ../infrastructure/certs/server-key.pem
 pytest -q
@@ -60,10 +61,26 @@ mkcert -cert-file server.pem -key-file server-key.pem <LAN-IP> localhost 127.0.0
 mkcert -CAROOT        # folder that holds rootCA.pem
 ```
 
-Send `rootCA.pem` to the iPhone (AirDrop), install the profile in Settings → General → VPN & Device
-Management, then enable it in Settings → General → About → Certificate Trust Settings.
+Email `rootCA.pem` to yourself, open the attachment on the iPhone, install the profile in
+Settings → General → VPN & Device Management, then enable it in Settings → General → About →
+Certificate Trust Settings.
 
 ## Health checks
 
-- `GET https://localhost:8000/api/system/status` — database, storage, CPU/RAM
+- `GET https://localhost:8000/api/system/status` — database, storage, CPU/RAM, `models_loaded`
+  (`yunet`, `yolo`) and `queue_depth` (frames waiting for analysis). If a model is not loaded the
+  backend still streams, but it stores no frames until the weights are downloaded.
 - `GET https://localhost:8000/api/system/config` — strategy and thresholds for the phone
+
+## Privacy
+
+- **Faces are blurred before storage.** The server checks every frame for faces and persons and
+  writes only the blurred image and a thumbnail made from it. If detection fails, the frame is
+  dropped. Nobody is ever identified.
+- **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
+  a job then deletes the image, the thumbnail and the database rows.
+- **The live video is never recorded.** It is shown on the dashboard; only the newest frame is
+  held in memory.
+- **Gemini** receives the question and the few frames selected for it, already face-blurred
+  (live frames are blurred just before the call). On the free tier Google may use prompts, so
+  nothing unblurred is ever sent.

@@ -1,7 +1,7 @@
 # CLAUDE.md — An AI That Describes the World Out Loud
 
 Course project: Multimedia Database and Image Processing (Université Antonine, Fall 2026–2027).
-Solo developer: Jason. Deadline: end of November 2026 (feature freeze Fri Nov 27).
+Solo developer: Jason. Deadline: Dec 2, 2026 (feature freeze Fri Nov 27).
 
 A voice assistant with eyes for blind and visually impaired users. An iPhone streams its rear
 camera live to a local server. The server keeps useful frames, reads text (OCR), detects objects,
@@ -23,12 +23,22 @@ frame timeline, and the question/answer history.
    Note: "sûr" in "pas sûr" is allowed — the safety filter must whitelist uncertainty phrases.
 3. **No face recognition, ever — and no unblurred face is ever stored.** Detecting that a person
    is present is fine. Identifying who they are is not. Ingestion order in
-   `processing/pipeline.py` is fixed:
-   1. analyze the original frame **in memory** (quality, YOLO, OCR, CLIP embedding);
-   2. detect faces with OpenCV YuNet (`cv2.FaceDetectorYN`) and blur them; as a backup, blur
-      the head area (top ~30%) of every YOLO `person` box that has no detected face inside;
-   3. write ONLY the blurred image and blurred thumbnail to SeaweedFS;
-   4. discard the original. If face detection raises, drop the frame — never store it unblurred.
+   `processing/pipeline.py` is fixed; everything before step 5 happens **in memory** only:
+   1. quality check on the original frame, then enhancement when it is in the recoverable band
+      (CLAHE for dark frames, light sharpening for slightly blurry ones — see thresholds);
+   2. on the enhanced image: detect faces with OpenCV YuNet (`cv2.FaceDetectorYN`) and detect
+      persons with the server's own YOLO;
+   3. on the enhanced image: OCR, objects, CLIP embedding;
+   4. blur the faces; as a backup, blur the head area (top ~30%) of every YOLO `person` box
+      that has no detected face inside;
+   5. write ONLY the blurred image and a thumbnail made from the blurred image to SeaweedFS;
+   6. discard the original and the enhanced copy. If face or person detection raises or is not
+      available, drop the frame — never store it unblurred.
+
+   The server ALWAYS runs its own person detection before storing a frame, in every strategy
+   (`server_only`, `hybrid`, `hybrid_ai`). Objects sent by the phone never replace it.
+   `FramePipeline.ingest` is the only code path that writes images to storage; phone uploads
+   and server-side sampling both go through it.
    Live frames used for "now" questions are blurred the same way before any model call (Gemini
    or Ollama). The live WebRTC video is displayed on the dashboard but never recorded.
    Tests in `tests/processing/test_faces.py` must assert that no stored image contains a
@@ -74,10 +84,13 @@ Selected by `STRATEGY` env var; the phone reads it from `GET /api/system/config`
 |---|---|---|
 | `server_only` | streams only | grabs frames from the WebRTC track at `SERVER_SAMPLE_FPS`, filters, analyzes |
 | `hybrid` (default) | quality filter + upload keyframes | validates quality, analyzes |
-| `hybrid_ai` | quality filter + YOLO + upload keyframes with objects | validates, OCR, CLIP (skips YOLO if phone sent objects) |
+| `hybrid_ai` | quality filter + YOLO + upload keyframes with objects | validates, runs its own person detection (never skipped), OCR, CLIP; may reuse the phone's objects for the database |
 
 Every keyframe and pipeline step writes to `pipeline_events` so strategies can be compared
 (frames sent, bytes sent, frames kept, per-step latency).
+
+**Informative frame:** a stored frame with OCR text or at least one detected object. Stored as
+the boolean `frames.informative`.
 
 ### Question routing
 
@@ -105,45 +118,64 @@ already face-blurred, live frames are blurred just before the call.
 multimedia-ai/
 ├── CLAUDE.md
 ├── README.md
+├── CHANGELOG.md
 ├── .env.example
 ├── mobile-pwa/            React + Vite + TypeScript PWA (iPhone)
-│   └── src/{camera,streaming,filtering,detection,voice,ui}/
+│   └── src/{api,camera,streaming,filtering,detection,voice,ui}/
 ├── dashboard/             React + Vite + TypeScript
-│   └── src/{live,timeline,search,history,status}/
+│   └── src/{api,live,timeline,search,history,status}/
 ├── backend/
+│   ├── requirements.txt   shared, no torch — install requirements-cpu.txt or requirements-gpu.txt
 │   ├── app/
 │   │   ├── main.py        FastAPI app, lifespan loads models once
 │   │   ├── core/          config (pydantic-settings), logging, events bus
-│   │   ├── api/           routers: sessions, stream, frames, questions, system
-│   │   ├── streaming/     aiortc peer connections, MediaRelay, frame grabber
-│   │   ├── processing/    quality.py, enhance.py, detect.py, ocr.py, faces.py, pipeline.py
-│   │   ├── retrieval/     embeddings.py, search.py
-│   │   ├── assistant/     stt.py, router.py, prompts.py, safety.py, llm/{base,gemini,ollama,mock}.py
+│   │   ├── api/           routers: sessions, stream, events, frames, system (+ questions)
+│   │   ├── streaming/     manager.py (peer connections, MediaRelay), tracks.py, grabber.py
+│   │   ├── processing/    quality.py, faces.py, detect.py, loader.py, pipeline.py
+│   │   │                  (+ enhance.py, ocr.py)
+│   │   ├── retrieval/     (embeddings.py, search.py)
+│   │   ├── assistant/     (stt.py, router.py, prompts.py, safety.py, llm/{base,gemini,ollama,mock}.py)
 │   │   ├── storage/       s3.py
-│   │   ├── database/      models.py, session.py, repositories/
-│   │   └── workers/       analysis queue, retention job
-│   ├── alembic/
-│   └── tests/             unit + integration; fixtures/ holds sample frames and audio
-├── models/                download scripts + configs (weights git-ignored)
-├── eval/                  labeled signs, objects, retrieval queries, answer-accuracy sheet
+│   │   ├── database/      models.py, session.py, repositories/{sessions,frames}.py
+│   │   └── workers/       analysis.py (queue), retention.py, sampler.py (server_only)
+│   ├── alembic/           versions/0001_initial.py, 0002_frames.py
+│   ├── scripts/           measure_keyframes.py (stream + keyframe load, per-step timings)
+│   └── tests/             api/, processing/, streaming/; fixtures/faces/ is git-ignored
+│                          (consented photos only)
+├── models/                download_models.py; weights/ (git-ignored)
+├── eval/                  (labeled signs, objects, retrieval queries, answer-accuracy sheet)
 ├── infrastructure/        docker-compose.yml, seaweedfs config, certs/ (git-ignored)
-└── docs/                  architecture, test results, presentation material
+├── docs/                  technical/ and diagrams/ (same base name per module)
+└── notes/                 session summaries
 ```
+
+Names in parentheses are planned and do not exist yet (as of version 0.3.0).
 
 ---
 
 ## Stack and versions
 
+Installed and in use (version 0.3.0; exact pins in `backend/requirements*.txt` and the
+`package.json` files):
+
 - Python 3.11, FastAPI, Uvicorn (HTTPS), Pydantic v2, pydantic-settings
-- SQLAlchemy 2.0 async + asyncpg, Alembic, pgvector, pg_trgm
-- aiortc + av (PyAV) for WebRTC and audio decoding
-- OpenCV, Ultralytics YOLO (nano model, configurable), EasyOCR (en, fr; ar optional)
+- SQLAlchemy 2 async + asyncpg, Alembic, pgvector, pg_trgm
+- aiortc 1.16 + av 18.1 (PyAV) for WebRTC (later also audio decoding)
+- OpenCV 5.0 (`opencv-python`, not the headless build: Ultralytics depends on it), numpy
+- torch 2.15 CPU + torchvision (`requirements-cpu.txt`; `requirements-gpu.txt` holds the CUDA
+  build and is not verified yet), Ultralytics YOLO (`yolo11n.pt`, configurable), kept offline
+- OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection
+- boto3 against the SeaweedFS S3 endpoint
+- Frontends: React 19, Vite 8, TypeScript 6 strict, vite-plugin-pwa, Vitest
+- Docker Compose: `pgvector/pgvector:0.8.7-pg17`, `chrislusf/seaweedfs:4.51`
+
+Planned, not installed yet:
+
+- EasyOCR (en, fr; ar optional)
 - sentence-transformers: `clip-ViT-B-32` (images) + `clip-ViT-B-32-multilingual-v1` (text) → 512-dim
 - faster-whisper (`small` on CPU dev, larger on GPU laptop)
 - google-genai (Gemini), Ollama (Qwen3-VL) via HTTP
-- boto3 against SeaweedFS S3 endpoint
-- Frontends: React 18+, Vite, TypeScript strict, vite-plugin-pwa, onnxruntime-web
-- Docker Compose: postgres (pgvector image), seaweedfs
+- onnxruntime-web (phone-side YOLO)
 
 Gemini model name is NOT hard-coded — read `GEMINI_MODEL` from env (pick a free-tier Flash model
 in Google AI Studio).
@@ -157,15 +189,22 @@ DATABASE_URL=postgresql+asyncpg://mmai:mmai@localhost:5432/mmai
 S3_ENDPOINT=http://localhost:8333
 S3_ACCESS_KEY=...            S3_SECRET_KEY=...
 S3_BUCKET=frames
-VISION_PROVIDER=gemini       # gemini | ollama | mock
+VISION_PROVIDER=mock         # gemini | ollama | mock (mock until a Gemini key is set)
 GEMINI_API_KEY=...           GEMINI_MODEL=...
 OLLAMA_URL=http://localhost:11434   OLLAMA_MODEL=qwen3-vl
 WHISPER_MODEL=small          DEVICE=cpu        # cpu | cuda
-YOLO_MODEL=yolo11n.pt
+YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
 STRATEGY=hybrid              SERVER_SAMPLE_FPS=2
-FRAME_RETENTION_MINUTES=30
+FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
+FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
+FRAME_MAX_UPLOAD_BYTES=2097152
+ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
+ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
 ```
+
+`.env.example` lists the variables with comments; every one has a default in
+`backend/app/core/config.py`.
 
 Ports: backend 8000 (HTTPS), mobile-pwa 5173, dashboard 5174, postgres 5432, seaweedfs S3 8333,
 ollama 11434.
@@ -187,32 +226,43 @@ alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure/certs/server.pem --ssl-keyfile ../infrastructure/certs/server-key.pem
 pytest -q
 ruff check . ; ruff format .
+python -m scripts.measure_keyframes --mode hybrid --seconds 60   # backend must be running
 
 # frontends (each folder)
-npm install; npm run dev -- --host
+npm install; npm run dev                   # both Vite configs already set host: true
 npm run build; npm run lint; npm test
 
 # certificates (once): mkcert -install; mkcert -cert-file server.pem -key-file server-key.pem <LAN-IP> localhost
-# then AirDrop/serve rootCA.pem to the iPhone, install profile, and enable it in
-# Settings → General → About → Certificate Trust Settings.
+# then email rootCA.pem to yourself, open the attachment on the iPhone, install the profile, and
+# enable it in Settings → General → About → Certificate Trust Settings.
 ```
 
 ---
 
 ## Database (summary — Alembic is the source of truth)
 
+Exist today (migrations `0001`, `0002`):
+
 - `devices`, `sessions` (start/end/status, strategy)
-- `frames` (id uuid, session_id, captured_at, received_at, bucket, object_key, thumb_key, width,
-  height, blur_score, brightness, phash, enhanced bool, status active|deleted, expires_at)
+- `frames` (id uuid, session_id, source phone|server, captured_at, received_at, bucket,
+  object_key, thumb_key, width, height, size_bytes, blur_score, brightness, phash,
+  enhanced bool, faces_blurred, status active|deleted, expires_at)
+- `pipeline_events` (session_id, frame_id nullable, step, strategy, bytes, duration_ms,
+  kept bool, detail jsonb, created_at) — `frame_id` becomes NULL when the frame is deleted, so
+  the timings survive retention
+
+Planned:
+
+- `frames.informative` bool (OCR text or at least one detected object)
 - `detected_objects` (frame_id, label, confidence, bbox jsonb, source phone|server)
 - `ocr_results` (frame_id, text, confidence, bbox jsonb, language) — GIN trigram index on text
 - `frame_embeddings` (frame_id, model, embedding vector(512)) — HNSW cosine index
 - `questions` (session_id, text, language, intent now|past, asked_at)
 - `answers` (question_id, text, uncertain bool, provider, model, latency jsonb per step)
 - `answer_sources` (answer_id, frame_id, rank, score)
-- `pipeline_events` (session_id, frame_id nullable, step, strategy, bytes, duration_ms, kept bool)
 
 Retention: mark `status=deleted` → delete S3 objects → delete rows. Idempotent; safe to re-run.
+The API hides a frame as soon as `expires_at` passes, even before the job runs.
 
 ## API
 
@@ -221,8 +271,9 @@ POST /api/sessions                 start session (returns id, strategy)
 POST /api/stream/offer             phone SDP offer → answer (publish)
 POST /api/stream/watch             dashboard SDP offer → answer (relayed track)
 WS   /ws/events                    status, new frames, questions/answers → dashboard
-POST /api/frames                   multipart: image + metadata JSON (scores, phash, objects)
-GET  /api/frames                   list (paged, filters: session, time range)
+POST /api/frames                   multipart: image (image/jpeg only, max 2 MB) + metadata JSON
+                                   (existing session id, scores, phash, objects)
+GET  /api/frames                   list (paged, filters: session, time range; expires_at > now)
 GET  /api/frames/{id}              detail (image_url / thumb_url point to the two routes below)
 GET  /api/frames/{id}/image        stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb        its thumbnail (no presigned S3 URLs are given to browsers)
@@ -238,12 +289,19 @@ GET  /api/metrics                  aggregates from pipeline_events
 
 ## Starting thresholds (tune with eval data, keep in config)
 
-- Blur: variance of Laplacian on 640-px grayscale > 100
-- Brightness: mean 40–220; below 60 → apply CLAHE before OCR
+- Blur: variance of Laplacian on 640-px grayscale (long side), same definition on phone and
+  server. Above 100 → keep. **Recoverable band 60–100** → uploaded and lightly sharpened
+  instead of rejected. Below 60 → rejected.
+- Brightness: mean 40–220 → keep. **Recoverable band 20–40** → uploaded and enhanced (CLAHE)
+  instead of rejected. Below 20 or above 220 → rejected. Below 60 → apply CLAHE before OCR.
+- Both recoverable bands are starting values to tune with eval data.
 - Duplicate: perceptual-hash Hamming distance ≥ 10 from last kept frame
 - Keyframe rate: max 2/s, min 500 ms apart
 - OCR keep: confidence ≥ 0.4; below 0.6 → treat as uncertain in answers
 - Retrieval: top-5 frames; prefer newer frames when scores tie
+- Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
+  padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the tests re-detect
+  at 0.3 on the stored image and on the thumbnail
 
 ---
 
@@ -257,6 +315,18 @@ GET  /api/metrics                  aggregates from pipeline_events
 - Use the Screen Wake Lock API while streaming.
 - WebGPU needs iOS 26+; always keep the WASM fallback for onnxruntime-web.
 - Export YOLO for the browser with `opset=12`.
+
+---
+
+## Accessibility (phone app)
+
+The phone app must be usable without looking at the screen.
+
+- Every control is labelled for VoiceOver (visible text or `aria-label`); no icon-only buttons.
+- Large touch targets: the main actions are big and well separated.
+- Sound and vibration cues when the app starts listening and when it starts answering.
+- Status changes (connecting, live, reconnecting, listening, answering, errors) are announced
+  (`aria-live`), in short sentences.
 
 ---
 
@@ -274,7 +344,16 @@ GET  /api/metrics                  aggregates from pipeline_events
 
 ## Current phase
 
-Week 1 — streaming and memory. Day 1 (Mon Nov 9): monorepo, Docker Compose, FastAPI skeleton,
-both React apps, mkcert certificate trusted on the iPhone. Checkpoint Wed Nov 11: live iPhone stream
-visible on the dashboard. Fallback if aiortc blocks by Wed night: MediaMTX (WHIP/WHEP) for the
-live stream only; everything else unchanged.
+Week 1 — streaming and memory. Version 0.3.0; all commits are local (Jason pushes).
+
+- **Done:** Day 1 (monorepo, Docker Compose, FastAPI skeleton, both React apps, mkcert
+  certificate trusted on the iPhone). Day 2 (live WebRTC stream phone → backend → dashboard,
+  verified on the iPhone; the Wed Nov 11 checkpoint was met early and the MediaMTX fallback was
+  not needed). Day 3 (keyframe pipeline with face blur, frames API, retention, phone filter
+  worker, `server_only` sampling, dashboard timeline) — see `docs/technical/keyframes.md`.
+- **Built, not yet verified on real input:** the real-photo face test skips until consented
+  photos are in `backend/tests/fixtures/faces/`; the phone filter and the dashboard timeline
+  have not been checked on the iPhone; `requirements-gpu.txt` is untested.
+- **Specified in this file, not implemented yet:** enhancement and the recoverable bands (rule 3
+  steps 1–3; today dark or blurry frames are rejected and detection runs on the original image),
+  `frames.informative`, the Accessibility section's sound and vibration cues.
