@@ -77,7 +77,9 @@ Greyscale (luma) image with the **long side scaled to 640 px**:
 - blur score = variance of the 3×3 Laplacian `[0 1 0; 1 −4 1; 0 1 0]` — keep if `> 100`
 - brightness = mean — keep if `40–220` (checked first, reported as `too_dark` / `too_bright`)
 - duplicate = 64-bit DCT perceptual hash, Hamming distance to the last kept frame `≥ 10`
-- at most one kept frame per 500 ms
+- at most one kept frame per 1000 ms (`THRESHOLDS__KEYFRAME_MIN_INTERVAL_MS=1000` in `.env`,
+  with `SERVER_SAMPLE_FPS=1` to match for `server_only`; the defaults in `config.py` are still
+  500 ms and 2 per second, which is what the measurements below were taken with)
 
 The phone reads every threshold from `GET /api/system/config` (`thresholds`, plus
 `frame_max_upload_bytes`); nothing is hard-coded in the PWA. The two blur scores are close but not
@@ -213,7 +215,9 @@ pass that finds a face filling most of the frame.
 
 The re-check roughly doubles the per-frame cost on this CPU. At 2 keyframes per second one
 analysis worker is then busy about 60 % of the time at the median, and a run of frames that all
-need two rounds would exceed it (the queue then answers `503` and the phone skips frames). Two
+need two rounds would exceed it (the queue then answers `503` and the phone skips frames). This
+is why the rate is now set to 1 keyframe per second (about 30 % busy at the median; not
+re-measured). Two
 of the eleven photos used both rounds, so in a scene like this an occasional dropped frame is
 to be expected.
 

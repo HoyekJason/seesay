@@ -198,7 +198,8 @@ GEMINI_API_KEY=...           GEMINI_MODEL=...
 OLLAMA_URL=http://localhost:11434   OLLAMA_MODEL=qwen3-vl
 WHISPER_MODEL=small          DEVICE=cpu        # cpu | cuda
 YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
-STRATEGY=hybrid              SERVER_SAMPLE_FPS=2
+STRATEGY=hybrid              SERVER_SAMPLE_FPS=1
+THRESHOLDS__KEYFRAME_MIN_INTERVAL_MS=1000      THRESHOLDS__KEYFRAME_MAX_PER_SECOND=1
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
@@ -301,7 +302,8 @@ GET  /api/metrics                  aggregates from pipeline_events
   instead of rejected. Below 20 or above 220 → rejected. Below 60 → apply CLAHE before OCR.
 - Both recoverable bands are starting values to tune with eval data.
 - Duplicate: perceptual-hash Hamming distance ≥ 10 from last kept frame
-- Keyframe rate: max 2/s, min 500 ms apart
+- Keyframe rate: max 1/s, min 1000 ms apart; `SERVER_SAMPLE_FPS=1` to match. Set in `.env`
+  (`THRESHOLDS__KEYFRAME_MIN_INTERVAL_MS`); the defaults in `config.py` are still 500 ms and 2.
 - OCR keep: confidence ≥ 0.4; below 0.6 → treat as uncertain in answers
 - Retrieval: top-5 frames; prefer newer frames when scores tie
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
