@@ -33,7 +33,10 @@ Technical notes: [../technical/keyframes.md](../technical/keyframes.md)
                                     YOLO person boxes ───────────── raises ─────► rejected
                                     blur: faces padded 25 % + head (top 30 %) of
                                           persons without a detected face
-                                 3. encode blurred JPEG; thumbnail FROM the blurred image
+                                 3. encode blurred JPEG → decode those bytes → YuNet at 0.3
+                                    found? blur + re-encode, check again (max 2 rounds)
+                                    still found ───────────────────────────────► rejected
+                                    thumbnail FROM the final image
               ◄── blurred bytes ──  (original dropped here)
  _store()  ── to_thread ──────►  SeaweedFS: frames/<session>/<id>.jpg, thumbs/<session>/<id>.jpg
  sink.save ───────────────────►  PostgreSQL: frames row (expires_at = now + 30 min)

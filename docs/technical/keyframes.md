@@ -29,14 +29,19 @@ questions yet — those modules plug into step 1 of the pipeline later.
 1. **Original frame in memory only**: decode the JPEG (uploads) or take the BGR array (server
    sampling); quality check.
 2. **Detect and blur**: YuNet faces, YOLO `person` boxes, blur.
-3. **Store only the blurred image** and a 320 px thumbnail **made from the blurred image**
+3. **Re-check**: encode the blurred image, decode those exact JPEG bytes and run YuNet again at
+   `FACE_RECHECK_THRESHOLD` (0.3). Anything found is blurred with the same padding, the image is
+   re-encoded and checked once more — at most 2 rounds. A face still detected after round 2
+   drops the frame (`face_recheck_failed`).
+4. **Store only that final image** and a 320 px thumbnail **made from the final image**
    (`FramePipeline._store`, the only caller of `S3Storage.put_bytes`), then the `frames` row with
    `expires_at`.
-4. **Discard the original** (it never leaves the worker's memory).
+5. **Discard the original** (it never leaves the worker's memory).
 
 Nothing is stored when: the image cannot be decoded, quality is too low, a detector is not loaded
 (`detectors_unavailable`), a detector raises (`face_detection_failed` /
-`person_detection_failed`), or anything else fails before step 3 (`pipeline_error`). If the
+`person_detection_failed`), the re-check still finds a face after two rounds or its detector
+raises (`face_recheck_failed`), or anything else fails before step 4 (`pipeline_error`). If the
 database write fails after the objects were written, the objects are deleted again.
 
 ### Face blur details
@@ -44,6 +49,8 @@ database write fails after the objects were written, the objects are deleted aga
 | Setting (env) | Default | Meaning |
 |---|---|---|
 | `FACE_SCORE_THRESHOLD` | `0.4` | YuNet score threshold — low on purpose: a false positive blurs a patch, a miss stores a face |
+| `FACE_RECHECK_THRESHOLD` | `0.3` | second YuNet instance, run on the JPEG about to be stored |
+| `FACE_RECHECK_MAX_ROUNDS` | `2` | blur-and-check-again rounds before the frame is dropped |
 | `FACE_BOX_PADDING` | `0.25` | each face box grows by 25 % of its size on every side |
 | `FACE_BLUR_STRENGTH` | `0.2` | Gaussian sigma = 0.2 × the padded box's long side (kernel scales with the face) |
 | `PERSON_CONFIDENCE` | `0.25` | YOLO confidence for `person` |
@@ -54,6 +61,12 @@ database write fails after the objects were written, the objects are deleted aga
   merged (this second pass was added during implementation; it costs a few ms).
 - The blur is computed on a shrunken copy of the region (sigma ≈ 3 px there) and scaled back —
   the same result as one very large kernel, in about 1 ms.
+- Why the re-check exists: with detection at 0.4 only, 8 of 11 real office photos still had a
+  detectable face at 0.3 in the stored image — small faces (9–23 px) in printed photos on a wall
+  that scored 0.30–0.42. Some crossed 0.4 only after the blur and JPEG encoding, so lowering the
+  first threshold alone would not have been enough. The re-check looks at the decoded bytes that
+  are actually stored, which makes "no detectable face at 0.3" true by construction for the
+  stored image. `FACE_SCORE_THRESHOLD` stays at 0.4.
 - No face data is kept: no landmarks, no embeddings, no identities — only the count of blurred
   regions (`frames.faces_blurred`).
 
@@ -104,7 +117,8 @@ Events on `WS /ws/events`: `frame.stored`, `frame.rejected` (`reason`), `frames.
 - `pipeline_events`: `session_id`, `frame_id` (NULL for rejected frames; set to NULL when the
   frame is deleted so the timings survive), `step`, `strategy`, `bytes`, `duration_ms`, `kept`,
   `detail` (jsonb: reason, scores, phone counters), `created_at`.
-  Steps: `phone_filter`, `decode`, `quality`, `faces`, `persons`, `blur`, `encode`, `store`,
+  Steps: `phone_filter`, `decode`, `quality`, `faces`, `persons`, `blur`, `encode`, `recheck`
+  (`detail`: `rounds`, `regions_added`, and `remaining` when the frame is dropped), `store`,
   `total` (`bytes` of `total` = bytes the phone sent).
 
 ## Retention (rule 4)
@@ -172,7 +186,36 @@ Per-step pipeline time, ms (median / p95):
 - The stream held its rate with one analysis worker (14.3–14.8 fps against 14.8 without
   keyframes), so `ANALYSIS_WORKERS` stays at 1.
 
-Not measured yet: a real camera, the iPhone's filter time and keep rate, and faces.
+Not measured yet: a real camera and the iPhone's filter time and keep rate. The tables above
+were measured **before** the re-check pass existed; the stream fps and CPU runs have not been
+repeated with it.
+
+### Re-check pass on real photos (Nov 11)
+
+11 consented webcam photos (1280×720, one person, office background with printed group photos
+on a wall), each run 3 times through the real pipeline with in-memory storage:
+
+| | Result |
+|---|---|
+| Stored image and thumbnail clean at 0.3 | **11 / 11** (before the re-check: 3 / 11) |
+| Photos needing no extra round / one round / two rounds | 3 / 6 / 2 |
+| Regions added by the re-check | 0–5 per photo |
+| Frames dropped (`face_recheck_failed`) | 0 |
+| Re-check time, ms | median 168, p95 422 (70 when nothing is found, up to 535 with two rounds) |
+| Pipeline total per frame, ms (sum of steps) | median 313, p95 677 — without the re-check step: 158 / 251 |
+
+The re-check uses the same detector class as the first detection, so each check runs both YuNet
+passes (full resolution and the 320 px copy). Measured in one sitting on the same 11 photos
+(a slower run than the table above — Docker was starting): both passes 236 ms median / 359 p95,
+full-resolution pass only 204 / 342, and all 11 photos still passed with the full-resolution
+pass alone. The coarse pass costs about 30 ms per frame and is kept for now, because it is the
+pass that finds a face filling most of the frame.
+
+The re-check roughly doubles the per-frame cost on this CPU. At 2 keyframes per second one
+analysis worker is then busy about 60 % of the time at the median, and a run of frames that all
+need two rounds would exceed it (the queue then answers `503` and the phone skips frames). Two
+of the eleven photos used both rounds, so in a scene like this an occasional dropped frame is
+to be expected.
 
 ## Tests
 
@@ -181,9 +224,15 @@ Not measured yet: a real camera, the iPhone's filter time and keep rate, and fac
   nothing is written before the blur (call order); a raising face detector, a raising person
   detector, a failing blur and missing detectors all store nothing; no module other than the
   pipeline calls a storage write method.
+  Re-check: a face found in the image about to be stored is blurred (also in the thumbnail);
+  at most two rounds; a face still found after round two, or a raising re-check detector,
+  stores nothing; the re-check sees exactly the decoded bytes that get stored.
   **Real photos:** every image in `tests/fixtures/faces/` (git-ignored, consented photos only) is
   processed with the real models and the stored image and thumbnail are re-checked with YuNet at
-  threshold 0.3. **These tests skip while the folder is empty.**
+  threshold 0.3; one more test pastes copies of the photo's own face, 10, 16 and 24 px wide,
+  into its background, and first asserts that at least one copy is detected at 0.3 in the
+  unblurred composite (on these fixtures the 16 and 24 px copies are; the 10 px copy is below
+  what YuNet finds — 14 px is the smallest detected). **These tests skip while the folder is empty.**
 - `tests/processing/test_pipeline.py`, `test_sampler.py` — quality, events, dedupe, queue full,
   clean-up after a failed database write, server sampling.
 - `tests/api/test_frames.py` — upload validation (404/413/415/422/503), no storage URL in answers.

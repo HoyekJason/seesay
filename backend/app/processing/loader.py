@@ -24,14 +24,19 @@ logger = logging.getLogger(__name__)
 class Detectors:
     faces: FaceDetector | None
     persons: ObjectDetector | None
+    # Second YuNet instance at the lower re-check threshold, run on the image about to be stored.
+    recheck: FaceDetector | None = None
     errors: dict[str, str] = field(default_factory=dict)
 
     @property
     def ready(self) -> bool:
-        return self.faces is not None and self.persons is not None
+        return self.faces is not None and self.persons is not None and self.recheck is not None
 
     def loaded(self) -> dict[str, bool]:
-        return {"yunet": self.faces is not None, "yolo": self.persons is not None}
+        return {
+            "yunet": self.faces is not None and self.recheck is not None,
+            "yolo": self.persons is not None,
+        }
 
 
 _cache: dict[tuple, Detectors] = {}
@@ -53,6 +58,7 @@ def load_detectors(settings: Settings) -> Detectors:
         str(yolo),
         settings.device,
         settings.face_score_threshold,
+        settings.face_recheck_threshold,
         settings.person_confidence,
         settings.processing_threads,
     )
@@ -79,11 +85,14 @@ def _load(settings: Settings, yunet: Path, yolo: Path) -> Detectors:
     warmup = np.zeros((360, 640, 3), np.uint8)
 
     faces: FaceDetector | None = None
+    recheck: FaceDetector | None = None
     try:
         faces = YuNetFaceDetector(yunet, settings.face_score_threshold)
         faces.detect(warmup)
+        recheck = YuNetFaceDetector(yunet, settings.face_recheck_threshold)
+        recheck.detect(warmup)
     except Exception as exc:
-        faces = None
+        faces = recheck = None
         errors["yunet"] = f"{type(exc).__name__}: {exc}"
 
     persons: ObjectDetector | None = None
@@ -100,4 +109,4 @@ def _load(settings: Settings, yunet: Path, yolo: Path) -> Detectors:
 
     for name, message in errors.items():
         logger.warning("model %s not loaded — no frame will be stored: %s", name, message)
-    return Detectors(faces=faces, persons=persons, errors=errors)
+    return Detectors(faces=faces, persons=persons, recheck=recheck, errors=errors)

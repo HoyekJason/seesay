@@ -59,6 +59,19 @@ class FakeFaces:
         return list(self.boxes)
 
 
+class FakeRecheck:
+    """Re-check detector double: returns the next list of boxes on every call, then nothing."""
+
+    def __init__(self, rounds: list[list[Box]] | None = None, fail: bool = False) -> None:
+        self.rounds, self.calls, self.fail = list(rounds or []), 0, fail
+
+    def detect(self, image_bgr: np.ndarray) -> list[Box]:
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("re-check detector exploded")
+        return self.rounds.pop(0) if self.rounds else []
+
+
 class FakePersons:
     def __init__(self, boxes: list[Box], log: list[str] | None = None, fail: bool = False):
         self.boxes, self.log, self.fail = boxes, log if log is not None else [], fail
@@ -80,6 +93,7 @@ def make_pipeline(
     *,
     faces: FakeFaces | None = None,
     persons: FakePersons | None = None,
+    recheck: FakeRecheck | None = None,
     detectors: Detectors | None = None,
     storage: MemoryStorage | None = None,
     sink: MemorySink | None = None,
@@ -90,7 +104,11 @@ def make_pipeline(
     sink = sink or MemorySink()
     bus = EventBus()
     if detectors is None:
-        detectors = Detectors(faces=faces or FakeFaces([]), persons=persons or FakePersons([]))
+        detectors = Detectors(
+            faces=faces or FakeFaces([]),
+            persons=persons or FakePersons([]),
+            recheck=recheck or FakeRecheck(),
+        )
     pipeline = FramePipeline(
         settings or make_settings(), detectors, storage, sink, bus, queue or AnalysisQueue(1, 8)
     )

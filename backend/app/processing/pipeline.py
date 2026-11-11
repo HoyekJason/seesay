@@ -5,8 +5,11 @@ Phone uploads (`POST /api/frames`) and server-side sampling (`server_only`) both
 
     1. analyse the ORIGINAL frame in memory (decode, quality; later: YOLO objects, OCR, CLIP)
     2. detect faces (YuNet) and persons (YOLO), blur faces + backup head areas
-    3. write ONLY the blurred image and the thumbnail made from it      <- `_store`
-    4. discard the original (it only ever existed in this function's memory)
+    3. re-check: decode the exact JPEG that will be stored, search it again at the lower
+       FACE_RECHECK_THRESHOLD, blur anything found and re-encode (at most 2 rounds); a frame
+       that still shows a face is dropped (`face_recheck_failed`)
+    4. write ONLY that final image and the thumbnail made from it        <- `_store`
+    5. discard the original (it only ever existed in this function's memory)
 
 If a detector is missing or raises — or anything else fails before step 3 — the frame is
 dropped and nothing is written. There is no fallback that stores an unblurred image.
@@ -31,7 +34,7 @@ import numpy as np
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.repositories.frames import NewEvent, NewFrame
-from app.processing.faces import blur_faces
+from app.processing.faces import blur_faces, blur_region
 from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
@@ -225,7 +228,8 @@ class FramePipeline:
 
     def _store(self, object_key: str, jpeg: bytes, thumb_key: str, thumb: bytes) -> None:
         """THE ONLY PLACE that writes images to object storage. Its arguments come from
-        `_analyze`, which returns image bytes only after the blur step has succeeded."""
+        `_analyze`, which returns image bytes only after the blur and the re-check have
+        succeeded."""
         self._storage.put_bytes(object_key, jpeg, JPEG)
         self._storage.put_bytes(thumb_key, thumb, JPEG)
 
@@ -289,7 +293,8 @@ class FramePipeline:
 
         # 2. faces + persons, then blur. No detector, or a detector error = no storage.
         faces_detector, persons_detector = self._detectors.faces, self._detectors.persons
-        if faces_detector is None or persons_detector is None:
+        recheck_detector = self._detectors.recheck
+        if faces_detector is None or persons_detector is None or recheck_detector is None:
             out.reason = "detectors_unavailable"
             return
 
@@ -325,22 +330,71 @@ class FramePipeline:
         out.steps.append(_Step("blur", _ms(start), detail={"regions": out.faces_blurred}))
         del image  # 4. the original is not used past this point
 
-        # 3. encode the BLURRED image; the thumbnail is made from the blurred image too
+        # 3. encode the BLURRED image, then re-check the exact bytes that would be stored
         start = time.perf_counter()
         params = [cv2.IMWRITE_JPEG_QUALITY, settings.frame_jpeg_quality]
-        scale = settings.thumbnail_px / max(out.width, out.height)
-        thumb_image = blurred
-        if scale < 1.0:
-            size = (max(1, round(out.width * scale)), max(1, round(out.height * scale)))
-            thumb_image = cv2.resize(blurred, size, interpolation=cv2.INTER_AREA)
-        ok_full, full = cv2.imencode(".jpg", blurred, params)
-        ok_thumb, thumb = cv2.imencode(".jpg", thumb_image, params)
-        if not (ok_full and ok_thumb):
+        ok, encoded = cv2.imencode(".jpg", blurred, params)
+        if not ok:
             out.steps.append(_Step("encode", _ms(start), kept=False))
             out.reason = "encode_failed"
             return
-        out.jpeg, out.thumb = full.tobytes(), thumb.tobytes()
-        out.steps.append(_Step("encode", _ms(start), bytes=len(out.jpeg)))
+        jpeg = encoded.tobytes()
+        encode_step = _Step("encode", _ms(start))
+        out.steps.append(encode_step)
+        del blurred
+
+        start = time.perf_counter()
+        rounds = regions_added = 0
+        try:
+            while True:
+                # What a viewer of the stored file would see: the decoded JPEG, not the array
+                # it was encoded from (compression shifts detector scores).
+                final = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                if final is None:
+                    raise ValueError("stored JPEG cannot be decoded")
+                remaining = recheck_detector.detect(final)
+                if not remaining or rounds >= settings.face_recheck_max_rounds:
+                    break
+                rounds += 1
+                regions_added += sum(
+                    blur_region(
+                        final, box.padded(settings.face_box_padding), settings.face_blur_strength
+                    )
+                    for box in remaining
+                )
+                ok, encoded = cv2.imencode(".jpg", final, params)
+                if not ok:
+                    raise ValueError("re-encode failed")
+                jpeg = encoded.tobytes()
+        except Exception:
+            logger.exception("face re-check failed; frame dropped")
+            out.steps.append(_Step("recheck", _ms(start), kept=False))
+            out.reason = "face_recheck_failed"
+            return
+        detail = {"rounds": rounds, "regions_added": regions_added}
+        if remaining:  # still a face after the last allowed round: never store it
+            detail["remaining"] = len(remaining)
+            out.steps.append(_Step("recheck", _ms(start), kept=False, detail=detail))
+            out.reason = "face_recheck_failed"
+            return
+        out.steps.append(_Step("recheck", _ms(start), detail=detail))
+        out.faces_blurred += regions_added
+
+        # The thumbnail is made from the FINAL image (after the re-check).
+        start = time.perf_counter()
+        scale = settings.thumbnail_px / max(out.width, out.height)
+        thumb_image = final
+        if scale < 1.0:
+            size = (max(1, round(out.width * scale)), max(1, round(out.height * scale)))
+            thumb_image = cv2.resize(final, size, interpolation=cv2.INTER_AREA)
+        ok, thumb = cv2.imencode(".jpg", thumb_image, params)
+        if not ok:
+            encode_step.kept = False
+            out.reason = "encode_failed"
+            return
+        encode_step.duration_ms = round(encode_step.duration_ms + _ms(start), 2)  # image + thumb
+        encode_step.bytes = len(jpeg)
+        out.jpeg, out.thumb = jpeg, thumb.tobytes()
 
     # ------------------------------------------------------------------ events
 

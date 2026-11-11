@@ -88,6 +88,11 @@ class Settings(BaseSettings):
     # face blur (rule 3). The detector threshold is deliberately low: a false positive only
     # blurs a patch of the image, a miss would store a face.
     face_score_threshold: float = Field(default=0.4, gt=0, lt=1)
+    # Re-check: the exact JPEG that will be stored is decoded and searched again at this lower
+    # threshold; anything found is blurred too (at most face_recheck_max_rounds times), and a
+    # frame that still shows a face after that is dropped.
+    face_recheck_threshold: float = Field(default=0.3, gt=0, lt=1)
+    face_recheck_max_rounds: int = Field(default=2, ge=1, le=5)
     face_box_padding: float = Field(default=0.25, ge=0)  # added on every side of a face box
     # Gaussian sigma as a fraction of the padded box's long side (kernel scales with the face).
     face_blur_strength: float = Field(default=0.2, gt=0)

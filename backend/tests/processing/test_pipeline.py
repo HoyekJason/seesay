@@ -101,6 +101,7 @@ def test_stored_frame_records_every_step_and_publishes_an_event() -> None:
         "persons",
         "blur",
         "encode",
+        "recheck",
         "store",
         "total",
     ]

@@ -8,6 +8,13 @@
   the face size. `FramePipeline.ingest` is the only code path that writes to object storage; only
   the blurred image and a thumbnail made from it are stored; a missing or raising detector drops
   the frame. Bounded analysis queue (1 worker, `503` when full), torch/OpenCV thread caps.
+- feat(processing): face re-check pass — the exact JPEG about to be stored is decoded and
+  searched again at `FACE_RECHECK_THRESHOLD` (0.3); anything found is blurred and the image
+  re-encoded, at most 2 rounds, and a frame that still shows a face is dropped
+  (`face_recheck_failed`). The thumbnail is made from the final image. New `recheck` step in
+  `pipeline_events` (duration, rounds, regions added). Found with real photos: small faces in
+  printed photos on a wall scored 0.30–0.42 and stayed detectable in 8 of 11 stored images;
+  with the re-check all 11 pass. `FACE_SCORE_THRESHOLD` stays at 0.4.
 - feat(api): `POST /api/frames` (existing session, `image/jpeg` only, max 2 MB),
   `GET /api/frames` (only frames with `expires_at > now`), `GET /api/frames/{id}`, and
   `/image` + `/thumb` streamed through the backend (no presigned S3 URLs). Events

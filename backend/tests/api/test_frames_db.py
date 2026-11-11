@@ -24,7 +24,14 @@ from app.processing.pipeline import FramePipeline
 from app.storage.s3 import ObjectNotFoundError, S3Storage
 from app.workers.retention import run_retention_once
 from tests.api.test_sessions import _db_reachable, _query, _run
-from tests.processing.helpers import FakeFaces, FakePersons, from_jpeg, sharp_image, to_jpeg
+from tests.processing.helpers import (
+    FakeFaces,
+    FakePersons,
+    FakeRecheck,
+    from_jpeg,
+    sharp_image,
+    to_jpeg,
+)
 
 
 def _storage(settings: Settings) -> S3Storage:
@@ -56,7 +63,11 @@ def client(db_settings: Settings) -> Iterator[TestClient]:
     app = create_app(db_settings)
     with TestClient(app) as c:
         state = app.state
-        detectors = Detectors(faces=FakeFaces([Box(500, 200, 160, 200)]), persons=FakePersons([]))
+        detectors = Detectors(
+            faces=FakeFaces([Box(500, 200, 160, 200)]),
+            persons=FakePersons([]),
+            recheck=FakeRecheck(),
+        )
         pipeline = FramePipeline(
             db_settings,
             detectors,
@@ -172,6 +183,7 @@ def test_upload_list_detail_and_streamed_images(client: TestClient, db_settings:
         "persons",
         "blur",
         "encode",
+        "recheck",
         "store",
         "total",
     ]
@@ -230,7 +242,7 @@ def test_expired_frames_are_hidden_then_removed_by_retention(
             s=session_id,
         )
     )[0]
-    assert events["n"] == 18 and events["linked"] == 9
+    assert events["n"] == 20 and events["linked"] == 10
 
     assert _retention(db_settings) == 0  # idempotent
     assert client.get(kept["image_url"]).status_code == 200

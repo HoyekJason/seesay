@@ -23,7 +23,7 @@ frame timeline, and the question/answer history.
    Note: "sûr" in "pas sûr" is allowed — the safety filter must whitelist uncertainty phrases.
 3. **No face recognition, ever — and no unblurred face is ever stored.** Detecting that a person
    is present is fine. Identifying who they are is not. Ingestion order in
-   `processing/pipeline.py` is fixed; everything before step 5 happens **in memory** only:
+   `processing/pipeline.py` is fixed; everything before step 6 happens **in memory** only:
    1. quality check on the original frame, then enhancement when it is in the recoverable band
       (CLAHE for dark frames, light sharpening for slightly blurry ones — see thresholds);
    2. on the enhanced image: detect faces with OpenCV YuNet (`cv2.FaceDetectorYN`) and detect
@@ -31,8 +31,12 @@ frame timeline, and the question/answer history.
    3. on the enhanced image: OCR, objects, CLIP embedding;
    4. blur the faces; as a backup, blur the head area (top ~30%) of every YOLO `person` box
       that has no detected face inside;
-   5. write ONLY the blurred image and a thumbnail made from the blurred image to SeaweedFS;
-   6. discard the original and the enhanced copy. If face or person detection raises or is not
+   5. re-check: encode the blurred image, decode those exact JPEG bytes and run YuNet again at
+      the lower re-check threshold; blur anything found (same padding), re-encode and check once
+      more — at most 2 rounds. A face still detected after round 2 drops the frame
+      (`face_recheck_failed`);
+   6. write ONLY that final image and a thumbnail made from it to SeaweedFS;
+   7. discard the original and the enhanced copy. If face or person detection raises or is not
       available, drop the frame — never store it unblurred.
 
    The server ALWAYS runs its own person detection before storing a frame, in every strategy
@@ -197,6 +201,7 @@ YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
 STRATEGY=hybrid              SERVER_SAMPLE_FPS=2
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
+FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 FRAME_MAX_UPLOAD_BYTES=2097152
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
@@ -300,8 +305,9 @@ GET  /api/metrics                  aggregates from pipeline_events
 - OCR keep: confidence ≥ 0.4; below 0.6 → treat as uncertain in answers
 - Retrieval: top-5 frames; prefer newer frames when scores tie
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
-  padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the tests re-detect
-  at 0.3 on the stored image and on the thumbnail
+  padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the pipeline
+  re-checks the JPEG about to be stored at 0.3 (max 2 rounds, then the frame is dropped); the
+  tests re-detect at 0.3 on the stored image and on the thumbnail
 
 ---
 
@@ -351,9 +357,11 @@ Week 1 — streaming and memory. Version 0.3.0; all commits are local (Jason pus
   verified on the iPhone; the Wed Nov 11 checkpoint was met early and the MediaMTX fallback was
   not needed). Day 3 (keyframe pipeline with face blur, frames API, retention, phone filter
   worker, `server_only` sampling, dashboard timeline) — see `docs/technical/keyframes.md`.
-- **Built, not yet verified on real input:** the real-photo face test skips until consented
-  photos are in `backend/tests/fixtures/faces/`; the phone filter and the dashboard timeline
-  have not been checked on the iPhone; `requirements-gpu.txt` is untested.
+- **Verified on real photos (Nov 11):** 11 consented photos in `backend/tests/fixtures/faces/`
+  (git-ignored) pass the face tests since the re-check pass was added.
+- **Built, not yet verified on real input:** the phone filter and the dashboard timeline have
+  not been checked on the iPhone; stream fps and CPU have not been re-measured with the
+  re-check pass; `requirements-gpu.txt` is untested.
 - **Specified in this file, not implemented yet:** enhancement and the recoverable bands (rule 3
-  steps 1–3; today dark or blurry frames are rejected and detection runs on the original image),
+  steps 1 and 3; today dark or blurry frames are rejected and detection runs on the original image),
   `frames.informative`, the Accessibility section's sound and vibration cues.
