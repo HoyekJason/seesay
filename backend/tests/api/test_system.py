@@ -14,7 +14,7 @@ def test_config_returns_strategy_and_thresholds(client: TestClient) -> None:
     t = body["thresholds"]
     assert t["blur_min_laplacian_var"] == 100
     assert t["phash_min_hamming_distance"] == 10
-    assert t["keyframe_min_interval_ms"] == 500
+    assert t["keyframe_min_interval_ms"] == 1000
 
 
 def test_config_never_exposes_secrets(client: TestClient) -> None:

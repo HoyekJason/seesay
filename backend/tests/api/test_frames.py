@@ -166,7 +166,8 @@ def test_config_tells_the_phone_its_thresholds_and_the_upload_limit(api: Harness
     assert thresholds["quality_resize_px"] == 640
     assert thresholds["blur_min_laplacian_var"] == 100
     assert thresholds["keyframe_check_interval_ms"] == 250
-    assert thresholds["keyframe_min_interval_ms"] == 500
+    assert thresholds["keyframe_min_interval_ms"] == 1000
+    assert thresholds["keyframe_max_per_second"] == 1
     assert thresholds["phash_min_hamming_distance"] == 10
 
 

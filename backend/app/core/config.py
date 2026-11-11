@@ -28,8 +28,8 @@ class Thresholds(BaseModel):
     brightness_max: float = 220.0
     clahe_below_brightness: float = 60.0
     phash_min_hamming_distance: int = 10
-    keyframe_max_per_second: float = 2.0
-    keyframe_min_interval_ms: int = 500
+    keyframe_max_per_second: float = 1.0
+    keyframe_min_interval_ms: int = 1000
     # Phone filter: how often a frame is checked, and the JPEG quality of an uploaded keyframe.
     keyframe_check_interval_ms: int = 250
     keyframe_jpeg_quality: float = 0.85
@@ -77,7 +77,7 @@ class Settings(BaseSettings):
 
     # processing
     strategy: Strategy = "hybrid"
-    server_sample_fps: float = Field(default=2.0, gt=0)
+    server_sample_fps: float = Field(default=1.0, gt=0)
     frame_retention_minutes: int = Field(default=30, gt=0)
     thresholds: Thresholds = Thresholds()
 
