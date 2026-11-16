@@ -24,17 +24,23 @@ frame timeline, and the question/answer history.
 3. **No face recognition, ever — and no unblurred face is ever stored.** Detecting that a person
    is present is fine. Identifying who they are is not. Ingestion order in
    `processing/pipeline.py` is fixed; everything before step 6 happens **in memory** only:
-   1. quality check on the original frame, then enhancement when it is in the recoverable band
-      (CLAHE for dark frames, light sharpening for slightly blurry ones — see thresholds);
-   2. on the enhanced image: detect faces with OpenCV YuNet (`cv2.FaceDetectorYN`) and detect
-      persons with the server's own YOLO;
-   3. on the enhanced image: OCR, objects, CLIP embedding;
-   4. blur the faces; as a backup, blur the head area (top ~30%) of every YOLO `person` box
-      that has no detected face inside;
-   5. re-check: encode the blurred image, decode those exact JPEG bytes and run YuNet again at
-      the lower re-check threshold; blur anything found (same padding), re-encode and check once
-      more — at most 2 rounds. A face still detected after round 2 drops the frame
-      (`face_recheck_failed`);
+   1. quality check on the original frame;
+   2. on the ORIGINAL picture: find faces with OpenCV YuNet (`cv2.FaceDetectorYN`) and persons
+      with the server's own YOLO — once per picture. The live privacy filter already does this
+      for every live picture (YuNet at the 0.3 re-check threshold); the pipeline reuses those
+      boxes only when they come from the exact same picture (same frame object, same size).
+      If there is no live result for that picture, the pipeline runs its own detection. A frame
+      is never stored without one or the other;
+   3. enhancement when the frame is in the recoverable band (CLAHE for dark frames, light
+      sharpening for slightly blurry ones — see thresholds). Enhancement does not move pixels,
+      so the boxes from step 2 stay valid. Then, on the enhanced image: OCR, objects, CLIP
+      embedding;
+   4. blur the faces (boxes padded); as a backup, blur the head area (top ~30%) of every YOLO
+      `person` box that has no detected face inside;
+   5. re-check on the FINAL image: encode the blurred image, decode those exact JPEG bytes and
+      run YuNet again at the re-check threshold; blur anything found (same padding), re-encode
+      and check once more — at most 2 rounds. A face still detected after round 2 drops the
+      frame (`face_recheck_failed`). This step always runs, whichever way step 2 got its boxes;
    6. write ONLY that final image and a thumbnail made from it to SeaweedFS;
    7. discard the original and the enhanced copy. If face or person detection raises or is not
       available, drop the frame — never store it unblurred.
@@ -373,5 +379,5 @@ Week 1 — streaming and memory. Version 0.3.0; all commits are local (Jason pus
   not been checked on the iPhone; stream fps and CPU have not been re-measured with the
   re-check pass; `requirements-gpu.txt` is untested.
 - **Specified in this file, not implemented yet:** enhancement and the recoverable bands (rule 3
-  steps 1 and 3; today dark or blurry frames are rejected and detection runs on the original image),
+  step 3; today dark or blurry frames are rejected), OCR, objects and embedding,
   `frames.informative`, the Accessibility section's sound and vibration cues.

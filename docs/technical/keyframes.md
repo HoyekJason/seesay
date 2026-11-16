@@ -28,7 +28,13 @@ questions yet — those modules plug into step 1 of the pipeline later.
 
 1. **Original frame in memory only**: decode the JPEG (uploads) or take the BGR array (server
    sampling); quality check.
-2. **Detect and blur**: YuNet faces, YOLO `person` boxes, blur.
+2. **Detect and blur**: YuNet faces, YOLO `person` boxes, blur. Detection runs on the original
+   picture, once: when the live privacy filter (`streaming/live_blur.py`) has already analysed
+   this exact picture, its boxes (YuNet at 0.3, same padding and head-area backup) are passed
+   in as `FrameInput.detections` and reused (`reuse` step); the sampler takes the newest
+   analysed picture unless the filter lags more than 1.5 s. Boxes are used only for the same
+   frame object and the same picture size. Without a live result the pipeline runs its own
+   `faces` and `persons` steps as before. A frame is never stored without one or the other.
 3. **Re-check**: encode the blurred image, decode those exact JPEG bytes and run YuNet again at
    `FACE_RECHECK_THRESHOLD` (0.3). Anything found is blurred with the same padding, the image is
    re-encoded and checked once more — at most 2 rounds. A face still detected after round 2
@@ -118,7 +124,8 @@ Events on `WS /ws/events`: `frame.stored`, `frame.rejected` (`reason`), `frames.
 - `pipeline_events`: `session_id`, `frame_id` (NULL for rejected frames; set to NULL when the
   frame is deleted so the timings survive), `step`, `strategy`, `bytes`, `duration_ms`, `kept`,
   `detail` (jsonb: reason, scores, phone counters), `created_at`.
-  Steps: `phone_filter`, `decode`, `quality`, `faces`, `persons`, `blur`, `encode`, `recheck`
+  Steps: `phone_filter`, `decode`, `quality`, `faces` + `persons` (own detection) or `reuse`
+  (boxes from the live filter; `detail`: `faces`, `persons`), `blur`, `encode`, `recheck`
   (`detail`: `rounds`, `regions_added`, and `remaining` when the frame is dropped), `store`,
   `total` (`bytes` of `total` = bytes the phone sent).
 

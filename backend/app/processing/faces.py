@@ -63,6 +63,21 @@ class Box:
         return inter / union if union else 0.0
 
 
+@dataclass(frozen=True, slots=True)
+class FrameDetections:
+    """Face and person boxes found in ONE specific picture, in that picture's pixels.
+
+    Produced by the live privacy filter (faces at the re-check threshold) and reused by the
+    storage pipeline for the very same picture, so the detectors run once per picture instead
+    of twice. `width` / `height` identify the picture's size: boxes are never applied to an
+    image of another size."""
+
+    faces: tuple[Box, ...]
+    persons: tuple[Box, ...]
+    width: int
+    height: int
+
+
 class FaceDetector(Protocol):
     def detect(self, image_bgr: np.ndarray) -> list[Box]:
         """Face boxes in the image. MUST raise on failure (the pipeline then drops the frame)

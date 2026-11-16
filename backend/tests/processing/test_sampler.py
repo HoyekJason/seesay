@@ -19,6 +19,7 @@ class FakeStream:
     def __init__(self) -> None:
         self.publisher_session_id: uuid.UUID | None = uuid.uuid4()
         self._latest: LatestFrame | None = None
+        self.detected = None
 
     def push(self, image_bgr: np.ndarray) -> None:
         # yuv420p like a decoded WebRTC frame
@@ -27,6 +28,9 @@ class FakeStream:
 
     def latest_frame(self) -> LatestFrame | None:
         return self._latest
+
+    def latest_detected_frame(self):
+        return self.detected  # (LatestFrame, FrameDetections) from the live filter, or None
 
 
 def test_frame_to_bgr_keeps_size_and_content() -> None:

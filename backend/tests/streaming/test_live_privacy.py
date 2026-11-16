@@ -189,9 +189,11 @@ def test_filter_blurs_the_head_of_a_person_without_a_detected_face() -> None:
     live = LivePrivacyFilter(Settings(_env_file=None), detectors)
     try:
         frame = decode_still(JPEG, 1920)
-        blurred, regions = live.blur(frame)
+        blurred, regions, found = live.blur(frame)
         head = Box(900, 100, 200, 150)
         assert regions == 1 and blurred is not frame
+        assert found.persons == (person,) and found.faces == ()
+        assert (found.width, found.height) == (1280, 720)
         assert detail(blurred.to_ndarray(), head) < detail(ORIGINAL, head) / 4
         assert detail(frame.to_ndarray(), head) > detail(ORIGINAL, head) * 0.8  # input untouched
     finally:

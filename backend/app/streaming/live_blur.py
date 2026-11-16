@@ -24,7 +24,7 @@ import numpy as np
 from av import VideoFrame
 
 from app.core.config import Settings
-from app.processing.faces import blur_faces
+from app.processing.faces import FrameDetections, blur_faces
 from app.processing.loader import Detectors
 
 MODELS_NOT_LOADED = "models_not_loaded"
@@ -55,9 +55,11 @@ class LivePrivacyFilter:
             and detectors.persons is not None
         )
 
-    def blur(self, frame: VideoFrame) -> tuple[VideoFrame, int]:
-        """Return (a NEW blurred frame, number of regions blurred). The input frame is not
-        modified. Raises PrivacyFilterError when the picture cannot be blurred."""
+    def blur(self, frame: VideoFrame) -> tuple[VideoFrame, int, FrameDetections]:
+        """Return (a NEW blurred frame, number of regions blurred, the boxes found in this
+        picture). The input frame is not modified. Raises PrivacyFilterError when the picture
+        cannot be blurred. The boxes may be reused by the storage pipeline for this same
+        picture only."""
         detectors = self._detectors
         if detectors is None or detectors.recheck is None or detectors.persons is None:
             raise PrivacyFilterError(MODELS_NOT_LOADED)
@@ -78,7 +80,11 @@ class LivePrivacyFilter:
                 head_fraction=settings.person_head_fraction,
                 strength=settings.face_blur_strength,
             )
-            return VideoFrame.from_ndarray(np.ascontiguousarray(blurred), format="bgr24"), regions
+            found = FrameDetections(
+                faces=tuple(faces), persons=tuple(persons), width=frame.width, height=frame.height
+            )
+            out = VideoFrame.from_ndarray(np.ascontiguousarray(blurred), format="bgr24")
+            return out, regions, found
         except PrivacyFilterError:
             raise
         except Exception as exc:

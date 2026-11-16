@@ -40,6 +40,7 @@ from av import VideoFrame
 
 from app.core.config import Settings
 from app.core.events import EventBus
+from app.processing.faces import FrameDetections
 from app.processing.loader import Detectors
 from app.streaming.grabber import LatestFrame, LatestFrameGrabber
 from app.streaming.live_blur import LivePrivacyFilter, PrivacyFilterError
@@ -80,6 +81,8 @@ class Publisher:
     # Still pictures only: the face-blurred copy of the stream. Viewers get THIS track.
     view_track: StillFrameTrack | None = None
     pending_view: tuple[VideoFrame, datetime] | None = None  # newest picture not yet blurred
+    # Newest ORIGINAL picture the live filter has analysed, with the boxes found in it.
+    latest_detected: tuple[LatestFrame, FrameDetections] | None = None
     view_task: asyncio.Task[None] | None = None
     latest_view: LatestFrame | None = None  # newest blurred picture
     privacy_reason: str | None = None  # why pictures are withheld; None = filter working
@@ -173,6 +176,16 @@ class StreamManager:
         this server only — quality, OCR, objects, embedding, the storage pipeline. It must
         never be shown to a viewer or sent to a vision model: use `latest_blurred_frame`."""
         return self._publisher.grabber.latest if self._publisher else None
+
+    def latest_detected_frame(self) -> tuple[LatestFrame, FrameDetections] | None:
+        """Newest ORIGINAL picture the live privacy filter has already analysed, together with
+        the face and person boxes found in that exact picture. Lets the storage pipeline reuse
+        the detection instead of running it again. Local processing only (it is the original).
+        None when there is no stream or the filter has produced nothing yet."""
+        pub = self._publisher
+        if pub is None or pub.privacy_reason is not None:
+            return None
+        return pub.latest_detected
 
     def latest_blurred_frame(self) -> LatestFrame | None:
         """Newest face-blurred live picture: the ONLY live frame that may leave the server
@@ -331,7 +344,9 @@ class StreamManager:
             pub.pending_view = None
             started = time.perf_counter()
             try:
-                blurred, _regions = await loop.run_in_executor(
+                received = datetime.now(captured_at.tzinfo)
+                received_monotonic = time.monotonic()
+                blurred, _regions, found = await loop.run_in_executor(
                     self._privacy.executor, self._privacy.blur, frame
                 )
             except PrivacyFilterError as exc:
@@ -346,6 +361,11 @@ class StreamManager:
             pub.view_delay_ms.append(max(0.0, (now - captured_at).total_seconds() * 1000))
             pub.view_track.push(blurred, captured_at)
             pub.latest_view = LatestFrame(blurred, now, time.monotonic(), captured_at)
+            # The boxes belong to exactly this original frame object: kept together.
+            pub.latest_detected = (
+                LatestFrame(frame, received, received_monotonic, captured_at),
+                found,
+            )
             if pub.privacy_reason is not None:
                 pub.privacy_reason = None
                 self._bus.publish("privacy.restored", session_id=str(pub.session_id))

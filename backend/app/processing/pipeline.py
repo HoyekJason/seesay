@@ -4,7 +4,10 @@ Phone uploads (`POST /api/frames`) and server-side sampling (`server_only`) both
 `FramePipeline.ingest`. The order is fixed by CLAUDE.md rule 3 and must not be rearranged:
 
     1. analyse the ORIGINAL frame in memory (decode, quality; later: YOLO objects, OCR, CLIP)
-    2. detect faces (YuNet) and persons (YOLO), blur faces + backup head areas
+    2. detect faces (YuNet) and persons (YOLO), blur faces + backup head areas.
+       If the live privacy filter already detected them in this exact picture
+       (`FrameInput.detections`), those boxes are reused and the detectors are not run again;
+       otherwise the pipeline detects by itself. One of the two always happens.
     3. re-check: decode the exact JPEG that will be stored, search it again at the lower
        FACE_RECHECK_THRESHOLD, blur anything found and re-encode (at most 2 rounds); a frame
        that still shows a face is dropped (`face_recheck_failed`)
@@ -34,7 +37,7 @@ import numpy as np
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.repositories.frames import NewEvent, NewFrame
-from app.processing.faces import blur_faces, blur_region
+from app.processing.faces import FrameDetections, blur_faces, blur_region
 from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
@@ -68,6 +71,9 @@ class FrameInput:
     image: np.ndarray | None = None  # server sampling: BGR array, already in memory
     dedupe: bool = False  # server sampling: drop near-duplicates of the last stored frame
     client: dict[str, Any] | None = None  # phone-side scores and filter counters
+    # Boxes the live privacy filter found in THIS picture (same frame object). When set and
+    # the size matches, the pipeline reuses them instead of detecting again.
+    detections: FrameDetections | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,32 +297,46 @@ class FramePipeline:
             out.reason = reason
             return
 
-        # 2. faces + persons, then blur. No detector, or a detector error = no storage.
+        # 2. faces + persons, then blur. Boxes come either from the live privacy filter (same
+        #    picture) or from this pipeline's own detectors — never from neither.
         faces_detector, persons_detector = self._detectors.faces, self._detectors.persons
         recheck_detector = self._detectors.recheck
-        if faces_detector is None or persons_detector is None or recheck_detector is None:
+        if recheck_detector is None:  # the stored JPEG is always re-checked
             out.reason = "detectors_unavailable"
             return
 
-        start = time.perf_counter()
-        try:
-            faces = faces_detector.detect(image)
-        except Exception:
-            logger.exception("face detection failed; frame dropped")
-            out.steps.append(_Step("faces", _ms(start), kept=False))
-            out.reason = "face_detection_failed"
-            return
-        out.steps.append(_Step("faces", _ms(start), detail={"faces": len(faces)}))
+        reused = inp.detections
+        if reused is not None and (reused.width, reused.height) != (out.width, out.height):
+            reused = None  # not this picture's size: do not trust the boxes
+        if reused is not None:
+            faces, persons = list(reused.faces), list(reused.persons)
+            out.steps.append(
+                _Step("reuse", 0.0, detail={"faces": len(faces), "persons": len(persons)})
+            )
+        else:
+            if faces_detector is None or persons_detector is None:
+                out.reason = "detectors_unavailable"
+                return
 
-        start = time.perf_counter()
-        try:
-            persons = [d.box for d in persons_detector.detect(image, labels=["person"])]
-        except Exception:
-            logger.exception("person detection failed; frame dropped")
-            out.steps.append(_Step("persons", _ms(start), kept=False))
-            out.reason = "person_detection_failed"
-            return
-        out.steps.append(_Step("persons", _ms(start), detail={"persons": len(persons)}))
+            start = time.perf_counter()
+            try:
+                faces = faces_detector.detect(image)
+            except Exception:
+                logger.exception("face detection failed; frame dropped")
+                out.steps.append(_Step("faces", _ms(start), kept=False))
+                out.reason = "face_detection_failed"
+                return
+            out.steps.append(_Step("faces", _ms(start), detail={"faces": len(faces)}))
+
+            start = time.perf_counter()
+            try:
+                persons = [d.box for d in persons_detector.detect(image, labels=["person"])]
+            except Exception:
+                logger.exception("person detection failed; frame dropped")
+                out.steps.append(_Step("persons", _ms(start), kept=False))
+                out.reason = "person_detection_failed"
+                return
+            out.steps.append(_Step("persons", _ms(start), detail={"persons": len(persons)}))
 
         start = time.perf_counter()
         blurred, out.faces_blurred = blur_faces(

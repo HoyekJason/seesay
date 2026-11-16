@@ -17,6 +17,12 @@ upload, hybrid strategies) are still present and are removed in stage 2.
   that cannot be blurred is withheld (`privacy.unavailable` / `privacy.restored` events, shown
   on the dashboard). `latest_blurred_frame()` is the only live frame allowed to leave the
   server (vision models); the original stays for local processing. `GET /api/stream/state`.
+- perf(processing): the storage pipeline reuses the live privacy filter's face and person boxes
+  when they come from the exact same picture (same frame object and size), instead of detecting
+  again; without a live result it detects by itself, and the re-check on the stored JPEG always
+  runs. Measured over 60 s (11 real face photos at 2 per second, live blur and pipeline both
+  running): backend CPU 32.9 % → 12.3 % of all cores, live blur 387 → 124 ms, pipeline worker
+  busy 563 → 74 ms per second; 28 frames stored, 28 re-checked.
 - feat(auth): optional shared token (`API_TOKEN`) required on every HTTP and WebSocket request;
   `Authorization: Bearer` for the app, HttpOnly cookie via `POST /api/auth/login` for the
   dashboard; never in a URL.

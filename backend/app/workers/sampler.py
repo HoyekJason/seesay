@@ -5,6 +5,12 @@ the live WebRTC track (kept in memory by the LatestFrameGrabber) and hands it to
 pipeline the phone uploads go through — `FramePipeline.ingest` — which filters (quality +
 near-duplicate), blurs faces and stores. Nothing is written here.
 
+Detection is not done twice: the live privacy filter already finds faces and persons in every
+picture, so the sampler prefers the newest picture the filter has analysed and passes its
+boxes along (`FrameInput.detections`). The boxes and the image come from the same frame object.
+If the filter has no result (or lags behind), the newest frame is sent without boxes and the
+pipeline detects by itself.
+
 One frame at a time: the next sample waits for the previous one to finish, and a full analysis
 queue just skips a sample. The live stream is never slowed down — the frame is copied to a BGR
 array in a worker thread with this job's own scaler (see the warning in streaming/grabber.py).
@@ -20,11 +26,16 @@ import numpy as np
 from av import VideoFrame
 from av.video.reformatter import VideoReformatter
 
+from app.processing.faces import FrameDetections
 from app.processing.pipeline import FrameInput, FramePipeline, IngestResult
 from app.streaming.grabber import LatestFrame
 from app.workers.analysis import QueueFullError
 
 logger = logging.getLogger(__name__)
+
+# A picture analysed by the live filter is used while it is at most this much older than the
+# newest picture; beyond that the filter is lagging and the newest picture is sampled directly.
+MAX_DETECTED_LAG_S = 1.5
 
 
 class FrameSource(Protocol):
@@ -33,6 +44,7 @@ class FrameSource(Protocol):
     @property
     def publisher_session_id(self) -> UUID | None: ...
     def latest_frame(self) -> LatestFrame | None: ...
+    def latest_detected_frame(self) -> tuple[LatestFrame, FrameDetections] | None: ...
 
 
 def frame_to_bgr(frame: VideoFrame, reformatter: VideoReformatter) -> np.ndarray:
@@ -70,6 +82,12 @@ class ServerSampler:
         latest = self._source.latest_frame()
         if session_id is None or latest is None:
             return None
+        detections: FrameDetections | None = None
+        detected = self._source.latest_detected_frame()
+        if detected is not None:
+            analysed, found = detected
+            if latest.received_monotonic - analysed.received_monotonic <= MAX_DETECTED_LAG_S:
+                latest, detections = analysed, found  # same frame object as the boxes
         if latest.received_monotonic == self._last_sampled:
             return None  # the stream has not produced a new frame since the last sample
         self._last_sampled = latest.received_monotonic
@@ -83,6 +101,7 @@ class ServerSampler:
                     captured_at=latest.capture_time,
                     image=image,
                     dedupe=True,
+                    detections=detections,
                 )
             )
         except QueueFullError:

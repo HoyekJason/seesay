@@ -66,7 +66,7 @@ def pct(values: list[float], q: float) -> float:
     return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
 
 
-async def pipeline_report(session_id: str) -> None:
+async def pipeline_report(session_id: str, elapsed_s: float) -> None:
     engine = create_engine(get_settings().database_url)
     try:
         async with engine.connect() as conn:
@@ -92,8 +92,25 @@ async def pipeline_report(session_id: str) -> None:
                     {"s": session_id},
                 )
             ).all()
+            # Time the analysis worker thread spent on this session: every step it runs
+            # (not `store`, which is storage I/O on another thread, nor the `total` summary).
+            busy_ms = (
+                await conn.execute(
+                    text(
+                        "SELECT coalesce(sum(duration_ms), 0) FROM pipeline_events "
+                        "WHERE session_id = CAST(:s AS uuid) "
+                        "AND step NOT IN ('store', 'total', 'phone_filter')"
+                    ),
+                    {"s": session_id},
+                )
+            ).scalar_one()
     finally:
         await engine.dispose()
+    per_second = busy_ms / elapsed_s
+    print(
+        f"\npipeline worker busy: {per_second:.0f} ms per second "
+        f"({per_second / 10:.0f} % of one worker)"
+    )
     print("\nstorage pipeline (ms)      n   median      p95")
     for step, n, median, p95 in rows:
         print(f"  {step:<20} {n:>5} {median:>8.1f} {p95:>8.1f}")
@@ -244,7 +261,7 @@ async def main() -> None:
         f"stored frames for this session: {listing.get('total')}  "
         f"(strategy {status['strategy']}, queue depth {status['queue_depth']})"
     )
-    await pipeline_report(session_id)
+    await pipeline_report(session_id, elapsed)
 
 
 if __name__ == "__main__":
