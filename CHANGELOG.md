@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0 — unreleased, in progress (server-only processing, Expo Go app)
+
+Stage 1 (built; waiting for the iPhone test). The old paths (PWA, WebRTC publish offer, phone
+upload, hybrid strategies) are still present and are removed in stage 2.
+
+- feat(streaming): `WS /ws/publish` — the phone sends still pictures (JPEG, one at a time,
+  acknowledged) that feed a video track, so `LatestFrameGrabber`, server sampling and the
+  dashboard's WebRTC viewer work unchanged. EXIF orientation applied, oversized pictures scaled
+  down, nothing written to disk. A newer connection replaces the older one at once.
+- feat(streaming): each frame carries its capture time and age; `stream.stalled` /
+  `stream.resumed` events after 3 s without a frame; `stream.minute` summaries (frames per
+  second, mean JPEG size); the stream snapshot adds transport, JPEG size, frame age, stalled.
+- feat(streaming): live privacy filter — every live picture is face-blurred on its own worker
+  thread before it reaches a viewer; viewers subscribe to the blurred track only. A picture
+  that cannot be blurred is withheld (`privacy.unavailable` / `privacy.restored` events, shown
+  on the dashboard). `latest_blurred_frame()` is the only live frame allowed to leave the
+  server (vision models); the original stays for local processing. `GET /api/stream/state`.
+- feat(auth): optional shared token (`API_TOKEN`) required on every HTTP and WebSocket request;
+  `Authorization: Bearer` for the app, HttpOnly cookie via `POST /api/auth/login` for the
+  dashboard; never in a URL.
+- feat(mobile): new Expo SDK 58 app in `mobile/` (Expo Go, Expo Router): capture loop with
+  shutter sound and animation off, reconnect with backoff to the same session, server address
+  and token in settings, picture size / quality options, sound, haptic and spoken cues, test
+  screen for speech in silent mode.
+- feat(dashboard): stalled indicator, picture size and frame age in the stream line, minute
+  summaries in the event log, token sign-in.
+- chore(backend): `scripts/publish_stills.py` plays the phone without a phone.
+
 ## 0.3.0 — unreleased (Week 1, Day 3: keyframes, face blur, storage, retention)
 
 - feat(processing): keyframe pipeline — quality check on a 640 px grey image (Laplacian variance,

@@ -2,6 +2,7 @@
 
 POST /api/stream/offer  the phone publishes its video for a session (replaces any publisher)
 POST /api/stream/watch  a dashboard tab receives the live video (any number of viewers)
+GET  /api/stream/state  the current stream snapshot (the same data as the `stream.stats` event)
 """
 
 import logging
@@ -73,3 +74,8 @@ async def watch(
         logger.warning("bad viewer offer: %s", exc)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid SDP offer") from exc
     return AnswerOut(sdp=answer.sdp, type=answer.type)
+
+
+@router.get("/state")
+async def stream_state(streams: Annotated[StreamManager, Depends(get_streams)]) -> dict:
+    return streams.snapshot()

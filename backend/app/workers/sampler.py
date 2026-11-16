@@ -80,7 +80,7 @@ class ServerSampler:
                     session_id=session_id,
                     strategy=self._strategy,
                     source="server",
-                    captured_at=latest.received_at,
+                    captured_at=latest.capture_time,
                     image=image,
                     dedupe=True,
                 )

@@ -14,7 +14,8 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import events, frames, sessions, stream, system
+from app.api import auth, events, frames, publish, sessions, stream, system
+from app.core.auth import TokenAuthMiddleware
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus
 from app.core.logging import configure_logging
@@ -64,7 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.session_factory, state.storage, state.bus, settings.retention_interval_s
         )
         state.retention.start()
-        state.streams = StreamManager(settings, state.bus)
+        state.streams = StreamManager(settings, state.bus, detectors)
         state.streams.start()
         # server_only: the server picks keyframes from the live track itself. In the hybrid
         # strategies the phone uploads them, so no sampler runs.
@@ -99,9 +100,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="An AI That Describes the World Out Loud", version=__version__, lifespan=lifespan
     )
     app.dependency_overrides[get_settings] = lambda: settings
+    # Shared token on every HTTP and WebSocket request when API_TOKEN is set (core/auth.py).
+    app.add_middleware(TokenAuthMiddleware, token=settings.api_token.get_secret_value())
+    app.include_router(auth.router)
     app.include_router(system.router)
     app.include_router(sessions.router)
     app.include_router(stream.router)
+    app.include_router(publish.router)
     app.include_router(frames.router)
     app.include_router(events.router)
     return app

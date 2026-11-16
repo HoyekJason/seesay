@@ -17,6 +17,45 @@ export interface StreamSnapshot {
   height: number | null
   frames_total: number
   viewers: number
+  /** How the phone publishes: still pictures over a WebSocket, or WebRTC. */
+  transport?: 'websocket' | 'webrtc' | null
+  /** Mean JPEG size of the recent still pictures, in bytes. */
+  jpeg_bytes?: number | null
+  /** Seconds since the newest frame was captured. */
+  last_frame_age_s?: number | null
+  /** No frame for a few seconds while the phone is still connected. */
+  stalled?: boolean
+  /** Live face blur: 'unavailable' means pictures are withheld instead of shown unblurred. */
+  privacy_filter?: 'ok' | 'unavailable' | null
+  privacy_reason?: string | null
+  frames_withheld?: number
+  live_blur_ms_median?: number | null
+  view_delay_ms_median?: number | null
+}
+
+/** Why the live picture is withheld, in plain words. */
+export function privacyMessage(stream: StreamSnapshot | null): string | null {
+  if (!stream?.live || stream.privacy_filter !== 'unavailable') return null
+  const why =
+    stream.privacy_reason === 'models_not_loaded'
+      ? 'the face-detection models are not loaded'
+      : stream.privacy_reason === 'detection_failed'
+        ? 'face detection failed'
+        : 'faces cannot be blurred'
+  return `Privacy filter unavailable: ${why}. The live picture is withheld.`
+}
+
+/** One line describing what the server receives right now. */
+export function describeStream(stream: StreamSnapshot | null): string {
+  if (!stream) return 'Waiting for server events…'
+  const viewers = `${stream.viewers} viewer(s)`
+  if (!stream.live) return `No phone streaming · ${viewers}`
+  const parts = [`Server receives ${stream.width ?? '?'}×${stream.height ?? '?'} at ${stream.fps.toFixed(1)} fps`]
+  if (stream.jpeg_bytes != null) parts.push(`${(stream.jpeg_bytes / 1024).toFixed(0)} kB per picture`)
+  if (stream.last_frame_age_s != null) parts.push(`newest frame ${stream.last_frame_age_s.toFixed(1)} s old`)
+  if (stream.live_blur_ms_median != null) parts.push(`face blur ${stream.live_blur_ms_median.toFixed(0)} ms`)
+  parts.push(viewers)
+  return parts.join(' · ')
 }
 
 const MAX_LOG = 50

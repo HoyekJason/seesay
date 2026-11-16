@@ -18,6 +18,7 @@ import contextlib
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -30,8 +31,22 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True, slots=True)
 class LatestFrame:
     frame: VideoFrame
-    received_at: datetime  # wall clock (UTC), for "how old is this frame" answers
+    received_at: datetime  # wall clock (UTC) when the server got the frame
     received_monotonic: float
+    # When the phone took the picture, on the server's clock (still-picture stream only).
+    captured_at: datetime | None = None
+
+    @property
+    def capture_time(self) -> datetime:
+        """Best known capture time: the phone's, else the moment the frame arrived."""
+        return self.captured_at or self.received_at
+
+    def age_s(self, now_monotonic: float | None = None) -> float:
+        """Seconds since the picture was taken (for "how old is this frame" answers): time
+        since it arrived plus the capture-to-arrival delay."""
+        now = time.monotonic() if now_monotonic is None else now_monotonic
+        transit = (self.received_at - self.capture_time).total_seconds()
+        return max(0.0, now - self.received_monotonic) + max(0.0, transit)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,9 +58,15 @@ class StreamStats:
 
 
 class LatestFrameGrabber:
-    def __init__(self, track: MediaStreamTrack, fps_window_s: float = 2.0) -> None:
+    def __init__(
+        self,
+        track: MediaStreamTrack,
+        fps_window_s: float = 2.0,
+        captured_at: Callable[[VideoFrame], datetime | None] | None = None,
+    ) -> None:
         self._track = track
         self._fps_window_s = fps_window_s
+        self._captured_at = captured_at  # looks up a frame's capture time, if the source knows
         self._latest: LatestFrame | None = None
         self._arrivals: deque[float] = deque()
         self._frames_total = 0
@@ -90,7 +111,8 @@ class LatestFrameGrabber:
                 if not isinstance(frame, VideoFrame):
                     continue
                 now = time.monotonic()
-                self._latest = LatestFrame(frame, datetime.now(UTC), now)
+                captured = self._captured_at(frame) if self._captured_at else None
+                self._latest = LatestFrame(frame, datetime.now(UTC), now, captured)
                 self._frames_total += 1
                 self._arrivals.append(now)
                 self._trim(now)

@@ -79,8 +79,11 @@ Certificate Trust Settings.
   dropped. Nobody is ever identified.
 - **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
   a job then deletes the image, the thumbnail and the database rows.
-- **The live video is never recorded.** It is shown on the dashboard; only the newest frame is
-  held in memory.
-- **Gemini** receives the question and the few frames selected for it, already face-blurred
-  (live frames are blurred just before the call). On the free tier Google may use prompts, so
-  nothing unblurred is ever sent.
+- **The live view is blurred too, and never recorded.** Each live picture is face-blurred on
+  the server before the dashboard gets it; if it cannot be blurred it is withheld and the
+  dashboard shows "privacy filter unavailable". Only the newest picture is held in memory.
+- **The unblurred original never leaves the server.** It is used only by local processing
+  (quality, text reading, objects, embedding).
+- **Gemini** receives the question and the few frames selected for it — always the blurred
+  version, for stored and for live frames. On the free tier Google may use prompts, so nothing
+  unblurred is ever sent.

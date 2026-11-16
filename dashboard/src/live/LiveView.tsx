@@ -1,5 +1,6 @@
 // Live video from the phone (relayed by the backend), with connection state, fps and resolution.
-// The live video is only displayed, never recorded.
+// The live video is only displayed, never recorded. Every picture is face-blurred on the server
+// before it is sent here; if it cannot be blurred it is withheld (`privacyNotice`).
 import { useEffect, useRef, useState } from 'react'
 import { StreamViewer, type ViewerState, type ViewerStats } from './viewer.ts'
 
@@ -17,7 +18,7 @@ function stateText(state: ViewerState, stats: ViewerStats | null): { text: strin
   }
 }
 
-export function LiveView() {
+export function LiveView({ stalled = false, privacyNotice = null }: { stalled?: boolean; privacyNotice?: string | null }) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [state, setState] = useState<ViewerState>({ kind: 'connecting', attempt: 0 })
   const [stats, setStats] = useState<ViewerStats | null>(null)
@@ -40,8 +41,15 @@ export function LiveView() {
     <section className="panel live">
       <h2>
         Live view <span className={`badge ${tone}`}>{text}</span>
+        {stalled && <span className="badge bad">Stalled — showing the last frame</span>}
+        {privacyNotice && <span className="badge bad">Privacy filter unavailable</span>}
       </h2>
-      <video ref={videoRef} autoPlay muted playsInline className="live-video" />
+      {privacyNotice && (
+        <p role="alert" className="stream-stalled">
+          {privacyNotice}
+        </p>
+      )}
+      <video ref={videoRef} autoPlay muted playsInline className="live-video" hidden={privacyNotice !== null} />
       <p className="live-stats">
         {stats?.receiving && stats.width
           ? `${stats.width}×${stats.height} · ${stats.fps != null ? stats.fps.toFixed(1) : '?'} fps · ${stats.framesDecoded} frames`

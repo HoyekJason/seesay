@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Describe the World",
+    "slug": "describe-the-world",
+    "version": "0.4.0",
+    "platforms": ["ios", "android"],
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "The camera is used to describe what is in front of you. Pictures go only to your own server."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "The microphone is used to ask questions by voice."
+        }
+      ],
+      "expo-secure-store"
+    ],
+    "scheme": "describe",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

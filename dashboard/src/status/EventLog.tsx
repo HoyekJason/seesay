@@ -1,5 +1,5 @@
 // Stream summary (as measured by the server) and the latest stream events.
-import type { EventStream, ServerEvent } from './events.ts'
+import { describeStream, privacyMessage, type EventStream, type ServerEvent } from './events.ts'
 
 function describe(e: ServerEvent): string {
   const short = (v: unknown) => (typeof v === 'string' ? v.slice(0, 8) : '')
@@ -10,6 +10,20 @@ function describe(e: ServerEvent): string {
       return `Phone connected (session ${short(e.session_id)})`
     case 'publisher.disconnected':
       return `Phone disconnected: ${String(e.reason)} (session ${short(e.session_id)})`
+    case 'stream.stalled':
+      return `Stream stalled: no frame for ${String(e.seconds)} s${e.had_frames ? '' : ' (no frame received yet)'}`
+    case 'stream.resumed':
+      return 'Stream resumed'
+    case 'privacy.unavailable':
+      return `Privacy filter unavailable (${String(e.reason)}): live picture withheld`
+    case 'privacy.restored':
+      return 'Privacy filter working again'
+    case 'stream.minute':
+      return (
+        `Minute ${String(e.minute)}: ${String(e.frames)} frames, ${String(e.fps)} fps` +
+        (typeof e.jpeg_bytes === 'number' ? `, ${(e.jpeg_bytes / 1024).toFixed(0)} kB per picture` : '') +
+        (e.width ? `, ${String(e.width)}×${String(e.height)}` : '')
+      )
     case 'viewer.joined':
       return `Viewer ${String(e.viewer_id)} joined — ${String(e.viewers)} watching`
     case 'viewer.left':
@@ -26,13 +40,17 @@ export function EventLog({ events }: { events: EventStream }) {
       <h2>
         Stream events <span className={`badge ${connected ? 'ok' : 'bad'}`}>{connected ? 'connected' : 'offline'}</span>
       </h2>
-      <p className="server-stream">
-        {stream
-          ? stream.live
-            ? `Server receives ${stream.width ?? '?'}×${stream.height ?? '?'} at ${stream.fps.toFixed(1)} fps · ${stream.viewers} viewer(s)`
-            : `No phone streaming · ${stream.viewers} viewer(s)`
-          : 'Waiting for server events…'}
-      </p>
+      <p className="server-stream">{describeStream(stream)}</p>
+      {privacyMessage(stream) && (
+        <p role="alert" className="stream-stalled">
+          {privacyMessage(stream)}
+        </p>
+      )}
+      {stream?.live && stream.stalled && (
+        <p role="alert" className="stream-stalled">
+          Stream stalled: the phone is connected but no frame has arrived for a few seconds.
+        </p>
+      )}
       <ol className="event-log">
         {log.map((e, i) => (
           <li key={`${e.at ?? ''}-${i}`}>

@@ -43,8 +43,17 @@ frame timeline, and the question/answer history.
    (`server_only`, `hybrid`, `hybrid_ai`). Objects sent by the phone never replace it.
    `FramePipeline.ingest` is the only code path that writes images to storage; phone uploads
    and server-side sampling both go through it.
-   Live frames used for "now" questions are blurred the same way before any model call (Gemini
-   or Ollama). The live WebRTC video is displayed on the dashboard but never recorded.
+   **Live pictures are blurred too.** Every live picture is face-blurred on the server
+   (`streaming/live_blur.py`: YuNet at the re-check threshold, same padding, backup head blur;
+   no re-check round) before it is sent to a dashboard viewer. If it cannot be blurred
+   (detection failed, models not loaded) it is withheld, a `privacy.unavailable` event is
+   published and the dashboard shows "privacy filter unavailable" — never the unblurred picture.
+   **Any frame sent to a vision model (Gemini, Ollama) is the blurred one**
+   (`StreamManager.latest_blurred_frame()` for live frames; stored frames are already blurred).
+   The unblurred original may be used only by local processing on the server (quality, OCR,
+   objects, embedding) and never leaves it. `tests/streaming/test_live_privacy.py` enforces
+   this, including that no module outside local processing reads the original live frame.
+   The live video is displayed on the dashboard but never recorded.
    Tests in `tests/processing/test_faces.py` must assert that no stored image contains a
    detectable face.
 4. **Keep only what is needed.** Every frame has `expires_at`. The retention job deletes the

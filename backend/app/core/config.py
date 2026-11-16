@@ -54,6 +54,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    # access control: when set, every HTTP and WebSocket request must carry this token
+    # (core/auth.py). Always set it before exposing the backend through a tunnel.
+    api_token: SecretStr = SecretStr("")
+
     # database
     database_url: str = "postgresql+asyncpg://mmai:mmai@localhost:5432/mmai"
 
@@ -122,6 +126,11 @@ class Settings(BaseSettings):
     viewer_max_width: int = Field(default=640, ge=160)
     viewer_fps: float = Field(default=15.0, gt=0, le=60)
     stream_stats_interval_s: float = Field(default=2.0, gt=0)
+    # Phone stream: still pictures (JPEG) over WS /ws/publish.
+    publish_max_frame_bytes: int = Field(default=4 * 1024 * 1024, gt=0)
+    publish_max_side: int = Field(default=1920, ge=160)  # larger pictures are scaled down
+    # No frame from the publisher for this long -> a "stream.stalled" event.
+    stream_stall_seconds: float = Field(default=3.0, gt=0)
     # A peer connection stuck in "disconnected" this long is closed.
     peer_disconnect_timeout_s: float = Field(default=5.0, gt=0)
 

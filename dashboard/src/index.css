@@ -210,3 +210,45 @@ li.bad {
   color: var(--muted);
   margin-top: 4px;
 }
+
+/* stream stalled + access token */
+.stream-stalled {
+  color: var(--bad);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+}
+
+.badge.bad {
+  color: var(--bad);
+}
+
+.token-gate form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.token-gate input {
+  flex: 1 1 240px;
+  padding: 8px 10px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.token-gate button {
+  padding: 8px 16px;
+  font: inherit;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.token-error {
+  color: var(--bad);
+}
