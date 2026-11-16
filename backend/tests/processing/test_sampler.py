@@ -47,7 +47,7 @@ def test_sampler_stores_blurred_frames_through_the_pipeline_and_skips_repeats() 
     face = Box(500, 200, 160, 200)
     pipeline, storage, sink, _ = make_pipeline(faces=FakeFaces([face]))
     stream = FakeStream()
-    sampler = ServerSampler(stream, pipeline, "server_only", sample_fps=2)
+    sampler = ServerSampler(stream, pipeline, sample_fps=2)
 
     async def run():
         assert await sampler.sample_once() is None  # no frame yet
@@ -82,6 +82,6 @@ def test_sampler_skips_a_sample_when_the_queue_is_full() -> None:
     pipeline, storage, _, _ = make_pipeline(queue=AnalysisQueue(1, max_pending=0))
     stream = FakeStream()
     stream.push(sharp_image())
-    sampler = ServerSampler(stream, pipeline, "server_only", sample_fps=2)
+    sampler = ServerSampler(stream, pipeline, sample_fps=2)
     assert asyncio.run(sampler.sample_once()) is None
     assert storage.objects == {}

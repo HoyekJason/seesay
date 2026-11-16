@@ -47,7 +47,7 @@ class Device(Base):
 
 
 class Session(Base):
-    """One streaming session; records the processing strategy for the comparison."""
+    """One streaming session. `strategy` is always `server_only` now (column kept, no migration)."""
 
     __tablename__ = "sessions"
     __table_args__ = (
@@ -110,7 +110,7 @@ class Frame(Base):
 
 
 class PipelineEvent(Base):
-    """One timed pipeline step (or phone-side counter report) — the raw data for the strategy
+    """One timed pipeline step — the raw data for the performance measurements
     comparison. Survives the frame it belongs to: `frame_id` becomes NULL on retention."""
 
     __tablename__ = "pipeline_events"

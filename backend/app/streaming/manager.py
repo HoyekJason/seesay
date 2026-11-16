@@ -1,9 +1,8 @@
 """StreamManager: owns every WebRTC peer connection of the live stream.
 
-- One publisher (the phone) at a time, over either transport: still pictures on
-  WS /ws/publish (`publish_stills`, the Expo Go app) or a WebRTC offer (`publish`). A new
-  publisher replaces the old one cleanly: the new one becomes current first, then the old
-  connection is closed.
+- One publisher (the phone) at a time: still pictures on WS /ws/publish (`publish_stills`,
+  the Expo Go app — Expo Go cannot load WebRTC). A new publisher replaces the old one cleanly:
+  the new one becomes current first, then the old connection is closed.
 - Any number of viewers (dashboard tabs). Each gets a ForwardingTrack that follows the current
   publisher, so viewers survive publisher changes.
 - A LatestFrameGrabber per publisher keeps the newest full-resolution frame in memory. That
@@ -55,18 +54,13 @@ STILLS_FPS_WINDOW_S = 5.0  # still pictures arrive slowly: measure fps over a lo
 BLUR_SAMPLES = 240  # live-blur timings kept for the median / p95 in the snapshot
 
 
-class NoVideoTrackError(ValueError):
-    """The publisher's offer contains no video track."""
-
-
 @dataclass(eq=False)
 class Publisher:
     session_id: UUID
     track: MediaStreamTrack
     relay: MediaRelay
     grabber: LatestFrameGrabber
-    pc: RTCPeerConnection | None = None  # WebRTC publisher; None for still pictures
-    transport: str = "webrtc"  # "webrtc" | "websocket"
+    transport: str = "websocket"  # still pictures over WS /ws/publish
     started: float = field(default_factory=time.monotonic)
     closed: bool = False
     replaced: bool = False  # closed because a newer publisher took over
@@ -204,12 +198,12 @@ class StreamManager:
             "live": pub is not None,
             "session_id": str(pub.session_id) if pub else None,
             "transport": pub.transport if pub else None,
-            "publisher_state": (pub.pc.connectionState if pub.pc else "connected") if pub else None,
+            "publisher_state": "connected" if pub else None,
             "fps": stats.fps if stats else 0.0,
             "width": stats.width if stats else None,
             "height": stats.height if stats else None,
             "frames_total": stats.frames_total if stats else 0,
-            # still pictures: mean JPEG size over the fps window; None for WebRTC publishers
+            # mean JPEG size over the fps window
             "jpeg_bytes": self._recent_jpeg_bytes(pub) if pub else None,
             # seconds since the newest frame was captured; None before the first frame
             "last_frame_age_s": round(latest.age_s(), 1) if latest else None,
@@ -243,50 +237,6 @@ class StreamManager:
 
     # ------------------------------------------------------------------ publisher
 
-    async def publish(
-        self, session_id: UUID, offer: RTCSessionDescription
-    ) -> RTCSessionDescription:
-        pc = self._new_peer_connection()
-        video: asyncio.Future[MediaStreamTrack] = asyncio.get_running_loop().create_future()
-
-        @pc.on("track")
-        def on_track(track: MediaStreamTrack) -> None:
-            if track.kind == "video" and not video.done():
-                video.set_result(track)
-
-        try:
-            await pc.setRemoteDescription(offer)
-            if not video.done():
-                raise NoVideoTrackError("offer has no video track")
-            track = video.result()
-            await pc.setLocalDescription(await pc.createAnswer())  # waits for ICE gathering
-        except BaseException:
-            await pc.close()
-            raise
-
-        relay = MediaRelay()
-        grabber = LatestFrameGrabber(
-            relay.subscribe(track, buffered=False),
-            fps_window_s=self._settings.stream_stats_interval_s,
-        )
-        pub = Publisher(session_id=session_id, pc=pc, track=track, relay=relay, grabber=grabber)
-
-        @pc.on("connectionstatechange")
-        async def on_state() -> None:
-            await self._on_peer_state(pc, publisher=pub)
-
-        # Switch to the new publisher first, then close the old one.
-        old = self._publisher
-        self._set_publisher(pub)
-        grabber.start()
-        if old is not None:
-            old.replaced = True
-            await self._close_publisher(old, "replaced")
-        self._bus.publish("publisher.offered", session_id=str(session_id), replaced=old is not None)
-        logger.info("publisher offered: session=%s replaced=%s", session_id, old is not None)
-        assert pc.localDescription is not None
-        return pc.localDescription
-
     async def publish_stills(self, session_id: UUID) -> Publisher:
         """Start a still-picture publisher (WS /ws/publish). Its pictures are pushed with
         `push_still` into a video track that feeds the same relay as a WebRTC publisher."""
@@ -302,7 +252,6 @@ class StreamManager:
             track=track,
             relay=relay,
             grabber=grabber,
-            transport="websocket",
             view_track=StillFrameTrack(),
         )
         old = self._publisher
@@ -396,14 +345,11 @@ class StreamManager:
         if self._publisher is pub:
             self._set_publisher(None)
         await pub.grabber.stop()
-        if pub.pc is not None:
-            await pub.pc.close()
-        else:
-            pub.track.stop()  # ends the relay's reader of the still-picture track
-            if pub.view_track is not None:
-                pub.view_track.stop()
-            if pub.view_task is not None:
-                pub.view_task.cancel()
+        pub.track.stop()  # ends the relay's reader of the still-picture track
+        if pub.view_track is not None:
+            pub.view_track.stop()
+        if pub.view_task is not None:
+            pub.view_task.cancel()
         self._bus.publish("publisher.disconnected", session_id=str(pub.session_id), reason=reason)
         logger.info("publisher closed: session=%s reason=%s", pub.session_id, reason)
 
@@ -434,7 +380,7 @@ class StreamManager:
 
         @pc.on("connectionstatechange")
         async def on_state() -> None:
-            await self._on_peer_state(pc, viewer=viewer)
+            await self._on_peer_state(pc, viewer)
 
         try:
             await pc.setRemoteDescription(offer)
@@ -470,37 +416,19 @@ class StreamManager:
         servers = [RTCIceServer(**s.model_dump()) for s in self._settings.ice_servers]
         return RTCPeerConnection(RTCConfiguration(iceServers=servers))
 
-    async def _on_peer_state(
-        self,
-        pc: RTCPeerConnection,
-        *,
-        publisher: Publisher | None = None,
-        viewer: Viewer | None = None,
-    ) -> None:
+    async def _on_peer_state(self, pc: RTCPeerConnection, viewer: Viewer) -> None:
         state = pc.connectionState
-        if publisher is not None and state == "connected":
-            self._bus.publish("publisher.connected", session_id=str(publisher.session_id))
         if state in ("failed", "closed"):
-            await self._close_peer(publisher, viewer, state)
+            await self._close_viewer(viewer, state)
         elif state == "disconnected":
             self._background.spawn(
-                self._close_if_still_disconnected(pc, publisher, viewer), "peer-disconnect-timer"
+                self._close_if_still_disconnected(pc, viewer), "peer-disconnect-timer"
             )
 
-    async def _close_if_still_disconnected(
-        self, pc: RTCPeerConnection, publisher: Publisher | None, viewer: Viewer | None
-    ) -> None:
+    async def _close_if_still_disconnected(self, pc: RTCPeerConnection, viewer: Viewer) -> None:
         await asyncio.sleep(self._settings.peer_disconnect_timeout_s)
         if pc.connectionState == "disconnected":
-            await self._close_peer(publisher, viewer, "disconnected")
-
-    async def _close_peer(
-        self, publisher: Publisher | None, viewer: Viewer | None, reason: str
-    ) -> None:
-        if publisher is not None:
-            await self._close_publisher(publisher, reason)
-        if viewer is not None:
-            await self._close_viewer(viewer, reason)
+            await self._close_viewer(viewer, "disconnected")
 
     async def _stats_loop(self) -> None:
         while True:
@@ -539,7 +467,7 @@ class StreamManager:
         """Per-minute summary of a still-picture stream, for the frame-rate / JPEG-size
         measurements (first minute against last minute of a long run)."""
         now = time.monotonic()
-        if pub.transport != "websocket" or now - pub.minute_started < MINUTE_S:
+        if now - pub.minute_started < MINUTE_S:
             return
         elapsed = now - pub.minute_started
         pub.minute_index += 1

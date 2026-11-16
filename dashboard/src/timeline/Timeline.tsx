@@ -86,7 +86,6 @@ export function Timeline({ events }: { events: EventStream }) {
               <span className="timeline-caption">
                 <time dateTime={frame.captured_at}>{new Date(frame.captured_at).toLocaleTimeString()}</time>
                 {frame.faces_blurred > 0 && <span className="badge">{frame.faces_blurred} blurred</span>}
-                {frame.source === 'server' && <span className="badge">server</span>}
               </span>
             </li>
           ))}

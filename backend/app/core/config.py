@@ -14,13 +14,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # backend/app/core/config.py -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-Strategy = Literal["server_only", "hybrid", "hybrid_ai"]
 VisionProviderName = Literal["gemini", "ollama", "mock"]
 Device = Literal["cpu", "cuda"]
 
 
 class Thresholds(BaseModel):
-    """Starting thresholds from CLAUDE.md; tune with eval data. Sent to the phone as-is."""
+    """Starting thresholds from CLAUDE.md; tune with eval data."""
 
     quality_resize_px: int = 640
     blur_min_laplacian_var: float = 100.0
@@ -28,11 +27,6 @@ class Thresholds(BaseModel):
     brightness_max: float = 220.0
     clahe_below_brightness: float = 60.0
     phash_min_hamming_distance: int = 10
-    keyframe_max_per_second: float = 1.0
-    keyframe_min_interval_ms: int = 1000
-    # Phone filter: how often a frame is checked, and the JPEG quality of an uploaded keyframe.
-    keyframe_check_interval_ms: int = 250
-    keyframe_jpeg_quality: float = 0.85
     ocr_keep_confidence: float = 0.4
     ocr_uncertain_below: float = 0.6
     retrieval_top_k: int = 5
@@ -80,7 +74,7 @@ class Settings(BaseSettings):
     yolo_model: str = "yolo11n.pt"
 
     # processing
-    strategy: Strategy = "hybrid"
+    # All processing is on the server: it samples the live stream this many times per second.
     server_sample_fps: float = Field(default=1.0, gt=0)
     frame_retention_minutes: int = Field(default=30, gt=0)
     thresholds: Thresholds = Thresholds()
@@ -105,7 +99,6 @@ class Settings(BaseSettings):
     person_head_fraction: float = Field(default=0.30, gt=0, le=1)
 
     # keyframe ingestion
-    frame_max_upload_bytes: int = Field(default=2 * 1024 * 1024, gt=0)
     frame_jpeg_quality: int = Field(default=85, ge=40, le=100)
     thumbnail_px: int = Field(default=320, ge=64)  # long side
     # Analysis runs off the event loop. Start with 1 worker; raise to 2 only if the live

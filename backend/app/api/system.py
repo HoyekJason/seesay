@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from app import __version__
-from app.core.config import IceServer, Settings, Strategy, Thresholds, get_settings
+from app.core.config import IceServer, Settings, Thresholds, get_settings
 from app.database.session import ping as ping_database
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -37,7 +37,6 @@ class SystemStatus(BaseModel):
     status: Literal["ok", "degraded"]
     version: str
     uptime_s: float
-    strategy: Strategy
     vision_provider: str
     device: str
     models_loaded: dict[str, bool]
@@ -47,13 +46,13 @@ class SystemStatus(BaseModel):
 
 
 class SystemConfig(BaseModel):
-    """What the phone needs to pick its processing path."""
+    """Runtime settings a client may need (sampling rate, thresholds, publish limits)."""
 
-    strategy: Strategy
     server_sample_fps: float
     frame_retention_minutes: int
     thresholds: Thresholds
-    frame_max_upload_bytes: int
+    publish_max_frame_bytes: int
+    publish_max_side: int
     ice_servers: list[IceServer]
 
 
@@ -90,7 +89,6 @@ async def system_status(
         status="ok" if all(c.ok for c in checks.values()) else "degraded",
         version=__version__,
         uptime_s=round(time.monotonic() - state.started_at, 1),
-        strategy=settings.strategy,
         vision_provider=settings.vision_provider,
         device=settings.device,
         models_loaded=dict(state.models_loaded),
@@ -110,10 +108,10 @@ async def system_status(
 @router.get("/config", response_model=SystemConfig)
 async def system_config(settings: Annotated[Settings, Depends(get_settings)]) -> SystemConfig:
     return SystemConfig(
-        strategy=settings.strategy,
         server_sample_fps=settings.server_sample_fps,
         frame_retention_minutes=settings.frame_retention_minutes,
         thresholds=settings.thresholds,
-        frame_max_upload_bytes=settings.frame_max_upload_bytes,
+        publish_max_frame_bytes=settings.publish_max_frame_bytes,
+        publish_max_side=settings.publish_max_side,
         ice_servers=settings.ice_servers,
     )

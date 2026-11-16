@@ -1,26 +1,26 @@
 """Keyframes end to end against the real PostgreSQL and SeaweedFS (docker compose):
-upload -> list / detail -> image streamed through the backend -> expiry -> retention.
+store (through the pipeline) -> list / detail -> image streamed through the backend ->
+expiry -> retention.
 
 Skipped automatically when the database or the storage is not reachable. Fake detectors are
 used so the test does not depend on model weights; everything created here is removed again.
 """
 
 import asyncio
-import json
+import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_pipeline
 from app.core.config import Settings
 from app.database.repositories.frames import DbFrameSink
 from app.database.session import create_engine, create_session_factory
 from app.main import create_app
 from app.processing.faces import Box
 from app.processing.loader import Detectors
-from app.processing.pipeline import FramePipeline
+from app.processing.pipeline import FrameInput, FramePipeline
 from app.storage.s3 import ObjectNotFoundError, S3Storage
 from app.workers.retention import run_retention_once
 from tests.api.test_sessions import _db_reachable, _query, _run
@@ -76,7 +76,7 @@ def client(db_settings: Settings) -> Iterator[TestClient]:
             state.bus,
             state.analysis,
         )
-        app.dependency_overrides[get_pipeline] = lambda: pipeline
+        c.pipeline = pipeline  # type: ignore[attr-defined]
         session = c.post("/api/sessions", json={"label": "pytest-frames"}).json()
         c.session_id = session["id"]  # type: ignore[attr-defined]
         yield c
@@ -99,18 +99,20 @@ def client(db_settings: Settings) -> Iterator[TestClient]:
 
 
 def _upload(client: TestClient, seed: int = 1, captured_at: datetime | None = None) -> dict:
-    metadata = {
-        "session_id": client.session_id,  # type: ignore[attr-defined]
-        "captured_at": (captured_at or datetime.now(UTC)).isoformat(),
-    }
-    res = client.post(
-        "/api/frames",
-        files={"image": ("frame.jpg", to_jpeg(sharp_image(seed=seed)), "image/jpeg")},
-        data={"metadata": json.dumps(metadata)},
+    """Store one frame the way the server does (FramePipeline.ingest, on the app's own event
+    loop) and return it as the API reports it."""
+    result = client.portal.call(
+        client.pipeline.ingest,  # type: ignore[attr-defined]
+        FrameInput(
+            session_id=uuid.UUID(client.session_id),  # type: ignore[attr-defined]
+            captured_at=captured_at or datetime.now(UTC),
+            jpeg=to_jpeg(sharp_image(seed=seed)),
+        ),
     )
+    assert result.stored, result.reason
+    res = client.get(f"/api/frames/{result.frame.id}")
     assert res.status_code == 200, res.text
-    assert res.json()["stored"] is True
-    return res.json()["frame"]
+    return res.json()
 
 
 def _retention(settings: Settings, now: datetime | None = None) -> int:
@@ -163,7 +165,7 @@ def test_upload_list_detail_and_streamed_images(client: TestClient, db_settings:
             f=newer["id"],
         )
     )
-    assert rows[0]["status"] == "active" and rows[0]["source"] == "phone"
+    assert rows[0]["status"] == "active" and rows[0]["source"] == "server"
     minutes = rows[0]["ttl"].total_seconds() / 60
     assert abs(minutes - db_settings.frame_retention_minutes) < 0.2
     assert rows[0]["object_key"] == f"frames/{session_id}/{newer['id']}.jpg"
@@ -176,7 +178,6 @@ def test_upload_list_detail_and_streamed_images(client: TestClient, db_settings:
         )
     )
     assert [r["step"] for r in steps] == [
-        "phone_filter",
         "decode",
         "quality",
         "faces",
@@ -233,7 +234,7 @@ def test_expired_frames_are_hidden_then_removed_by_retention(
         _query(url, "SELECT id::text FROM frames WHERE session_id = CAST(:s AS uuid)", s=session_id)
     )
     assert [r["id"] for r in rows] == [kept["id"]]
-    # The timings outlive the frame (frame_id set to NULL) for the strategy comparison.
+    # The timings outlive the frame (frame_id set to NULL) for the measurements.
     events = _run(
         _query(
             url,
@@ -242,7 +243,7 @@ def test_expired_frames_are_hidden_then_removed_by_retention(
             s=session_id,
         )
     )[0]
-    assert events["n"] == 20 and events["linked"] == 10
+    assert events["n"] == 18 and events["linked"] == 9
 
     assert _retention(db_settings) == 0  # idempotent
     assert client.get(kept["image_url"]).status_code == 200

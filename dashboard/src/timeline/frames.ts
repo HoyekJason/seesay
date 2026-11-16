@@ -7,7 +7,6 @@ import type { ServerEvent } from '../status/events.ts'
 export interface FrameItem {
   id: string
   session_id: string
-  source: 'phone' | 'server'
   captured_at: string
   expires_at: string
   width: number
@@ -28,7 +27,7 @@ export async function fetchFrames(limit = MAX_TIMELINE_FRAMES, fetchImpl: typeof
 
 /** Build a timeline item from a `frame.stored` event; null if the event is malformed. */
 export function frameFromEvent(event: ServerEvent): FrameItem | null {
-  const { frame_id, session_id, source, captured_at, expires_at, width, height, faces_blurred } = event
+  const { frame_id, session_id, captured_at, expires_at, width, height, faces_blurred } = event
   if (
     typeof frame_id !== 'string' ||
     typeof session_id !== 'string' ||
@@ -40,7 +39,6 @@ export function frameFromEvent(event: ServerEvent): FrameItem | null {
   return {
     id: frame_id,
     session_id,
-    source: source === 'server' ? 'server' : 'phone',
     captured_at,
     expires_at,
     width: typeof width === 'number' ? width : 0,

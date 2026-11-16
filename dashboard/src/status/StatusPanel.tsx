@@ -43,8 +43,6 @@ export function StatusPanel() {
         <dd>{status.version}</dd>
         <dt>Uptime</dt>
         <dd>{formatUptime(status.uptime_s)}</dd>
-        <dt>Strategy</dt>
-        <dd>{status.strategy}</dd>
         <dt>Vision provider</dt>
         <dd>{status.vision_provider}</dd>
         <dt>Device</dt>

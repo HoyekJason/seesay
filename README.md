@@ -1,9 +1,9 @@
 # An AI That Describes the World Out Loud
 
-A voice assistant with eyes for blind and visually impaired users. An iPhone streams its rear camera
-to a local server that keeps useful frames, reads text, detects objects and stores everything in a
-multimedia database. The user asks a question by voice and hears a short answer grounded only in what
-the camera saw.
+A voice assistant with eyes for blind and visually impaired users. An iPhone sends pictures from
+its rear camera to a local server that keeps useful frames, reads text, detects objects and
+stores everything in a multimedia database. The user asks a question by voice and hears a short
+answer grounded only in what the camera saw.
 
 Course project: Multimedia Database and Image Processing (Université Antonine, Fall 2026–2027).
 Design, rules and conventions: see [CLAUDE.md](CLAUDE.md).
@@ -11,17 +11,22 @@ Design, rules and conventions: see [CLAUDE.md](CLAUDE.md).
 > This assistant is a helper, not a replacement for a cane or a guide dog. It never says something
 > is "safe", it says when it is not sure, and it never identifies people.
 
+**All processing is on the server.** The phone only captures and sends pictures.
+
+**Why Expo Go and a WebSocket:** a custom iPhone build needs a Mac or a paid Apple Developer
+account, so the phone app runs in Expo Go. Expo Go cannot load WebRTC, so the phone sends still
+pictures over a WebSocket; the server turns them into the live view the dashboard watches.
+
 ## Layout
 
 | Folder | What |
 |---|---|
-| `mobile-pwa/` | React PWA for the iPhone (camera, voice) — port 5173 |
-| `dashboard/` | React dashboard (live stream, timeline, history) — port 5174 |
-| `backend/` | FastAPI server (processing, retrieval, assistant) — port 8000 (HTTPS) |
+| `mobile/` | React Native app for the iPhone, run in Expo Go — see [mobile/README.md](mobile/README.md) |
+| `dashboard/` | React dashboard (live view, timeline, status) — port 5174 |
+| `backend/` | FastAPI server (stream, face blur, storage pipeline) — port 8000 (HTTPS) |
 | `infrastructure/` | Docker Compose: PostgreSQL + pgvector (5432), SeaweedFS S3 (8333) |
-| `models/` | Model download scripts (weights are git-ignored) |
-| `eval/` | Evaluation data and sheets |
-| `docs/` | Architecture, test results, presentation |
+| `models/` | Model download script (weights are git-ignored) |
+| `docs/` | Technical notes and diagrams per module |
 
 ## Quick start (Windows / PowerShell)
 
@@ -38,21 +43,25 @@ docker compose -f infrastructure/docker-compose.yml up -d
 cd backend
 py -3.11 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements-cpu.txt         # requirements-gpu.txt on the NVIDIA laptop
-python ..\models\download_models.py         # YuNet + YOLO weights into models/weights (git-ignored)
+python ..\models\download_models.py         # model weights into models/weights (git-ignored)
 alembic upgrade head
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure/certs/server.pem --ssl-keyfile ../infrastructure/certs/server-key.pem
 pytest -q
 
-# 4. frontends (each folder)
-cd mobile-pwa; npm install; npm run dev     # https://<LAN-IP>:5173
-cd dashboard;  npm install; npm run dev     # https://localhost:5174
+# 4. dashboard
+cd dashboard; npm install; npm run dev      # https://localhost:5174
+
+# 5. phone app (Expo Go on the iPhone, same network)
+cd mobile; npm install; npx expo start      # scan the QR code with the iPhone camera
 ```
 
-The frontends proxy `/api` and `/ws` to the backend, so the iPhone only talks to one origin.
+In the app, open Settings and enter the server address, for example
+`https://192.168.40.101:8000`. No phone at hand? `python -m scripts.publish_stills` (in
+`backend/`) plays the phone.
 
 ## HTTPS certificates
 
-Camera, microphone and WebRTC need HTTPS with a certificate the iPhone trusts.
+The backend and the dashboard use HTTPS with a certificate the iPhone trusts.
 
 ```powershell
 mkcert -install
@@ -65,25 +74,38 @@ Email `rootCA.pem` to yourself, open the attachment on the iPhone, install the p
 Settings → General → VPN & Device Management, then enable it in Settings → General → About →
 Certificate Trust Settings.
 
+## Access token and remote access
+
+- `API_TOKEN` in `.env` is empty by default: fine on a trusted LAN. When it is set, every HTTP
+  and WebSocket request needs it — the app has a field for it in Settings, the dashboard asks
+  for it once.
+- Tunnels are for the GPU laptop only, never the office PC, and always with `API_TOKEN` set:
+  `npx expo start --tunnel` to load the app, and a Cloudflare quick tunnel to the backend
+  (`cloudflared tunnel --url https://localhost:8000 --no-tls-verify`), whose URL goes into the
+  app's server address. Not tested yet.
+
 ## Health checks
 
 - `GET https://localhost:8000/api/system/status` — database, storage, CPU/RAM, `models_loaded`
   (`yunet`, `yolo`) and `queue_depth` (frames waiting for analysis). If a model is not loaded the
-  backend still streams, but it stores no frames until the weights are downloaded.
-- `GET https://localhost:8000/api/system/config` — strategy and thresholds for the phone
+  backend still runs, but it stores no frames and withholds the live view until the weights are
+  downloaded.
+- `GET https://localhost:8000/api/stream/state` — the live stream: rate, picture size, frame
+  age, stalled, privacy filter.
 
 ## Privacy
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and
-  writes only the blurred image and a thumbnail made from it. If detection fails, the frame is
-  dropped. Nobody is ever identified.
-- **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
-  a job then deletes the image, the thumbnail and the database rows.
+  writes only the blurred image and a thumbnail made from it. The stored file is checked again
+  before it is written; if a face is still detectable, the frame is dropped. Nobody is ever
+  identified.
 - **The live view is blurred too, and never recorded.** Each live picture is face-blurred on
   the server before the dashboard gets it; if it cannot be blurred it is withheld and the
   dashboard shows "privacy filter unavailable". Only the newest picture is held in memory.
 - **The unblurred original never leaves the server.** It is used only by local processing
-  (quality, text reading, objects, embedding).
+  (quality, text reading, objects) and is never written to disk.
+- **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
+  a job then deletes the image, the thumbnail and the database rows.
 - **Gemini** receives the question and the few frames selected for it — always the blurred
   version, for stored and for live frames. On the free tier Google may use prompts, so nothing
   unblurred is ever sent.

@@ -1,4 +1,4 @@
-"""Server-side keyframe sampling for the `server_only` strategy.
+"""Server-side keyframe sampling: the only way frames enter the storage pipeline.
 
 The phone only streams; SERVER_SAMPLE_FPS times per second this job takes the newest frame of
 the live WebRTC track (kept in memory by the LatestFrameGrabber) and hands it to the SAME
@@ -54,12 +54,9 @@ def frame_to_bgr(frame: VideoFrame, reformatter: VideoReformatter) -> np.ndarray
 
 
 class ServerSampler:
-    def __init__(
-        self, source: FrameSource, pipeline: FramePipeline, strategy: str, sample_fps: float
-    ) -> None:
+    def __init__(self, source: FrameSource, pipeline: FramePipeline, sample_fps: float) -> None:
         self._source = source
         self._pipeline = pipeline
-        self._strategy = strategy
         self._interval_s = 1.0 / sample_fps
         self._reformatter = VideoReformatter()  # own scaler, used from one thread at a time
         self._last_sampled: float | None = None
@@ -96,8 +93,6 @@ class ServerSampler:
             return await self._pipeline.ingest(
                 FrameInput(
                     session_id=session_id,
-                    strategy=self._strategy,
-                    source="server",
                     captured_at=latest.capture_time,
                     image=image,
                     dedupe=True,

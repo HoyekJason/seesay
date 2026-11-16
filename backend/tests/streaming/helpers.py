@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Callable
-from fractions import Fraction
+from datetime import UTC, datetime
 
 from aiortc import RTCConfiguration, RTCPeerConnection
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
@@ -13,43 +13,42 @@ from av import VideoFrame
 from app.streaming.manager import StreamManager
 
 
-class SyntheticVideoTrack(MediaStreamTrack):
-    """Flat-colour frames at a fixed size and rate (no camera, no numpy)."""
-
-    kind = "video"
-
-    def __init__(self, width: int = 1280, height: int = 720, fps: int = 30) -> None:
-        super().__init__()
-        self.width, self.height, self.fps = width, height, fps
-        self._start: float | None = None
-        self._count = 0
-
-    async def recv(self) -> VideoFrame:
-        if self._start is None:
-            self._start = time.monotonic()
-        self._count += 1
-        delay = self._start + self._count / self.fps - time.monotonic()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        frame = VideoFrame(self.width, self.height, "yuv420p")
-        for i, plane in enumerate(frame.planes):
-            plane.update(bytes([(self._count * 3 + i * 60) % 256]) * plane.buffer_size)
-        frame.pts = self._count * (90_000 // self.fps)
-        frame.time_base = Fraction(1, 90_000)
-        return frame
-
-
 def new_pc() -> RTCPeerConnection:
     return RTCPeerConnection(RTCConfiguration(iceServers=[]))
 
 
-async def connect_publisher(manager: StreamManager, session_id, track: MediaStreamTrack):
-    pc = new_pc()
-    pc.addTransceiver(track, direction="sendonly")
-    await pc.setLocalDescription(await pc.createOffer())
-    answer = await manager.publish(session_id, pc.localDescription)
-    await pc.setRemoteDescription(answer)
-    return pc
+class StillsFeeder:
+    """Plays the phone: pushes still pictures into a still-picture publisher at a steady rate."""
+
+    def __init__(
+        self, manager: StreamManager, width: int = 1280, height: int = 720, fps: float = 15
+    ):
+        self._manager, self._size, self._interval = manager, (width, height), 1 / fps
+        self.publisher = None
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self, session_id) -> "StillsFeeder":
+        self.publisher = await self._manager.publish_stills(session_id)
+        self._task = asyncio.create_task(self._run())
+        return self
+
+    async def _run(self) -> None:
+        width, height = self._size
+        count = 0
+        while not self.publisher.closed:
+            count += 1
+            frame = VideoFrame(width, height, "bgr24")
+            frame.planes[0].update(bytes([(count * 7) % 256]) * frame.planes[0].buffer_size)
+            self._manager.push_still(self.publisher, frame, 1000, datetime.now(UTC))
+            await asyncio.sleep(self._interval)
+
+    async def close(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+        if self.publisher is not None:
+            await self._manager.close_publisher(self.publisher, "closed")
 
 
 class Watcher:

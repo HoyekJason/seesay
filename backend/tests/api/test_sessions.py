@@ -81,7 +81,7 @@ def test_first_session_creates_a_device(client: TestClient, db_settings: Setting
     assert res.status_code == 201
     body = res.json()
     client.created_devices.append(body["device_id"])  # type: ignore[attr-defined]
-    assert body["strategy"] == db_settings.strategy
+    assert set(body) == {"id", "device_id"}
 
     rows = _run(
         _query(

@@ -1,7 +1,7 @@
 """The keyframe pipeline — the ONLY code path that writes an image to object storage.
 
-Phone uploads (`POST /api/frames`) and server-side sampling (`server_only`) both call
-`FramePipeline.ingest`. The order is fixed by CLAUDE.md rule 3 and must not be rearranged:
+Server-side sampling of the live stream (workers/sampler.py) calls `FramePipeline.ingest`;
+nothing else stores a frame. The order is fixed by CLAUDE.md rule 3 and must not be rearranged:
 
     1. analyse the ORIGINAL frame in memory (decode, quality; later: YOLO objects, OCR, CLIP)
     2. detect faces (YuNet) and persons (YOLO), blur faces + backup head areas.
@@ -18,7 +18,7 @@ If a detector is missing or raises — or anything else fails before step 3 — 
 dropped and nothing is written. There is no fallback that stores an unblurred image.
 
 Steps 1-2 run on the bounded analysis queue (worker threads); the event loop only awaits.
-Every step is timed into `pipeline_events` for the strategy comparison.
+Every step is timed into `pipeline_events` for the performance measurements.
 """
 
 import asyncio
@@ -44,7 +44,7 @@ from app.workers.analysis import AnalysisQueue
 
 logger = logging.getLogger(__name__)
 
-Source = Literal["phone", "server"]
+Source = Literal["server"]
 JPEG = "image/jpeg"
 
 
@@ -64,13 +64,11 @@ class FrameInput:
     """One candidate frame. Exactly one of `jpeg` / `image` is set."""
 
     session_id: UUID
-    strategy: str
-    source: Source
     captured_at: datetime
-    jpeg: bytes | None = None  # phone upload (full-resolution JPEG)
+    jpeg: bytes | None = None  # an encoded picture (tests, tools)
     image: np.ndarray | None = None  # server sampling: BGR array, already in memory
-    dedupe: bool = False  # server sampling: drop near-duplicates of the last stored frame
-    client: dict[str, Any] | None = None  # phone-side scores and filter counters
+    dedupe: bool = False  # drop near-duplicates of the last stored frame
+    source: Source = "server"
     # Boxes the live privacy filter found in THIS picture (same frame object). When set and
     # the size matches, the pipeline reuses them instead of detecting again.
     detections: FrameDetections | None = None
@@ -429,16 +427,12 @@ class FramePipeline:
             return NewEvent(
                 session_id=inp.session_id,
                 step=step,
-                strategy=inp.strategy,
                 kept=kept,
                 frame_id=frame_id,
                 **kwargs,
             )
 
-        events = []
-        if inp.client is not None:  # what the phone measured before uploading
-            events.append(event("phone_filter", True, detail=inp.client))
-        events += [
+        events = [
             event(s.step, s.kept, bytes=s.bytes, duration_ms=s.duration_ms, detail=s.detail)
             for s in analysis.steps
         ]
@@ -446,7 +440,7 @@ class FramePipeline:
             event(
                 "total",
                 analysis.reason is None,
-                bytes=len(inp.jpeg) if inp.jpeg is not None else None,  # bytes sent by the phone
+                bytes=len(inp.jpeg) if inp.jpeg is not None else None,
                 duration_ms=total_ms,
                 detail={"source": inp.source, "reason": analysis.reason},
             )

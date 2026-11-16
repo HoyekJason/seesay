@@ -1,167 +1,117 @@
-# Live streaming (WebRTC) — technical notes
+# Live stream (still pictures over WebSocket, WebRTC to viewers) — technical notes
 
-Version 0.2.0 · Week 1, Day 2 · Diagrams: [../diagrams/streaming.md](../diagrams/streaming.md)
+Version 0.4.0 · Diagrams: [../diagrams/streaming.md](../diagrams/streaming.md) ·
+Storage pipeline: [keyframes.md](keyframes.md) · Phone app: [../../mobile/README.md](../../mobile/README.md)
 
-Scope: live video only. The phone publishes its rear camera to the backend; the backend relays it to
-any number of dashboard tabs and keeps the newest frame in memory. No keyframe upload, no image
-processing, no AI, nothing recorded.
+The phone app runs in Expo Go, because a custom iPhone build needs a Mac or a paid Apple
+Developer account. Expo Go cannot load WebRTC, so the phone does not publish a video track: it
+takes still pictures and sends each JPEG over a WebSocket. On the server the pictures become an
+ordinary video track, so the dashboard still watches over WebRTC. Nothing is recorded.
 
 ## Components
 
 | Where | File | Role |
 |---|---|---|
-| backend | `app/streaming/manager.py` | `StreamManager`: all peer connections, one publisher, N viewers, cleanup, stats loop |
-| backend | `app/streaming/tracks.py` | `ForwardingTrack` (per viewer), `FramePacer`, `scale_frame` |
-| backend | `app/streaming/grabber.py` | `LatestFrameGrabber`: newest full-resolution frame + fps/resolution |
-| backend | `app/core/events.py` | `EventBus`: non-blocking pub/sub, bounded queue per subscriber |
-| backend | `app/api/sessions.py`, `stream.py`, `events.py` | HTTP / WebSocket endpoints |
-| phone | `mobile-pwa/src/camera/`, `src/streaming/` | camera + errors, wake lock, publisher, signaling |
-| dashboard | `dashboard/src/live/`, `src/status/` | viewer, getStats, event log |
+| backend | `app/api/publish.py` | `WS /ws/publish`: receives the pictures, acknowledges each |
+| backend | `app/streaming/stills.py` | `decode_still` (EXIF orientation, size cap), `StillFrameTrack` |
+| backend | `app/streaming/live_blur.py` | `LivePrivacyFilter`: face blur for the live view, on its own thread |
+| backend | `app/streaming/manager.py` | `StreamManager`: one publisher, N viewers, stall / minute / privacy events |
+| backend | `app/streaming/grabber.py` | `LatestFrameGrabber`: newest ORIGINAL frame, capture time, age |
+| backend | `app/streaming/tracks.py` | `ForwardingTrack` per viewer (downscale, pacing) |
+| backend | `app/core/auth.py`, `app/api/auth.py` | optional shared access token |
+| backend | `app/api/stream.py`, `events.py` | viewer signaling, stream state, events socket |
+| phone | `mobile/src/lib/publisher.ts` | capture loop, reconnect, statistics |
+| dashboard | `dashboard/src/live/`, `src/status/` | viewer, stream line, event log, token sign-in |
 
-## API
+## Protocol: `WS /ws/publish?session_id=<uuid>`
 
-### `POST /api/sessions` → 201
+```
+phone  -> text    {"type": "hello", "now_ms": <phone clock, epoch ms>}          (optional, first)
+server -> text    {"type": "hello", "max_frame_bytes": n, "max_side": n, "offset_ms": n}
+phone  -> binary  8 bytes big-endian capture time (phone clock, epoch ms) + JPEG bytes
+server -> text    {"type": "ack", "seq": n, "bytes": n, "width": w, "height": h, "decode_ms": n}
+               or {"type": "error", "seq": n, "reason": "too_large" | "not_jpeg" | "bad_frame"}
+```
 
-Request `{"device_id"?: uuid, "label"?: string}` (the `User-Agent` header is stored on the device).
-Response `{"id": uuid, "device_id": uuid, "strategy": "server_only" | "hybrid" | "hybrid_ai"}`.
+- **One at a time.** The phone sends the next picture only after the acknowledgement of the
+  previous one, so a slow network lowers the rate instead of building a backlog.
+- **Session.** `POST /api/sessions` first. A new connection replaces the current publisher at
+  once (the older socket is closed with code 4409); reconnecting with the same session id
+  continues that session.
+- **Close codes:** 4400 bad session id, 4404 unknown session, 4401 token required, 4409 replaced.
+- **Limits:** `PUBLISH_MAX_FRAME_BYTES` (4 MB); pictures larger than `PUBLISH_MAX_SIDE` (1920 px
+  long side) are scaled down on arrival. The EXIF orientation is applied.
 
-- Unknown or missing `device_id` → a new device row. The phone stores `device_id` in localStorage.
-- The device's previous `active` sessions are set to `ended` with `ended_at`. Each Start on the
-  phone creates a new session; automatic reconnects reuse the current one.
+## Two versions of every picture
 
-### `POST /api/stream/offer` → 200
-
-Request `{"session_id": uuid, "sdp": string, "type": "offer"}`; response `{"sdp", "type": "answer"}`.
-
-| Status | When |
-|---|---|
-| 404 | unknown `session_id` (the phone tells the user to press Start again) |
-| 400 | SDP cannot be parsed, or the offer has no video track |
-| 422 | body validation (e.g. `type` is not `"offer"`, SDP over 64 kB) |
-
-One publisher at a time. A new offer makes the new publisher current **first**, then closes the old
-connection, so viewers switch without a gap in signaling.
-
-### `POST /api/stream/watch` → 200
-
-Request `{"sdp", "type": "offer", "session_id"?: uuid}`. The browser offers a `recvonly` video
-transceiver; the server answers with a `ForwardingTrack`. Without `session_id` the viewer follows
-whichever publisher is current (one-phone system); with it, only that session. Errors: 400 / 422 as above.
-
-### `WS /ws/events`
-
-First message: `{"type": "stream.state", ...snapshot}`. Then every bus event:
-
-| type | fields |
-|---|---|
-| `stream.stats` (every `STREAM_STATS_INTERVAL_S`, 2 s) | `live`, `session_id`, `publisher_state`, `fps`, `width`, `height`, `frames_total`, `viewers` |
-| `publisher.offered` | `session_id`, `replaced` |
-| `publisher.connected` | `session_id` |
-| `publisher.disconnected` | `session_id`, `reason` (`replaced`, `closed`, `failed`, `disconnected`, `shutdown`) |
-| `viewer.joined` / `viewer.left` | `viewer_id`, `viewers`, (`reason`) |
-
-All events carry `at` (ISO-8601 UTC). `fps`/`width`/`height` are measured by the grabber on the
-**received** stream (full resolution, before any downscale).
-
-## Design decisions
-
-- **Non-trickle ICE.** Both sides wait for ICE gathering before sending/answering (browser: up to
-  3 s). One HTTP round trip, no extra signaling channel. LAN only: host candidates are enough.
-  `ICE_SERVERS` (JSON list, same shape as the browser's `RTCIceServer`) is empty by default and is
-  passed to aiortc **explicitly** — with `None`, aiortc would add a public STUN server. The phone
-  reads the same list from `GET /api/system/config`.
-- **ForwardingTrack follows the publisher.** aiortc cannot change a sender's source without
-  renegotiation, so each viewer gets one long-lived track whose `recv()` pulls from the current
-  publisher through an unbuffered `MediaRelay` subscription. When the publisher changes, the
-  generation counter changes and the track re-subscribes; when there is none, it waits. Result:
-  phone Stop/Start, phone reconnects and replacement offers never disconnect the dashboards.
-  Timestamps are regenerated from the track's own clock so they never jump back on a switch.
-- **Viewer downscale + pacing.** aiortc re-encodes per viewer (no pass-through), so each viewer
-  copy is scaled so its long side is ≤ `VIEWER_MAX_WIDTH` (640 → 640×360 landscape, 360×640
-  portrait; never upscaled, even dimensions) and limited to `VIEWER_FPS` (15) by `FramePacer`,
-  which sends on a fixed schedule so source jitter does not lower the rate. Scaling runs in a
-  worker thread (`asyncio.to_thread`); aiortc decodes/encodes in its own threads.
-- **Thread safety of frames.** `MediaRelay` hands the *same* `VideoFrame` object to every
-  consumer. PyAV's `frame.reformat()` caches one swscale context on the frame, so two threads
-  scaling the same frame crashed the process (access violation in swscale, found during the
-  2-viewer test). Each `ForwardingTrack` owns a `VideoReformatter`; later consumers of
-  `LatestFrameGrabber.latest` must do the same (warning in `grabber.py`).
-- **LatestFrameGrabber** reads an unbuffered relay subscription: if it falls behind, the relay
-  drops frames for it rather than queueing, so it can never slow the viewers. It stores the
-  `av.VideoFrame` plus wall-clock and monotonic receive times (for "how old is this frame"
-  answers). Memory only; never written anywhere (CLAUDE.md rule 3).
-- **Cleanup.** Connections close on `failed`/`closed`, after `PEER_DISCONNECT_TIMEOUT_S` (5 s)
-  stuck in `disconnected`, and on app shutdown (lifespan → `StreamManager.shutdown()`).
-- **Event bus back-pressure.** `publish()` never blocks; each WebSocket client has a bounded queue
-  (200) and loses its oldest events when full.
-
-## Client behaviour
-
-**Phone (`mobile-pwa`)**
-
-- Preflight before Start: insecure page → Start disabled with an explanation; no
-  `getUserMedia` → "cannot use the camera". `getUserMedia` errors are mapped: `NotAllowedError` →
-  permission denied (with where to allow it in Safari), `NotFoundError`/`OverconstrainedError` →
-  no camera, `NotReadableError` → camera busy.
-- Constraints: `facingMode: {ideal: "environment"}`, 1280×720 @ 30 ideal, no audio.
-- Reconnect: on `failed`, after 3 s in `disconnected`, or on a signaling error → new offer to the
-  **same** session after 1, 2, 4, 8, then 10 s. A 404 stops and asks to press Start again.
-- Screen Wake Lock while streaming; re-requested on `visibilitychange` → visible.
-- If the camera track ends (e.g. iOS takes the camera away), streaming stops with a message.
-
-**Dashboard**
-
-- `recvonly` offer → `/api/stream/watch`; reconnects with the same backoff only when **its own**
-  connection fails. getStats every second: `inbound-rtp` video → resolution, fps (`framesPerSecond`,
-  or derived from `framesDecoded` when the browser does not report it).
-- Badge: Connecting / Connected — waiting for the phone / Live / Connection lost, retrying.
-
-## Settings (`.env`)
-
-| Variable | Default | Meaning |
+| Version | Goes to | Leaves the server? |
 |---|---|---|
-| `ICE_SERVERS` | `[]` | STUN/TURN list (JSON). Not needed on a LAN. |
-| `VIEWER_MAX_WIDTH` | `640` | Long side of each viewer copy, px |
-| `VIEWER_FPS` | `15` | Frame rate of each viewer copy |
-| `STREAM_STATS_INTERVAL_S` | `2` | `stream.stats` event period and fps window |
-| `PEER_DISCONNECT_TIMEOUT_S` | `5` | Close a peer stuck in `disconnected` this long |
+| Original | `LatestFrameGrabber` → sampler → storage pipeline (which blurs before storing) | never |
+| Blurred copy (`live_blur.py`) | dashboard viewers; `latest_blurred_frame()` for vision models | yes |
 
-## Measurements (this PC, Day 2)
+- The blur is the same as for stored frames (YuNet at 0.3, padding, head-area backup), without
+  the re-check round, on the filter's own worker thread. Only the newest picture waits; older
+  ones are skipped.
+- **Fail closed:** if a picture cannot be blurred (models not loaded, detection failed) it is
+  withheld — viewers get nothing, `latest_blurred_frame()` returns nothing, and a
+  `privacy.unavailable` event (with the reason) is sent; `privacy.restored` when it works again.
+- The boxes found by the filter are kept with the exact frame object and reused by the storage
+  pipeline (`latest_detected_frame()`), so detection runs once per picture.
 
-Setup: Windows 11, 8 logical cores, backend on Python 3.11 / aiortc 1.16 / av 18.1. Publisher:
-aiortc client sending FFmpeg `testsrc2` (moving test pattern) at 1280×720 / 30 fps through the
-real `/api/sessions` + `/api/stream/offer` endpoints. Viewers: Chromium tabs on the dashboard.
-CPU = backend process, % of **all** cores (`process_cpu_percent` in `/api/system/status`),
-sampled every 3 s. Viewer fps = decoded frames counted over 20 s.
+## Events and state (`WS /ws/events`, `GET /api/stream/state`)
 
-| Viewers | Backend CPU (% of 8 cores) | ≈ % of one core | Viewer fps (target 15) | Server receives |
-|---|---|---|---|---|
-| 0 | 1.0–1.7 | ~11 | — | 1280×720 @ 30 |
-| 1 | 3.2–6.1 (median ~4.5) | ~36 | 14.7 | 1280×720 @ 30 |
-| 2 | 6.5–8.1 (median ~7) | ~56 | 15.3 / 15.6 | 1280×720 @ 30.5 |
+| Event | Content |
+|---|---|
+| `stream.state` (first message) / `stream.stats` (every 2 s) | `live`, `session_id`, `fps`, `width`, `height`, `frames_total`, `jpeg_bytes`, `last_frame_age_s`, `stalled`, `privacy_filter`, `privacy_reason`, `frames_withheld`, `live_blur_ms_median` / `_p95`, `view_delay_ms_median` / `_p95`, `viewers` |
+| `publisher.offered`, `publisher.connected`, `publisher.disconnected` | `session_id`, `reason` |
+| `stream.stalled` / `stream.resumed` | no frame for `STREAM_STALL_SECONDS` (3 s), also when the first frame never arrives |
+| `stream.minute` | per minute: `frames`, `fps`, `jpeg_bytes` (mean), `width`, `height` |
+| `privacy.unavailable` / `privacy.restored` | `reason`: `models_not_loaded` or `detection_failed` |
+| `viewer.joined` / `viewer.left` | `viewer_id`, `viewers` |
 
-Each extra viewer costs roughly 2.5–3 % of the machine (≈ 20–25 % of one core): one VP8 encode
-of 640×360 @ 15 plus scaling. Before the pacing fix viewers got 12–13.5 fps.
+Each frame's capture time is the phone's clock moved onto the server's clock with the offset
+measured at `hello`; `age_s` counts from the capture, not from the arrival.
 
-Recovery, verified: both dashboard tabs reconnected by themselves after a backend restart;
-publisher stop + new session resumed the video on the **same** viewer connection (no new
-`viewer.joined`); a clean publisher close is reported at once; a publisher that vanishes without
-closing (killed process, lost Wi-Fi) is dropped after ~30 s (ICE consent timeout + 5 s grace).
+## Viewers
 
-Real-device check (Nov 9, office LAN, run by Jason): a real camera streamed through the phone app
-(server received 720×1280 @ 30 fps, portrait) and the dashboard showed 360×640 @ 15.0 fps; phone
-Stop/Start, dashboard refresh and two dashboard tabs all recovered without restarting the backend.
-Backend CPU with a real camera and the iPhone's codec choice (H.264 vs VP8) are not recorded yet.
+`POST /api/stream/watch` (non-trickle SDP). Each viewer gets a `ForwardingTrack` that follows the
+current publisher's blurred track, so the phone's stop / start never disconnects a dashboard
+tab. Copies are downscaled (long side ≤ `VIEWER_MAX_WIDTH`, 640) and paced to `VIEWER_FPS`.
+Each viewer track owns its own scaler: PyAV caches one swscale context per frame object, and
+sharing it between threads crashes the process.
+
+## Access token
+
+`API_TOKEN` empty: nothing is checked. Set: every HTTP request and WebSocket handshake needs it
+— `Authorization: Bearer` (app), or the HttpOnly cookie from `POST /api/auth/login` (dashboard).
+`GET /api/auth/check` and the login route are the only open paths. The token is never in a URL.
+
+## Measurements
+
+**iPhone, office Wi-Fi, Expo Go (Nov 16):**
+
+| Requested size, quality | Received | Capture | Rate | JPEG | Round trip |
+|---|---|---|---|---|---|
+| "1280x720", 0.5 | 720×570 | 443 ms | 1.7–2.0 per second | 13–23 kB | 24 ms |
+| "640x480", 0.7 | 480×380 | 575 ms | 1.8 per second | 21 kB | 33 ms |
+
+The camera's capture time (about half a second per still) sets the rate; the network does not.
+About 2 pictures per second is accepted. The received sizes were smaller than requested because
+expo-camera crops each picture to the shape of the camera view on screen; the view now keeps the
+sensor's 9:16 shape (not yet re-measured on the phone). Picture size against rate and upload
+size for the camera's real sizes is still to be measured (`mobile/README.md`, section C).
+
+**Server** (simulated phone on the same PC): see the table in [keyframes.md](keyframes.md) —
+with reuse, 12 % CPU, live blur 124 ms median, capture → viewer about 0.15 s.
 
 ## Tests
 
-- `tests/streaming/test_loopback.py` — aiortc on both sides over real UDP: downscaled frames reach
-  a watcher while the grabber keeps 1280×720; portrait aspect; replacing the publisher keeps the
-  viewer receiving; viewer connected before any publisher; two viewers + events; shutdown closes
-  every connection.
-- `tests/streaming/test_tracks.py` — target size, pacing (jittery 30 → 15 fps, slow source, gap),
-  concurrent scaling of one shared frame in a subprocess (the crash regression).
-- `tests/api/test_stream.py` — 404 unknown session, 400 bad SDP, 422 wrong type, events socket
-  snapshot, ICE servers in config.
-- `tests/api/test_sessions.py` — against PostgreSQL (skipped when unreachable): new device, previous
-  session ended, unknown device id.
+- `tests/streaming/test_publish_ws.py` — protocol, acknowledgements, bad frames, size cap, EXIF
+  orientation, unknown session, takeover by a newer connection, events.
+- `tests/streaming/test_stills_stream.py` — capture time and age, stall / resume, minute summary.
+- `tests/streaming/test_live_privacy.py` — viewers and vision models only get the blurred
+  picture; withheld when the filter is unavailable; only local processing reads the original.
+- `tests/streaming/test_viewers.py` — real WebRTC viewers: aspect ratio, publisher takeover,
+  viewer before publisher, two viewers, shutdown.
+- `tests/api/test_auth.py` — token on HTTP and WebSockets, cookie sign-in.
+- `mobile/src/lib/lib.test.ts` — address parsing, wire format, capture loop, reconnect.

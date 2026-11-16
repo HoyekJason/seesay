@@ -1,2 +1,0 @@
-// Accessible UI components.
-export {}

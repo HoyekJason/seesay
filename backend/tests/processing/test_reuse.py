@@ -156,7 +156,7 @@ def test_sampler_prefers_the_analysed_picture_and_passes_its_boxes() -> None:
     analysed = live_frame(1, now - 0.4)
     stream.detected = (analysed, found())
     stream.latest = live_frame(2, now)  # newer, not analysed yet
-    sampler = ServerSampler(stream, pipeline, "server_only", sample_fps=1)
+    sampler = ServerSampler(stream, pipeline, sample_fps=1)
 
     result = asyncio.run(sampler.sample_once())
     assert result is not None and result.stored
@@ -171,7 +171,7 @@ def test_sampler_falls_back_to_the_newest_picture_when_the_filter_lags() -> None
     now = time.monotonic()
     stream.detected = (live_frame(1, now - sampler_module.MAX_DETECTED_LAG_S - 1), found())
     stream.latest = live_frame(2, now)
-    sampler = ServerSampler(stream, pipeline, "server_only", sample_fps=1)
+    sampler = ServerSampler(stream, pipeline, sample_fps=1)
 
     result = asyncio.run(sampler.sample_once())
     assert result is not None and result.stored

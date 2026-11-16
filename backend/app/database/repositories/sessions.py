@@ -12,7 +12,6 @@ from app.database.models import Device, Session
 async def start_session(
     db: AsyncSession,
     *,
-    strategy: str,
     device_id: UUID | None = None,
     label: str | None = None,
     user_agent: str | None = None,
@@ -40,7 +39,7 @@ async def start_session(
             .values(status="ended", ended_at=now)
         )
 
-    session = Session(device_id=device.id, strategy=strategy, status="active")
+    session = Session(device_id=device.id, strategy="server_only", status="active")
     db.add(session)
     await db.flush()
     await db.refresh(session)

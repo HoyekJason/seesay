@@ -1,40 +1,25 @@
-"""Signaling endpoints over HTTP and the events WebSocket (no database needed)."""
-
-import uuid
+"""Viewer signaling over HTTP and the events WebSocket (no database needed)."""
 
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_session_lookup
 from app.core.config import Settings
 from app.main import create_app
 
 
-def make_client(session_known: bool) -> TestClient:
-    app = create_app(Settings(_env_file=None))
-
-    async def exists(_: uuid.UUID) -> bool:
-        return session_known
-
-    app.dependency_overrides[get_session_lookup] = lambda: exists
-    return TestClient(app)
+def make_client(session_known: bool = True) -> TestClient:
+    return TestClient(create_app(Settings(_env_file=None)))
 
 
-def test_offer_for_unknown_session_is_404() -> None:
-    with make_client(session_known=False) as client:
-        res = client.post(
-            "/api/stream/offer",
-            json={"session_id": str(uuid.uuid4()), "sdp": "v=0", "type": "offer"},
-        )
-    assert res.status_code == 404
+def test_the_phone_cannot_publish_over_webrtc_any_more() -> None:
+    with make_client() as client:
+        res = client.post("/api/stream/offer", json={"sdp": "v=0", "type": "offer"})
+    assert res.status_code in (404, 405)
 
 
-def test_offer_with_invalid_sdp_is_400() -> None:
-    with make_client(session_known=True) as client:
-        res = client.post(
-            "/api/stream/offer",
-            json={"session_id": str(uuid.uuid4()), "sdp": "not sdp", "type": "offer"},
-        )
-    assert res.status_code == 400
+def test_frames_cannot_be_uploaded() -> None:
+    with make_client() as client:
+        res = client.post("/api/frames", files={"image": ("f.jpg", b"x", "image/jpeg")})
+    assert res.status_code == 405
 
 
 def test_watch_with_invalid_sdp_is_400() -> None:

@@ -1,9 +1,18 @@
 # Changelog
 
-## 0.4.0 — unreleased, in progress (server-only processing, Expo Go app)
+## 0.4.0 — unreleased (server-only processing, Expo Go app)
 
-Stage 1 (built; waiting for the iPhone test). The old paths (PWA, WebRTC publish offer, phone
-upload, hybrid strategies) are still present and are removed in stage 2.
+All processing is on the server. Expo Go is used because a custom iPhone build needs a Mac or a
+paid Apple Developer account; Expo Go cannot load WebRTC, so the phone sends still pictures over
+a WebSocket.
+
+- refactor!: removed `mobile-pwa/`, the WebRTC publish offer (`POST /api/stream/offer`), the
+  phone upload (`POST /api/frames`), the `hybrid` / `hybrid_ai` strategies with the `STRATEGY`
+  setting, the phone-filter thresholds, `FRAME_MAX_UPLOAD_BYTES` and
+  `scripts/measure_keyframes.py`. The server always samples the live stream (1 per second).
+  No migration: the `strategy` and `source` columns stay and hold `server_only` / `server`.
+  The strategy comparison is dropped; picture size and quality against frame rate and upload
+  size are measured instead.
 
 - feat(streaming): `WS /ws/publish` — the phone sends still pictures (JPEG, one at a time,
   acknowledged) that feed a video track, so `LatestFrameGrabber`, server sampling and the

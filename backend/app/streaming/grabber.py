@@ -1,6 +1,6 @@
 """LatestFrameGrabber: keeps only the newest full-resolution frame of the live stream in memory.
 
-Used later by "now" questions and by the server_only strategy. It reads from an *unbuffered*
+Used by server-side sampling and, later, by "now" questions. It reads from an *unbuffered*
 MediaRelay subscription: if this consumer is slow, the relay drops frames for it instead of
 queueing them, so it can never slow down the viewers. No conversion happens here — callers
 convert the frame (e.g. to an ndarray) themselves, off the event loop.

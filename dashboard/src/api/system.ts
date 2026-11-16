@@ -10,7 +10,6 @@ export interface SystemStatus {
   status: 'ok' | 'degraded'
   version: string
   uptime_s: number
-  strategy: 'server_only' | 'hybrid' | 'hybrid_ai'
   vision_provider: string
   device: string
   models_loaded: Record<string, boolean>

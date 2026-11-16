@@ -1,9 +1,8 @@
 """Frame quality checks: sharpness, brightness and a perceptual hash for duplicate detection.
 
-Everything is computed on a greyscale copy whose long side is `quality_resize_px` (640), the
-same definition the phone's Web Worker uses (mobile-pwa/src/filtering), so the two blur scores
-are comparable: variance of the 3x3 Laplacian [0 1 0; 1 -4 1; 0 1 0] of the luma image.
-(They are close, not identical: the browser's canvas scaler is not OpenCV's INTER_AREA.)
+Everything is computed on a greyscale copy whose long side is `quality_resize_px` (640):
+variance of the 3x3 Laplacian [0 1 0; 1 -4 1; 0 1 0] of the luma image, its mean, and a
+64-bit DCT perceptual hash.
 
 Pure functions, no state: call them from a worker thread, never on the event loop.
 """

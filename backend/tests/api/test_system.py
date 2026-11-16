@@ -5,16 +5,18 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_config_returns_strategy_and_thresholds(client: TestClient) -> None:
+def test_config_returns_thresholds_and_publish_limits(client: TestClient) -> None:
     res = client.get("/api/system/config")
     assert res.status_code == 200
     body = res.json()
-    assert body["strategy"] == "hybrid"
+    assert "strategy" not in body  # all processing is on the server: nothing to choose
+    assert body["server_sample_fps"] == 1
+    assert body["publish_max_frame_bytes"] == 4 * 1024 * 1024 and body["publish_max_side"] == 1920
     assert body["frame_retention_minutes"] == 30
     t = body["thresholds"]
     assert t["blur_min_laplacian_var"] == 100
     assert t["phash_min_hamming_distance"] == 10
-    assert t["keyframe_min_interval_ms"] == 1000
+    assert not any(name.startswith("keyframe_") for name in t)  # phone-side filter is gone
 
 
 def test_config_never_exposes_secrets(client: TestClient) -> None:
@@ -42,6 +44,13 @@ def test_status_degraded_but_answers_when_storage_down(degraded_client: TestClie
     assert "ConnectionError" in body["checks"]["storage"]["detail"]
 
 
-def test_invalid_strategy_is_rejected() -> None:
+def test_status_reports_models_and_queue(client: TestClient) -> None:
+    body = client.get("/api/system/status").json()
+    assert "strategy" not in body
+    assert body["queue_depth"] == 0
+    assert body["models_loaded"] == {"yunet": False, "yolo": False}  # models_dir is empty here
+
+
+def test_invalid_settings_are_rejected() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, strategy="cloud_only")
+        Settings(_env_file=None, server_sample_fps=0)

@@ -4,7 +4,6 @@ import { dropExpired, fetchFrames, frameFromEvent, mergeFrames, type FrameItem }
 const frame = (id: string, capturedAt: string, expiresAt = '2026-11-10T11:00:00Z'): FrameItem => ({
   id,
   session_id: 's',
-  source: 'phone',
   captured_at: capturedAt,
   expires_at: expiresAt,
   width: 1280,
@@ -20,7 +19,6 @@ describe('frameFromEvent', () => {
       type: 'frame.stored',
       frame_id: 'abc',
       session_id: 's',
-      source: 'server',
       captured_at: '2026-11-10T10:00:00Z',
       expires_at: '2026-11-10T10:30:00Z',
       width: 720,
@@ -29,7 +27,6 @@ describe('frameFromEvent', () => {
     })
     expect(item).toMatchObject({
       id: 'abc',
-      source: 'server',
       faces_blurred: 2,
       image_url: '/api/frames/abc/image',
       thumb_url: '/api/frames/abc/thumb',

@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import Frame, PipelineEvent
 
+SERVER_ONLY = "server_only"
+
 
 @dataclass(frozen=True, slots=True)
 class NewFrame:
@@ -34,12 +36,13 @@ class NewFrame:
 class NewEvent:
     session_id: UUID
     step: str
-    strategy: str
     kept: bool
     frame_id: UUID | None = None
     bytes: int | None = None
     duration_ms: float | None = None
     detail: dict[str, Any] | None = None
+    # Column kept from the time several strategies existed; all processing is on the server now.
+    strategy: str = SERVER_ONLY
 
 
 class DbFrameSink:

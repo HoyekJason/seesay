@@ -76,7 +76,7 @@ def test_invalid_jpeg_is_rejected() -> None:
 def test_stored_frame_records_every_step_and_publishes_an_event() -> None:
     settings = make_settings(frame_retention_minutes=30)
     pipeline, storage, sink, bus = make_pipeline(settings=settings)
-    inp = frame_input(client={"blur_score": 321.0, "counters": {"checked": 4}})
+    inp = frame_input()
 
     async def run():
         async with bus.subscribe() as queue:
@@ -94,7 +94,6 @@ def test_stored_frame_records_every_step_and_publishes_an_event() -> None:
 
     steps = [e.step for e in sink.events]
     assert steps == [
-        "phone_filter",
         "decode",
         "quality",
         "faces",
@@ -105,8 +104,10 @@ def test_stored_frame_records_every_step_and_publishes_an_event() -> None:
         "store",
         "total",
     ]
-    assert all(e.frame_id == frame.id and e.strategy == "hybrid" and e.kept for e in sink.events)
-    assert all(e.duration_ms is not None for e in sink.events if e.step != "phone_filter")
+    assert all(
+        e.frame_id == frame.id and e.strategy == "server_only" and e.kept for e in sink.events
+    )
+    assert all(e.duration_ms is not None for e in sink.events)
     assert next(e for e in sink.events if e.step == "total").bytes == len(inp.jpeg)
     assert event["type"] == "frame.stored" and event["frame_id"] == str(frame.id)
 

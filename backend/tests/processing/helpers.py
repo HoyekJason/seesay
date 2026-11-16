@@ -139,8 +139,6 @@ def from_jpeg(data: bytes) -> np.ndarray:
 def frame_input(image_bgr: np.ndarray | None = None, **overrides) -> FrameInput:
     fields = {
         "session_id": uuid.uuid4(),
-        "strategy": "hybrid",
-        "source": "phone",
         "captured_at": datetime.now(UTC),
         "jpeg": to_jpeg(sharp_image() if image_bgr is None else image_bgr),
     }

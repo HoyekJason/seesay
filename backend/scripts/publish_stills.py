@@ -99,7 +99,7 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
                     text(
                         "SELECT coalesce(sum(duration_ms), 0) FROM pipeline_events "
                         "WHERE session_id = CAST(:s AS uuid) "
-                        "AND step NOT IN ('store', 'total', 'phone_filter')"
+                        "AND step NOT IN ('store', 'total')"
                     ),
                     {"s": session_id},
                 )
@@ -259,7 +259,7 @@ async def main() -> None:
         )
     print(
         f"stored frames for this session: {listing.get('total')}  "
-        f"(strategy {status['strategy']}, queue depth {status['queue_depth']})"
+        f"(queue depth {status['queue_depth']})"
     )
     await pipeline_report(session_id, elapsed)
 
