@@ -1,4 +1,4 @@
-# Voice questions — technical notes (0.6.0, part B)
+# Voice questions — technical notes (0.6.0 part B, 0.6.1)
 
 Diagrams: [../diagrams/voice.md](../diagrams/voice.md) · questions, search, Gemini and the
 safety filter: [assistant.md](assistant.md)
@@ -23,7 +23,7 @@ button.**
 
 ## Speech-to-text (faster-whisper 1.2.1, CTranslate2)
 
-- `WHISPER_MODEL` = `base` or `small` (`faster-whisper-<name>` under `models/weights`, MIT,
+- `WHISPER_MODEL` = `base` (the default since 0.6.1) or `small` (`faster-whisper-<name>` under `models/weights`, MIT,
   huggingface.co/Systran, fetched by `download_models.py`: base 145 MB, small 484 MB). Fully
   offline; int8 on the CPU, float16 with `DEVICE=cuda`; `STT_THREADS` (4) threads; greedy
   decoding (`STT_BEAM_SIZE=1`); voice-activity filter on (drops silence around the question).
@@ -77,6 +77,9 @@ The JSON text question is unchanged. The access token (Bearer header) applies to
 - **Audio session:** `allowsRecording: true` while recording, then **back to false before
   speaking** — while recording is allowed iOS routes playback to the earpiece.
   `playsInSilentMode: true` throughout, so the answer is heard with the silent switch on.
+- **Waiting (0.6.1):** if no answer has arrived 1.5 s after the question was sent, a soft
+  "thinking" tone (140 ms, low volume) repeats every 1.2 s until the answer arrives or the
+  request fails; VoiceOver says "Thinking" once ("Je réfléchis" in French).
 - **Answer:** spoken with expo-speech in the answer's language (`en-US` / `fr-FR`); a new
   question stops the current answer.
 - **Question language** (Settings): Detect (default) / English / Français. Detect costs about
@@ -141,17 +144,35 @@ Gemini requests used for this report: 26 (12 + 6 + 4 + 4), plus 4 in part A. Eac
 
 The phone steps are estimates until the iPhone run; the app reports them (`/timings`).
 
+### 0.6.1: OCR paused while a question is answered
+
+From the moment a question request is received until its answer is returned, the
+enrichment worker skips OCR (`ocr_skipped_question`); frames are still stored, blurred and
+embedded. The Gemini timeout is 12 s (was 10 s). Same 4 spoken past questions as run 2
+above, frames streaming, Whisper base, Gemini:
+
+| | Whisper | Gemini | Total median / p95 | n |
+|---|---|---|---|---|
+| 0.6.0 (run 2) | 1.26 s | 3.1 / 7.5 s | 4.8 / 9.3 s | 4 |
+| 0.6.1, OCR paused | 1.21 s | 3.1 / 6.0 s | 4.9 / 7.6 s | 4 |
+
+The pause worked (in that 70 s stream: 24 frames skipped OCR during the questions, 13 were
+read outside them, all stored ones embedded unless dropped by the full queue) but **did not
+measurably shorten the answer**: an OCR call already running when a question arrives (4–9 s)
+cannot be interrupted, and the live blur and storage pipeline keep the CPU busy (backend
+40 % of all cores). With 4 calls the difference is within noise. Gemini requests: 4
+(28 through the backend today, plus 6 direct test calls).
+
 ## Recommendation for this PC
 
-- **`WHISPER_MODEL=base`.** `small` alone takes 2.5 s (4.7 s with detection) of the 5 s budget
+- **`WHISPER_MODEL=base`** (the default since 0.6.1; a local `.env` line overrides it). `small` alone takes 2.5 s (4.7 s with detection) of the 5 s budget
   on this CPU; `base` takes 0.65–1.3 s and recognised every word of the clean English clips.
   Not measured yet: real voices, French and street noise, where `small` is more accurate — check
   with the iPhone test; on the GPU laptop `small` (or larger) is the better choice.
 - **Choose the question language in the app when it is known** (saves 0.7 s with base).
 - **The 5 s goal is met with an idle server (~3.5 s) and only at the median while streaming
-  (~5.3 s); Gemini's slow calls (7–10 s, and timeouts) miss it.** Not built, could help: pause
-  the OCR worker while a question is being answered (it is the biggest CPU user while
-  streaming); run the backend on the GPU laptop.
+  (~5.3 s); Gemini's slow calls (7–10 s, and timeouts) miss it.** Pausing OCR during a question
+  (0.6.1) did not measurably help; the GPU laptop is the remaining step.
 
 ## Tests
 

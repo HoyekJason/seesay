@@ -122,7 +122,7 @@ something is safe. Reply as JSON `{"answer", "uncertain"}`.
 - **Gemini** (`google-genai` 3.4.0): model from `GEMINI_MODEL` (Jason uses
   `gemini-3.5-flash-lite`, free tier 15 per minute / 500 per day). **Exactly one request per
   question:** SDK retries off (`HttpRetryOptions(attempts=1)`), no retry on a 429. Timeout
-  `GEMINI_TIMEOUT_S` (10 s) in the SDK and around the call. A 429, a timeout, any error or an
+  `GEMINI_TIMEOUT_S` (12 s since 0.6.1; 10 s before) in the SDK and around the call. A 429, a timeout, any error or an
   unreadable reply → `provider_error` and "I can't answer right now" in the question's
   language; the error type is stored in `answers.error`.
 - **Mock:** deterministic; reads only the OCR text and labels (never the image) of the best
@@ -184,7 +184,7 @@ labels; encoding the live picture), `quota`, `model`, `safety`, `store`, `total`
 ## Configuration
 
 ```
-VISION_PROVIDER=mock|gemini   GEMINI_API_KEY   GEMINI_MODEL   GEMINI_TIMEOUT_S=10
+VISION_PROVIDER=mock|gemini   GEMINI_API_KEY   GEMINI_MODEL   GEMINI_TIMEOUT_S=12
 GEMINI_RATE_PER_MINUTE=15     GEMINI_DAILY_LIMIT=500
 NOW_MAX_AGE_S=2               ASSISTANT_MAX_IMAGES=5          QUESTION_MAX_CHARS=500
 TEXT_CLIP_MODEL=clip-ViT-B-32-multilingual-v1

@@ -9,6 +9,7 @@ import {
   RECORDING_OPTIONS,
   sendTimings,
   speechLanguage,
+  startThinking,
 } from './voice'
 
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }))
@@ -114,5 +115,38 @@ describe('timings', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://192.168.40.101:8000/api/questions/a1/timings')
     expect(JSON.parse(String(init.body))).toEqual({ upload_ms: 10 })
+  })
+})
+
+describe('thinking tone', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  it('starts 1.5 s after sending, announces once and repeats until stopped', () => {
+    const ticks = jest.fn()
+    const first = jest.fn()
+    const stop = startThinking(ticks, first)
+    jest.advanceTimersByTime(1499)
+    expect(ticks).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(1)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(ticks).toHaveBeenCalledTimes(1)
+    jest.advanceTimersByTime(2400)
+    expect(ticks).toHaveBeenCalledTimes(3)
+    stop()
+    jest.advanceTimersByTime(5000)
+    expect(ticks).toHaveBeenCalledTimes(3)
+    expect(first).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays silent when the answer comes within 1.5 s', () => {
+    const ticks = jest.fn()
+    const first = jest.fn()
+    const stop = startThinking(ticks, first)
+    jest.advanceTimersByTime(1200)
+    stop()
+    jest.advanceTimersByTime(5000)
+    expect(ticks).not.toHaveBeenCalled()
+    expect(first).not.toHaveBeenCalled()
   })
 })

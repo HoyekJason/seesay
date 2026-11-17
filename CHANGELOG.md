@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1 — unreleased (voice follow-up)
+
+- chore(config): `WHISPER_MODEL` defaults to `base` (0.65–1.3 s per question on the office
+  CPU; small 2.5 s).
+- perf(enrichment): OCR is paused from the moment a question is received until its answer is
+  returned (`ocr_skipped_question`); frames are still stored, blurred and embedded. Measured:
+  no clear gain (4.8 → 4.9 s median, p95 9.3 → 7.6 s, 4 calls) — a running OCR call cannot be
+  interrupted.
+- feat(mobile): a soft repeating "thinking" tone when no answer arrives within 1.5 s;
+  VoiceOver says "Thinking" once.
+- chore(config): Gemini timeout 12 s (was 10 s).
+
 ## 0.6.0 — unreleased (search and questions; part B: voice)
 
 - feat(assistant): voice questions — faster-whisper 1.2.1 (`WHISPER_MODEL` base | small, offline,

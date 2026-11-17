@@ -148,7 +148,13 @@ async def ask_question(
     service: Annotated[QuestionService, Depends(get_question_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AnswerOut:
-    """JSON text question, or a multipart voice question (field `audio`)."""
+    """JSON text question, or a multipart voice question (field `audio`). OCR enrichment is
+    paused from the moment the request is received until the answer is returned."""
+    async with service.ocr_paused():
+        return await _ask(request, service, settings)
+
+
+async def _ask(request: Request, service: QuestionService, settings: Settings) -> AnswerOut:
     if request.headers.get("content-type", "").startswith("multipart/form-data"):
         return await _ask_voice(request, service, settings)
     try:

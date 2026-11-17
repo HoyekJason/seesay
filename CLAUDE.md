@@ -150,7 +150,7 @@ Implementations: `GeminiProvider` (google-genai SDK) and `MockProvider` (determi
 tests). Chosen by `VISION_PROVIDER`. Ollama is out of scope for now. Providers accept only
 `BlurredJpeg` images. Gemini: model from `GEMINI_MODEL` (Jason uses `gemini-3.5-flash-lite`,
 free tier 15 per minute / 500 per day); **exactly one request per question, no retries (not
-even on a 429)**, 10 s timeout. A 429, timeout or any error → an honest "I can't answer right
+even on a 429)**, 12 s timeout. A 429, timeout or any error → an honest "I can't answer right
 now" in the question's language. The server refuses BEFORE calling Gemini at
 `GEMINI_RATE_PER_MINUTE` (15) requests in 60 s and at `GEMINI_DAILY_LIMIT` (500) requests
 since midnight Pacific time (Google's quota day); `/api/system/status` shows
@@ -221,8 +221,8 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
   `clip-ViT-B-32-multilingual-v1` (question text, same vector space, en + fr)
 - google-genai 3.4 (Gemini)
 - faster-whisper 1.2 (CTranslate2; `base` 145 MB and `small` 484 MB in `models/weights`);
-  measured on the office CPU: base 0.65–1.3 s per question, small 2.5 s — `base`
-  recommended there, `small` or larger on the GPU laptop (`docs/technical/voice.md`)
+  measured on the office CPU: base 0.65–1.3 s per question, small 2.5 s — `base` is the
+  default (`WHISPER_MODEL`), `small` or larger on the GPU laptop (`docs/technical/voice.md`)
 - EasyOCR and CLIP honour `DEVICE` (cpu | cuda) and run fully offline from `models/weights/`
 - boto3 against the SeaweedFS S3 endpoint
 - Phone: Expo SDK 58 (React Native 0.88, React 19), Expo Router, TypeScript. Only modules
@@ -251,7 +251,7 @@ S3_BUCKET=frames
 VISION_PROVIDER=mock         # gemini | ollama | mock (mock until a Gemini key is set)
 GEMINI_API_KEY=...           GEMINI_MODEL=...
 OLLAMA_URL=http://localhost:11434   OLLAMA_MODEL=qwen3-vl
-WHISPER_MODEL=small          DEVICE=cpu        # cpu | cuda
+WHISPER_MODEL=base           DEVICE=cpu        # cpu | cuda
 YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
 SERVER_SAMPLE_FPS=1
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
@@ -260,6 +260,7 @@ FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
 OCR_MAX_SIDE=960             OCR_SCENE_MIN_HAMMING=16  OCR_MAX_INTERVAL_S=10
+GEMINI_TIMEOUT_S=12          GEMINI_RATE_PER_MINUTE=15 GEMINI_DAILY_LIMIT=500
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
@@ -414,6 +415,8 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
 - Haptics do not fire on iOS while the camera is active: the sound cue must work on its own.
 - `expo-speech` is silent when the ring/silent switch is on silent unless the audio mode allows
   playback in silent mode (to be confirmed on the device).
+- Waiting for an answer: no answer 1.5 s after sending → a soft "thinking" tone repeats
+  until it arrives or fails; VoiceOver says "Thinking" once.
 - Voice questions: hold-to-talk (tap to start / tap to send with VoiceOver), AAC .m4a mono
   16 kHz 32 kbit/s, rising / falling tone, `allowsRecording` switched off before the answer
   is spoken (else iOS uses the earpiece), `playsInSilentMode` on. The server decodes the
@@ -451,7 +454,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.6.0 (search, questions, voice); pushed to github.com/HoyekJason/seesay by Jason.
+Version 0.6.1 (search, questions, voice; Whisper base by default, OCR paused while a
+question is answered); pushed to github.com/HoyekJason/seesay by Jason.
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the

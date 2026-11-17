@@ -498,3 +498,32 @@ def test_a_reference_frame_that_was_never_read_is_forgotten() -> None:
 
     assert asyncio.run(scenario(fail=True)) == "ocr"
     assert asyncio.run(scenario(fail=False)) == "ocr"
+
+
+# ------------------------------------------------------------------ paused during a question
+
+
+def test_ocr_is_skipped_while_a_question_is_answered_but_the_frame_is_still_embedded() -> None:
+    async def scenario() -> None:
+        reader, embedder, sink = FakeReader(), FakeEmbedder(), MemorySink()
+        queue = EnrichmentQueue(reader, embedder, sink, EventBus(), 4, POLICY)
+        queue.start()
+        session, now = uuid.uuid4(), time.monotonic()
+        queue.pause()
+        queue.pause()  # nested: two questions at once
+        during = scene_job(session, 0, now)
+        queue.submit(during)
+        await until(lambda: queue.processed == 1)
+        assert reader.seen == [] and embedder.seen == [during.stored_jpeg]
+        assert steps_of(sink, during) == ["ocr_skipped_question", "embedding", "enriched"]
+        assert during.image is None and queue.ocr_paused == 1
+        queue.resume()
+        assert queue.paused  # one question still being answered
+        queue.resume()
+        after = scene_job(session, 0, now + 1)  # same scene: the skipped frame was no reference
+        queue.submit(after)
+        await until(lambda: queue.processed == 2)
+        assert len(reader.seen) == 1 and steps_of(sink, after)[0] == "ocr"
+        await queue.stop()
+
+    asyncio.run(scenario())

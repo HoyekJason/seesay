@@ -26,6 +26,10 @@ export const RECORDING_OPTIONS: RecordingOptions = {
 
 /** Shorter than this: a slip of the finger, not a question. Nothing is sent. */
 export const MIN_RECORDING_MS = 400
+/** No answer this long after sending: a soft "thinking" tone repeats until it arrives. */
+export const THINKING_AFTER_MS = 1500
+export const THINKING_EVERY_MS = 1200
+
 /** The server refuses longer audio (QUESTION_MAX_AUDIO_S). */
 export const MAX_RECORDING_MS = 30_000
 
@@ -58,6 +62,7 @@ const MESSAGES = {
     failed: 'The question could not be sent.',
     noServer: 'Set the server address in Settings first.',
     noMic: 'The app needs the microphone to hear your question.',
+    thinking: 'Thinking.',
   },
   fr: {
     listening: 'Je vous écoute.',
@@ -66,6 +71,7 @@ const MESSAGES = {
     failed: 'La question n’a pas pu être envoyée.',
     noServer: 'Indiquez d’abord l’adresse du serveur dans les réglages.',
     noMic: 'L’application a besoin du micro pour entendre votre question.',
+    thinking: 'Je réfléchis.',
   },
 } as const
 
@@ -170,4 +176,26 @@ export async function sendTimings(
     headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
     body: JSON.stringify(timings),
   })
+}
+
+/**
+ * The waiting cue: nothing for THINKING_AFTER_MS, then `onFirst` once (VoiceOver: "Thinking")
+ * and `onTick` right away and every THINKING_EVERY_MS until the returned stop function is
+ * called (answer arrived or failed).
+ */
+export function startThinking(
+  onTick: () => void,
+  onFirst: () => void,
+  timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval'> = globalThis,
+): () => void {
+  let interval: ReturnType<typeof setInterval> | null = null
+  const timeout = timers.setTimeout(() => {
+    onFirst()
+    onTick()
+    interval = timers.setInterval(onTick, THINKING_EVERY_MS)
+  }, THINKING_AFTER_MS)
+  return () => {
+    timers.clearTimeout(timeout)
+    if (interval !== null) timers.clearInterval(interval)
+  }
 }

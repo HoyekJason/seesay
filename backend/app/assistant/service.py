@@ -17,12 +17,14 @@ the event loop.
 """
 
 import asyncio
+import contextlib
 import logging
 import time
 import uuid
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
 import cv2
@@ -52,6 +54,13 @@ STEPS = ("language", "route", "embed", "search", "frames", "quota", "model", "sa
 
 class SessionNotFoundError(LookupError):
     pass
+
+
+class OcrPauser(Protocol):
+    """The enrichment queue: OCR is paused while a question is answered."""
+
+    def pause(self) -> None: ...
+    def resume(self) -> None: ...
 
 
 class SpeechUnavailableError(RuntimeError):
@@ -117,6 +126,7 @@ class QuestionService:
         quota: GeminiQuota | None,
         bus: EventBus,
         transcriber: Transcriber | None = None,
+        ocr_pauser: OcrPauser | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -127,6 +137,7 @@ class QuestionService:
         self._quota = quota
         self._bus = bus
         self._transcriber = transcriber
+        self._ocr = ocr_pauser
 
     async def ask(
         self,
@@ -194,6 +205,19 @@ class QuestionService:
         )
         self._publish(result)
         return result
+
+    @contextlib.asynccontextmanager
+    async def ocr_paused(self) -> AsyncIterator[None]:
+        """OCR enrichment is paused from the moment a question is received until its answer is
+        returned (frames are still stored, blurred and embedded)."""
+        if self._ocr is None:
+            yield
+            return
+        self._ocr.pause()
+        try:
+            yield
+        finally:
+            self._ocr.resume()
 
     async def _check_session(self, session_id: UUID) -> None:
         async with self._sessions() as db:

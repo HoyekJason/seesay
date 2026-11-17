@@ -6,6 +6,8 @@
 // expo-speech in the answer's language. Recording is switched off in the audio session before
 // speaking: while recording is allowed, iOS plays sound through the earpiece instead of the
 // speaker. "Play in silent mode" stays on so the answer is heard with the silent switch on.
+// No answer 1.5 s after sending: a soft "thinking" tone repeats until the answer arrives or
+// fails, and VoiceOver says "Thinking" once.
 import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
@@ -14,7 +16,7 @@ import {
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native'
-import { announce, cue } from '../lib/cues'
+import { announce, cue, playSound } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
 import type { QuestionLanguage } from '../lib/settings'
 import { colors, sizes } from '../lib/theme'
@@ -29,6 +31,7 @@ import {
   RECORDING_OPTIONS,
   sendTimings,
   speechLanguage,
+  startThinking,
   type Marks,
 } from '../lib/voice'
 
@@ -125,10 +128,15 @@ export function TalkButton({ getUrls, token, getSessionId, language, onStatus, o
     onStatus(message('sending', lang), 'wait')
     const urls = getUrls()
     if (!urls) return fail(message('noServer', lang))
+    const stopThinking = startThinking(
+      () => playSound('thinking'),
+      () => announce(message('thinking', lang)),
+    )
     try {
       marks.requestSent = Date.now()
       const answer = await askByVoice(urls, token, { uri, sessionId: getSessionId(), language })
       marks.responseReceived = Date.now()
+      stopThinking()
       setPhaseBoth('speaking')
       onStatus(answer.answer, answer.status === 'ok' ? 'ok' : 'wait')
       Speech.speak(answer.answer, {
@@ -151,6 +159,7 @@ export function TalkButton({ getUrls, token, getSessionId, language, onStatus, o
         },
       })
     } catch (err) {
+      stopThinking()
       fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
     }
   }, [fail, getSessionId, getUrls, lang, language, onResult, onStatus, recorder, token])

@@ -182,13 +182,20 @@ def app_world(settings: Settings) -> Iterator[tuple[TestClient, World]]:
 
 
 def use_service(
-    client: TestClient, world: World, provider, *, streams=None, quota=None, transcriber=None
+    client: TestClient,
+    world: World,
+    provider,
+    *,
+    streams=None,
+    quota=None,
+    transcriber=None,
+    ocr_pauser=None,
 ):
     app = client.app
     settings = app.state.questions._settings
     service = QuestionService(
         settings, app.state.session_factory, world.storage, streams or FakeStreams(),
-        FakeTextEmbedder(), provider, quota, app.state.bus, transcriber,
+        FakeTextEmbedder(), provider, quota, app.state.bus, transcriber, ocr_pauser,
     )  # fmt: skip
     app.state.questions = service
     return service
@@ -440,3 +447,32 @@ def test_rows_are_written(app_world) -> None:
             return len(list(rows))
 
     assert client.portal.call(count) >= 1
+
+
+class Pauser:
+    def __init__(self) -> None:
+        self.depth = 0
+        self.seen_while_answering: list[int] = []
+
+    def pause(self) -> None:
+        self.depth += 1
+
+    def resume(self) -> None:
+        self.depth -= 1
+
+
+def test_ocr_is_paused_from_the_question_until_the_answer(app_world) -> None:
+    client, world = app_world
+    pauser = Pauser()
+
+    class Watching(MockProvider):
+        async def answer(self, question, language, frames, context):
+            pauser.seen_while_answering.append(pauser.depth)
+            return await super().answer(question, language, frames, context)
+
+    use_service(client, world, Watching(), ocr_pauser=pauser)
+    assert ask(client, world, "What was written on the exit earlier?")["status"] == "ok"
+    assert pauser.seen_while_answering == [1] and pauser.depth == 0
+    # also when the request fails
+    assert client.post("/api/questions", json={"text": ""}).status_code == 422
+    assert pauser.depth == 0

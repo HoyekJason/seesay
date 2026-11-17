@@ -121,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.quota,
             state.bus,
             state.transcriber,
+            state.enrichment,  # OCR is paused while a question is answered
         )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status

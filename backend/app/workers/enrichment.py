@@ -22,7 +22,14 @@ job is dropped: its picture is released and `enrichment_skipped` is recorded for
 recent frames matter more than old ones. If OCR or the embedding fails, the frame stays stored
 without that data and the failed step is recorded; only face-detection failures drop a frame.
 
-Events written to `pipeline_events`: `ocr`, `ocr_skipped_unchanged`, `embedding`, `enriched`
+While a question is being answered (`pause()` ... `resume()`, nested calls counted), OCR is
+skipped for the frames processed in that time — it is the biggest CPU user while streaming and
+would slow speech-to-text and the answer. Those frames are still stored, blurred and embedded;
+their picture is released unread and `ocr_skipped_question` is recorded. An OCR call already
+running when the question arrives finishes (it cannot be interrupted).
+
+Events written to `pipeline_events`: `ocr`, `ocr_skipped_unchanged`, `ocr_skipped_question`,
+`embedding`, `enriched`
 (duration = time from "frame stored" to "frame enriched", in ms) and `enrichment_skipped`.
 """
 
@@ -127,6 +134,8 @@ class EnrichmentQueue:
         self.skipped = 0  # dropped because the queue was full
         self.ocr_runs = 0
         self.ocr_unchanged = 0  # OCR skipped because the scene had not changed
+        self.ocr_paused = 0  # OCR skipped because a question was being answered
+        self._pauses = 0  # questions being answered right now
 
     @property
     def depth(self) -> int:
@@ -172,6 +181,17 @@ class EnrichmentQueue:
         self._wake.set()
 
     # ------------------------------------------------------------------ internals
+
+    @property
+    def paused(self) -> bool:
+        return self._pauses > 0
+
+    def pause(self) -> None:
+        """A question is being answered: skip OCR until `resume` (calls are counted)."""
+        self._pauses += 1
+
+    def resume(self) -> None:
+        self._pauses = max(0, self._pauses - 1)
 
     def _forget_reference(self, job: EnrichmentJob) -> None:
         """The frame the next ones are compared with was not read after all (dropped from the
@@ -264,6 +284,12 @@ class EnrichmentQueue:
             event("ocr_skipped_unchanged", True, None, job.ocr_unchanged)
         elif self._reader is None or image is None:
             event("ocr", False, None, {"reason": "model_not_loaded"})
+        elif self.paused:
+            # A question is being answered: no OCR now. The frame was chosen as the scene
+            # reference but is not read, so the next frame is compared with nothing.
+            self.ocr_paused += 1
+            self._forget_reference(job)
+            event("ocr_skipped_question", True, None, job.ocr_reason)
         else:
             try:
                 texts = await loop.run_in_executor(

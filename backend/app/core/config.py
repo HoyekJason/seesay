@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     # an honest "I can't answer right now". The server refuses BEFORE calling Gemini when
     # GEMINI_RATE_PER_MINUTE requests were sent in the last 60 s or GEMINI_DAILY_LIMIT today
     # (Google's quota day: midnight to midnight Pacific time).
-    gemini_timeout_s: float = Field(default=10.0, gt=0)
+    gemini_timeout_s: float = Field(default=12.0, gt=0)
     gemini_rate_per_minute: int = Field(default=15, ge=1)
     gemini_daily_limit: int = Field(default=500, ge=1)
 
@@ -110,7 +110,8 @@ class Settings(BaseSettings):
     search_weak_below: float = Field(default=0.35, ge=0)
 
     # models
-    whisper_model: str = "small"
+    # base on the office CPU (0.65-1.3 s per question; small 2.5 s); small or larger on a GPU
+    whisper_model: str = "base"
     device: Device = "cpu"
     yolo_model: str = "yolo11n.pt"
 
