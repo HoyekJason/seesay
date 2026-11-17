@@ -14,14 +14,18 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import auth, events, frames, publish, sessions, stream, system
+from app.api import auth, events, frames, publish, questions, sessions, stream, system
+from app.assistant.llm import build_provider
+from app.assistant.quota import GeminiQuota
+from app.assistant.service import QuestionService
 from app.core.auth import TokenAuthMiddleware
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus
 from app.core.logging import configure_logging
 from app.database.repositories.frames import DbFrameSink
+from app.database.repositories.questions import count_requests_since
 from app.database.session import create_engine, create_session_factory
-from app.processing.loader import load_detectors, load_enrichers
+from app.processing.loader import load_detectors, load_enrichers, load_text_embedder
 from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
@@ -53,7 +57,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # If one is missing the backend still runs, but the pipeline stores nothing (rule 3).
         detectors = await asyncio.to_thread(load_detectors, settings)
         enrichers = await asyncio.to_thread(load_enrichers, settings)
-        state.models_loaded = {**detectors.loaded(), **enrichers.loaded()}
+        state.text_embedder, _ = await asyncio.to_thread(load_text_embedder, settings)
+        state.models_loaded = {
+            **detectors.loaded(),
+            **enrichers.loaded(),
+            "clip_text": state.text_embedder is not None,
+        }
         state.analysis = AnalysisQueue(settings.analysis_workers, settings.analysis_queue_size)
         sink = DbFrameSink(state.session_factory)
         # Stage 2 (text + embedding) on its own worker, after a frame is stored.
@@ -88,6 +97,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # All processing is on the server: it samples the live stream into the pipeline.
         state.sampler = ServerSampler(state.streams, state.pipeline, settings.server_sample_fps)
         state.sampler.start()
+        # Questions: one provider (mock or Gemini); Gemini's quota is checked before each call.
+        state.provider = build_provider(settings)
+        state.quota = GeminiQuota(
+            settings.gemini_rate_per_minute,
+            settings.gemini_daily_limit,
+            lambda since: count_requests_since(state.session_factory, since),
+        )
+        state.questions = QuestionService(
+            settings,
+            state.session_factory,
+            state.storage,
+            state.streams,
+            state.text_embedder,
+            state.provider,
+            state.quota,
+            state.bus,
+        )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status
         state.process.cpu_percent(interval=None)
@@ -121,6 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(publish.router)
     app.include_router(frames.router)
     app.include_router(events.router)
+    app.include_router(questions.router)
     return app
 
 

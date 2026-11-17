@@ -16,6 +16,7 @@ from pathlib import Path
 
 WEIGHTS_DIR = Path(__file__).resolve().parent / "weights"
 HF = "https://huggingface.co/sentence-transformers/clip-ViT-B-32/resolve/main/"
+HF_ML = "https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1/resolve/main/"
 EASYOCR = "https://github.com/JaidedAI/EasyOCR/releases/download/"
 
 # target path under models/weights -> (url, minimum plausible size in bytes)
@@ -61,6 +62,26 @@ MODELS: dict[str, tuple[str, int]] = {
         HF + "0_CLIPModel/model.safetensors",
         605_157_884,  # exact size: a shorter file is a broken download
     ),
+    # Multilingual text encoder for search (English and French questions). Its vectors are in
+    # the same 512-dim space as the CLIP ViT-B/32 image embeddings above, so stored frames need
+    # no new embedding. Only the safetensors weights are fetched (no ONNX / OpenVINO / TF copy).
+    **{
+        f"clip-ViT-B-32-multilingual-v1/{name}": (HF_ML + name, size)
+        for name, size in (
+            ("modules.json", 50),
+            ("config.json", 100),
+            ("config_sentence_transformers.json", 50),
+            ("sentence_bert_config.json", 20),
+            ("tokenizer.json", 1_500_000),
+            ("tokenizer_config.json", 100),
+            ("special_tokens_map.json", 50),
+            ("vocab.txt", 900_000),
+            ("1_Pooling/config.json", 50),
+            ("2_Dense/config.json", 50),
+            ("2_Dense/model.safetensors", 1_572_984),
+            ("model.safetensors", 538_947_416),  # exact size
+        )
+    },
 }
 
 

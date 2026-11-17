@@ -53,6 +53,12 @@ class S3Storage:
             raise
         return obj["Body"].iter_chunks(64 * 1024), int(obj["ContentLength"])
 
+    def get_bytes(self, key: str) -> bytes:
+        """Read a whole (small) object, e.g. a stored blurred frame for the vision model.
+        Raises ObjectNotFoundError."""
+        chunks, _ = self.open_stream(key)
+        return b"".join(chunks)
+
     def delete_keys(self, keys: list[str]) -> None:
         """Delete objects; a key that is already gone is not an error (idempotent)."""
         for key in keys:

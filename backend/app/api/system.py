@@ -43,6 +43,10 @@ class SystemStatus(BaseModel):
     queue_depth: int
     enrichment_queue_depth: int
     enrichment_skipped: int
+    # Gemini requests since midnight Pacific time (Google's quota day) and the configured cap.
+    # Counted for every provider so the number is visible; only Gemini is limited by it.
+    gemini_requests_today: int | None
+    gemini_daily_limit: int
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -87,6 +91,10 @@ async def system_status(
     checks = dict(zip(names, results, strict=True))
     mem = psutil.virtual_memory()
     state = request.app.state
+    try:
+        gemini_today: int | None = await state.quota.requests_today()
+    except Exception:  # database down: the checks below say so
+        gemini_today = None
     return SystemStatus(
         status="ok" if all(c.ok for c in checks.values()) else "degraded",
         version=__version__,
@@ -97,6 +105,8 @@ async def system_status(
         queue_depth=state.analysis.depth,
         enrichment_queue_depth=state.enrichment.depth,
         enrichment_skipped=state.enrichment.skipped,
+        gemini_requests_today=gemini_today,
+        gemini_daily_limit=settings.gemini_daily_limit,
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

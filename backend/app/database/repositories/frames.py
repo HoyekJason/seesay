@@ -160,6 +160,12 @@ async def list_frames(
     return list(rows), total
 
 
+async def frames_by_ids(db: AsyncSession, ids: list[UUID]) -> dict[UUID, Frame]:
+    if not ids:
+        return {}
+    return {f.id: f for f in await db.scalars(select(Frame).where(Frame.id.in_(ids)))}
+
+
 async def get_visible_frame(db: AsyncSession, frame_id: UUID, now: datetime) -> Frame | None:
     return await db.scalar(select(Frame).where(Frame.id == frame_id, _visible(now)))
 

@@ -72,7 +72,7 @@ still pictures over a WebSocket instead of a video track.
    no re-check round) before it is sent to a dashboard viewer. If it cannot be blurred
    (detection failed, models not loaded) it is withheld, a `privacy.unavailable` event is
    published and the dashboard shows "privacy filter unavailable" — never the unblurred picture.
-   **Any frame sent to a vision model (Gemini, Ollama) is the blurred one**
+   **Any frame sent to a vision model (Gemini) is the blurred one**
    (`StreamManager.latest_blurred_frame()` for live frames; stored frames are already blurred).
    The unblurred original may be used only by local processing on the server (quality, OCR,
    objects) and never leaves it. `tests/streaming/test_live_privacy.py` enforces this,
@@ -107,8 +107,10 @@ backend (FastAPI)
  workers/     sampler (1 frame per second into the pipeline), analysis queue, enrichment queue,
               retention job
  processing/  quality, face blur + re-check, enhancement, objects (YOLO), OCR (EasyOCR)
- retrieval/   CLIP embeddings; time / text (pg_trgm) / vector (pgvector) search          [later]
- assistant/   faster-whisper → intent routing → retrieval → VisionLLM → safety filter    [later]
+ retrieval/   CLIP embeddings (images; multilingual text); text (pg_trgm) + vector (pgvector)
+              + recency search
+ assistant/   (faster-whisper →) language → keyword routing → evidence → quota → VisionLLM
+              → safety filter → questions / answers / answer_sources
  storage/     S3 client (boto3) → SeaweedFS
  database/    SQLAlchemy 2 async + Alembic → PostgreSQL + pgvector
 
@@ -137,14 +139,22 @@ the boolean `frames.informative`.
   picture (`latest_blurred_frame()`), or the newest keyframe if it is < 2 s old.
 - **past** — "earlier", "before", "I passed", "previous", "tout à l'heure", "avant", "précédent",
   "que j'ai passé" → retrieval over stored frames (time + OCR text + CLIP), top-k frames.
-- Ambiguous → keyword rules first, then a cheap LLM classification call as fallback.
+- Keyword rules ONLY — no model call for routing. A question without a "past" keyword
+  (including an ambiguous one) is "now". A "now" question without a live picture at most
+  2 s old (or a stored keyframe that recent) gets "I don't have a current view".
 
 ### VisionLLM providers (later module)
 
 `assistant/llm/base.py` defines `VisionLLM.answer(question, language, frames, context) -> Answer`.
-Implementations: `GeminiProvider` (google-genai SDK), `OllamaProvider` (Qwen3-VL), `MockProvider`
-(deterministic, for tests). Chosen by `VISION_PROVIDER`. On Gemini error/timeout, fall back to
-Ollama if available, else return an honest "I can't answer right now".
+Implementations: `GeminiProvider` (google-genai SDK) and `MockProvider` (deterministic, for
+tests). Chosen by `VISION_PROVIDER`. Ollama is out of scope for now. Providers accept only
+`BlurredJpeg` images. Gemini: model from `GEMINI_MODEL` (Jason uses `gemini-3.5-flash-lite`,
+free tier 15 per minute / 500 per day); **exactly one request per question, no retries (not
+even on a 429)**, 10 s timeout. A 429, timeout or any error → an honest "I can't answer right
+now" in the question's language. The server refuses BEFORE calling Gemini at
+`GEMINI_RATE_PER_MINUTE` (15) requests in 60 s and at `GEMINI_DAILY_LIMIT` (500) requests
+since midnight Pacific time (Google's quota day); `/api/system/status` shows
+`gemini_requests_today`. Details: `docs/technical/assistant.md`.
 Gemini free tier: prompts may be used by Google — send only selected frames, always the blurred
 version (rule 3).
 
@@ -168,16 +178,17 @@ multimedia-ai/
 │   │   ├── main.py        FastAPI app, lifespan loads models once
 │   │   ├── core/          config (pydantic-settings), logging, events bus, auth (access token)
 │   │   ├── api/           routers: auth, sessions, stream, publish, events, frames, system
-│   │   │                  (+ questions)
+│   │   │                  questions
 │   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py
 │   │   ├── processing/    quality.py, faces.py, detect.py, enhance.py, ocr.py, loader.py,
 │   │   │                  pipeline.py
-│   │   ├── retrieval/     embeddings.py (+ search.py)
-│   │   ├── assistant/     (stt.py, router.py, prompts.py, safety.py, llm/{base,gemini,ollama,mock}.py)
+│   │   ├── retrieval/     embeddings.py, search.py
+│   │   ├── assistant/     language.py, router.py, prompts.py, safety.py, quota.py, service.py,
+│   │   │                  llm/{base,gemini,mock}.py (+ stt.py)
 │   │   ├── storage/       s3.py
 │   │   ├── database/      models.py, session.py, repositories/{sessions,frames}.py
 │   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py
-│   ├── alembic/           versions/0001_initial.py, 0002_frames.py, 0003_enrichment.py
+│   ├── alembic/           versions/0001_initial.py … 0004_questions.py
 │   ├── scripts/           publish_stills.py (plays the phone; measures the server),
 │   │                      enrich_report.py (scene photos: text read vs ground truth)
 │   └── tests/             api/, processing/, streaming/; fixtures/faces/ and fixtures/scenes/
@@ -189,7 +200,7 @@ multimedia-ai/
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.5.1).
+Names in parentheses are planned and do not exist yet (as of version 0.6.0).
 
 ---
 
@@ -206,7 +217,9 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection
 - EasyOCR 1.7 (en, fr; `craft_mlt_25k` + `latin_g2`), installed with `--no-deps` because it
   asks for the headless OpenCV build; its real dependencies are in `requirements.txt`
-- sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised)
+- sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised) and
+  `clip-ViT-B-32-multilingual-v1` (question text, same vector space, en + fr)
+- google-genai 3.4 (Gemini)
 - EasyOCR and CLIP honour `DEVICE` (cpu | cuda) and run fully offline from `models/weights/`
 - boto3 against the SeaweedFS S3 endpoint
 - Phone: Expo SDK 58 (React Native 0.88, React 19), Expo Router, TypeScript. Only modules
@@ -217,9 +230,7 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 
 Planned, not installed yet:
 
-- `clip-ViT-B-32-multilingual-v1` (text side of the search)
 - faster-whisper (`small` on CPU dev, larger on GPU laptop)
-- google-genai (Gemini), Ollama (Qwen3-VL) via HTTP
 - Tailwind + a component library for the dashboard (after the assistant module)
 
 Gemini model name is NOT hard-coded — read `GEMINI_MODEL` from env (pick a free-tier Flash model
@@ -304,7 +315,7 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`–`0003`):
+Exist today (migrations `0001`–`0004`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
@@ -319,11 +330,13 @@ Exist today (migrations `0001`–`0003`):
   kept bool, detail jsonb, created_at) — `frame_id` becomes NULL when the frame is deleted, so
   the timings survive retention
 
-Planned:
-
-- `questions` (session_id, text, language, intent now|past, asked_at)
-- `answers` (question_id, text, uncertain bool, provider, model, latency jsonb per step)
-- `answer_sources` (answer_id, frame_id, rank, score)
+- `questions` (session_id SET NULL, text, language, intent now|past, route_keyword,
+  input text|voice, asked_at) — kept for the evaluation, they do not expire
+- `answers` (question_id, text spoken, model_text before the filter, uncertain, status,
+  error, provider, model, provider_requested_at, safety_rewritten, latency jsonb per step)
+- `answer_sources` (answer_id, frame_id **ON DELETE SET NULL**, kind stored|live,
+  captured_at, rank, score, score_parts) — when retention deletes the frame, frame_id
+  becomes NULL and rank and score stay; deleting a frame is never blocked
 
 Retention: mark `status=deleted` → delete S3 objects → delete rows. Idempotent; safe to re-run.
 The API hides a frame as soon as `expires_at` passes, even before the job runs.
@@ -342,9 +355,9 @@ GET  /api/frames                   list (paged, filters: session, time range; ex
 GET  /api/frames/{id}              detail: the frame, the text read in it, its objects
 GET  /api/frames/{id}/image        stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb        its thumbnail (no presigned S3 URLs are given to browsers)
-GET  /api/frames/search            q, lang, from, to, object → ranked frames            [later]
-POST /api/questions                multipart audio OR JSON text, lang                    [later]
-GET  /api/questions/history                                                              [later]
+GET  /api/frames/search            q, from, to, object, session_id → top 5 with score parts
+POST /api/questions                JSON {text, session_id?, lang?} (multipart audio: part B)
+GET  /api/questions/history        answers with their source frames and step timings
 GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depths, enrichment skipped
 GET  /api/system/config            sampling rate, thresholds, publish limits
 GET  /api/metrics                  aggregates from pipeline_events                       [later]
@@ -373,7 +386,10 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
 - OCR: on a copy with a 960 px long side (boxes scaled back); only when the scene changed
   since the last frame sent to OCR (hash distance >= 16, a different set of object labels,
   or 10 s passed); otherwise `ocr_skipped_unchanged`, and the embedding still runs
-- Retrieval: top-5 frames; prefer newer frames when scores tie
+- Retrieval: top-5 frames; prefer newer frames when scores tie. total = 0.4·text (pg_trgm,
+  0 without OCR) + 0.4·vector (cosine rescaled 0.15–0.35 → 0–1) + 0.2·recency (half-life
+  5 min); best total < 0.35 → weak evidence ("I'm not sure")
+- Questions: "now" uses a live picture at most 2 s old; "past" sends at most 5 images
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
   padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the pipeline
   re-checks the JPEG about to be stored at 0.3 (max 2 rounds, then the frame is dropped); the
@@ -427,14 +443,19 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.5.1; all commits are local (Jason pushes).
+Version 0.6.0 (part A: text questions); all commits are local (Jason pushes).
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the
   Expo Go app sending still pictures over `WS /ws/publish`; live face blur; reuse of the live
   detection in the pipeline; optional access token; enhancement and the recoverable bands;
   object storage; the enrichment stage (OCR, embedding, `frames.informative`); the dashboard's
-  frame detail panel.
+  frame detail panel; search (text + meaning + recency, `GET /api/frames/search`); text
+  questions (`POST /api/questions`: language, keyword routing, Gemini / mock, quota checked
+  before each call, mandatory safety filter, questions / answers / answer_sources stored with
+  per-step latency); the dashboard's question history with an ask box.
+- **Tried once with Gemini (Nov 17, text questions, simulated phone):** the four target
+  questions in English and French were answered (2.6–6.9 s); 4 requests of the daily quota.
 - **Verified on the iPhone (Nov 16):** pictures reach the dashboard at about 2 per second,
   13–23 kB each at quality 0.5–0.7, over `wss://` on the office LAN.
 - **Verified on real photos:** 11 consented photos in `backend/tests/fixtures/faces/`
@@ -450,5 +471,5 @@ Version 0.5.1; all commits are local (Jason pushes).
   the GPU laptop (`docs/technical/gpu-laptop.md`); other options in
   `docs/technical/keyframes.md`.
 - **Not verified yet:** OCR against a ground truth — `backend/tests/fixtures/scenes/` is empty.
-- **Specified in this file, not implemented yet:** search, questions, voice, the assistant and
-  its safety filter.
+- **Not done yet (part B):** voice — faster-whisper, `POST /api/questions` with .m4a, the
+  app's hold-to-talk button and spoken answers; the per-step latency report (mock and Gemini).

@@ -95,6 +95,20 @@ Certificate Trust Settings.
 - `GET https://localhost:8000/api/stream/state` — the live stream: rate, picture size, frame
   age, stalled, privacy filter.
 
+## Questions (text for now)
+
+Ask in the dashboard's Questions box, or:
+
+```powershell
+curl.exe -k -X POST https://localhost:8000/api/questions -H "Content-Type: application/json" -d '{\"text\": \"What was written on the wall earlier?\"}'
+```
+
+`VISION_PROVIDER=mock` answers without any model (and spends no Gemini quota). With
+`VISION_PROVIDER=gemini`, set `GEMINI_API_KEY` and `GEMINI_MODEL`; each question is at most one
+Gemini request, and the server refuses before calling Gemini at 15 per minute and at
+`GEMINI_DAILY_LIMIT` per day (`gemini_requests_today` in `/api/system/status`). Every answer
+passes the safety filter. Details: `docs/technical/assistant.md`.
+
 ## Privacy
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and
@@ -113,3 +127,5 @@ Certificate Trust Settings.
 - **Gemini** receives the question and the few frames selected for it — always the blurred
   version, for stored and for live frames. On the free tier Google may use prompts, so nothing
   unblurred is ever sent.
+- **Questions and answers are kept** for the evaluation (text only; no audio is stored). When a
+  frame an answer used expires, the answer keeps its rank and score but no longer points to it.

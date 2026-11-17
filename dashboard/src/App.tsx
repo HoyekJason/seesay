@@ -1,7 +1,8 @@
 // Live view on top, then the frame timeline; system status and stream events below.
-// Search and history are added module by module.
+// The question history (with an ask box) sits under the timeline.
 import { useEffect, useState } from 'react'
 import { checkAuth } from './api/auth.ts'
+import { QuestionHistory } from './history/index.ts'
 import { LiveView } from './live/LiveView.tsx'
 import { EventLog } from './status/EventLog.tsx'
 import { privacyMessage, useEventStream } from './status/events.ts'
@@ -51,6 +52,7 @@ function Dashboard() {
         privacyNotice={privacyMessage(events.stream)}
       />
       <Timeline events={events} />
+      <QuestionHistory events={events} />
       <div className="columns">
         <StatusPanel />
         <EventLog events={events} />

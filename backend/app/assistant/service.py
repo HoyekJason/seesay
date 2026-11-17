@@ -1,0 +1,419 @@
+"""Answer a question: language -> route -> evidence -> (quota) -> model -> safety -> store.
+
+    now   the newest BLURRED live picture (`latest_blurred_frame()`), if at most NOW_MAX_AGE_S
+          old; else the newest stored keyframe if it is that recent; else an honest "I don't
+          have a current view" (no model call).
+    past  search over stored frames (text + meaning + recency); the top hits, at most
+          ASSISTANT_MAX_IMAGES images. No hit -> "I haven't seen anything like that" (no call).
+
+Every answer — the model's and each fixed sentence — goes through the safety filter
+(`assistant/safety.py`). Each step's time is stored with the answer (`answers.latency`, ms).
+Heavy work (text embedding, JPEG encoding, reading stored images) runs in threads, never on
+the event loop.
+"""
+
+import asyncio
+import logging
+import time
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+import cv2
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.assistant.language import Language, detect_language
+from app.assistant.llm.base import Answer as LlmAnswer
+from app.assistant.llm.base import BlurredJpeg, Context, Evidence, TextLine, VisionLLM
+from app.assistant.prompts import fixed
+from app.assistant.quota import GeminiQuota
+from app.assistant.router import Route, route
+from app.assistant.safety import filter_answer
+from app.core.config import Settings
+from app.core.events import EventBus
+from app.database.models import Answer, Frame, Question
+from app.database.repositories import questions as repo
+from app.retrieval.embeddings import TextEmbedder
+from app.retrieval.search import SearchHit, SearchQuery, Weights, search_frames
+from app.storage.s3 import S3Storage
+from app.streaming.manager import StreamManager
+
+logger = logging.getLogger(__name__)
+
+STEPS = ("language", "route", "embed", "search", "frames", "quota", "model", "safety", "store")
+
+
+class SessionNotFoundError(LookupError):
+    pass
+
+
+@dataclass(slots=True)
+class Timer:
+    steps: dict[str, float] = field(default_factory=dict)
+    started: float = field(default_factory=time.perf_counter)
+    _mark: float = field(default_factory=time.perf_counter)
+
+    def lap(self, step: str) -> None:
+        now = time.perf_counter()
+        self.steps[step] = round(self.steps.get(step, 0.0) + (now - self._mark) * 1000, 2)
+        self._mark = now
+
+    def total(self) -> dict[str, float]:
+        return {**self.steps, "total": round((time.perf_counter() - self.started) * 1000, 2)}
+
+
+@dataclass(frozen=True, slots=True)
+class SourceOut:
+    kind: str
+    frame_id: UUID | None
+    captured_at: datetime | None
+    age_s: float | None
+    rank: int
+    score: float | None
+    score_parts: dict | None
+
+
+@dataclass(frozen=True, slots=True)
+class AskResult:
+    question_id: UUID
+    answer_id: UUID
+    question: str
+    language: Language
+    intent: str
+    route_keyword: str | None
+    answer: str
+    uncertain: bool
+    status: str
+    provider: str
+    model: str | None
+    safety_rewritten: bool
+    sources: list[SourceOut]
+    latency_ms: dict[str, float]
+    asked_at: datetime
+
+
+class QuestionService:
+    def __init__(
+        self,
+        settings: Settings,
+        session_factory: async_sessionmaker,
+        storage: S3Storage,
+        streams: StreamManager | Any,
+        text_embedder: TextEmbedder | None,
+        provider: VisionLLM,
+        quota: GeminiQuota | None,
+        bus: EventBus,
+    ) -> None:
+        self._settings = settings
+        self._sessions = session_factory
+        self._storage = storage
+        self._streams = streams
+        self._embedder = text_embedder
+        self._provider = provider
+        self._quota = quota
+        self._bus = bus
+
+    async def ask(
+        self,
+        text: str,
+        *,
+        session_id: UUID | None = None,
+        language: Language | None = None,
+        input_kind: str = "text",
+        extra_latency: dict[str, float] | None = None,
+    ) -> AskResult:
+        timer = Timer()
+        asked_at = datetime.now(UTC)
+        text = " ".join(text.split())
+        if session_id is not None:
+            async with self._sessions() as db:
+                if not await repo.session_exists(db, session_id):
+                    raise SessionNotFoundError(str(session_id))
+        lang: Language = language or detect_language(text)
+        timer.lap("language")
+        decided = route(text)
+        timer.lap("route")
+
+        if decided.intent == "now":
+            evidence, status = await self._now_evidence(lang, timer)
+            weak = False
+        else:
+            evidence, status, weak = await self._past_evidence(text, lang, timer)
+
+        llm: LlmAnswer | None = None
+        requested_at: datetime | None = None
+        if status == "ok":
+            llm, status, requested_at = await self._call_model(
+                text, lang, evidence, Context(decided.intent, weak), timer
+            )
+
+        if status == "ok" and llm is not None:
+            spoken_source = llm.text
+            uncertain = llm.uncertain or weak
+        else:
+            minutes = self._settings.frame_retention_minutes
+            spoken_source = fixed(status, lang, minutes=minutes)
+            uncertain = True
+        safe = filter_answer(spoken_source, lang)
+        timer.lap("safety")
+
+        result = await self._store(
+            text=text,
+            lang=lang,
+            decided=decided,
+            session_id=session_id,
+            input_kind=input_kind,
+            asked_at=asked_at,
+            spoken=safe.text,
+            model_text=llm.text if llm is not None and llm.text else None,
+            uncertain=uncertain,
+            status=status,
+            llm=llm,
+            requested_at=requested_at,
+            safety_rewritten=safe.rewritten,
+            evidence=evidence,
+            timer=timer,
+            extra_latency=extra_latency or {},
+        )
+        self._bus.publish(
+            "question.answered",
+            question_id=str(result.question_id),
+            intent=result.intent,
+            language=result.language,
+            status=result.status,
+            uncertain=result.uncertain,
+            total_ms=result.latency_ms.get("total"),
+        )
+        return result
+
+    # ------------------------------------------------------------------ evidence
+
+    async def _now_evidence(self, lang: Language, timer: Timer) -> tuple[list[Evidence], str]:
+        limit = self._settings.now_max_age_s
+        live = self._streams.latest_blurred_frame() if self._streams is not None else None
+        if live is not None and live.age_s() <= limit:
+            jpeg = await asyncio.to_thread(_encode_video_frame, live.frame)
+            timer.lap("frames")
+            return [
+                Evidence(
+                    image=BlurredJpeg.from_live_blurred(jpeg),
+                    kind="live",
+                    captured_at=live.capture_time,
+                    age_s=round(live.age_s(), 2),
+                )
+            ], "ok"
+        # No recent live picture: the newest stored keyframe, if it is just as recent.
+        now = datetime.now(UTC)
+        async with self._sessions() as db:
+            newest = await repo.newest_visible_frame(db, now)
+        if newest is not None and (now - newest.captured_at).total_seconds() <= limit:
+            evidence = await self._stored_evidence([(newest, None, 1)], now)
+            timer.lap("frames")
+            if evidence:
+                return evidence, "ok"
+        timer.lap("frames")
+        return [], "no_live_frame"
+
+    async def _past_evidence(
+        self, text: str, lang: Language, timer: Timer
+    ) -> tuple[list[Evidence], str, bool]:
+        vector = None
+        if self._embedder is not None:
+            try:
+                vector = await asyncio.to_thread(self._embedder.embed_text, text)
+            except Exception:
+                logger.exception("text embedding failed: searching by text and time only")
+        timer.lap("embed")
+        now = datetime.now(UTC)
+        settings = self._settings
+        async with self._sessions() as db:
+            hits = await search_frames(
+                db,
+                SearchQuery(q=text, limit=min(settings.thresholds.retrieval_top_k, 5)),
+                query_vector=vector,
+                weights=Weights.from_settings(settings),
+                now=now,
+                max_scan=settings.search_max_scan,
+            )
+            timer.lap("search")
+            frames = await repo.frames_by_id(db, [h.frame_id for h in hits], now)
+        chosen = [
+            (frames[h.frame_id], h, rank)
+            for rank, h in enumerate(hits[: settings.assistant_max_images], start=1)
+            if h.frame_id in frames
+        ]
+        evidence = await self._stored_evidence(chosen, now) if chosen else []
+        timer.lap("frames")
+        if not evidence:
+            return [], "no_evidence", True
+        weak = evidence[0].score is not None and (
+            evidence[0].score["total"] < settings.search_weak_below
+        )
+        return evidence, "ok", weak
+
+    async def _stored_evidence(
+        self, chosen: list[tuple[Frame, SearchHit | None, int]], now: datetime
+    ) -> list[Evidence]:
+        ids = [frame.id for frame, _, _ in chosen]
+        async with self._sessions() as db:
+            texts, labels = await repo.texts_and_labels(db, ids)
+        images = await asyncio.gather(
+            *(asyncio.to_thread(self._read_image, frame.object_key) for frame, _, _ in chosen)
+        )
+        evidence = []
+        for (frame, hit, rank), jpeg in zip(chosen, images, strict=True):
+            if jpeg is None:  # deleted by retention meanwhile
+                continue
+            evidence.append(
+                Evidence(
+                    image=BlurredJpeg.from_stored(jpeg),
+                    kind="stored",
+                    captured_at=frame.captured_at,
+                    age_s=round((now - frame.captured_at).total_seconds(), 1),
+                    frame_id=frame.id,
+                    texts=tuple(TextLine(t.text, t.confidence) for t in texts[frame.id][:8]),
+                    labels=tuple(labels[frame.id][:10]),
+                    score=hit.score.as_dict() if hit is not None else None,
+                    rank=rank,
+                )
+            )
+        return evidence
+
+    def _read_image(self, key: str) -> bytes | None:
+        try:
+            return self._storage.get_bytes(key)
+        except Exception:
+            logger.warning("stored frame %s could not be read", key)
+            return None
+
+    # ------------------------------------------------------------------ model
+
+    async def _call_model(
+        self, text: str, lang: Language, evidence: list[Evidence], context: Context, timer: Timer
+    ) -> tuple[LlmAnswer | None, str, datetime | None]:
+        provider = self._provider
+        requested_at = None
+        if provider.quota_limited and self._quota is not None:
+            refusal = await self._quota.reserve()
+            timer.lap("quota")
+            if refusal is not None:
+                return None, refusal, None
+            requested_at = datetime.now(UTC)
+        try:
+            answer = await provider.answer(text, lang, evidence, context)
+        except Exception as exc:  # providers should not raise; never let one break the answer
+            logger.exception("vision provider %s raised", provider.name)
+            answer = LlmAnswer("", True, provider.name, provider.model, False, type(exc).__name__)
+        timer.lap("model")
+        if not answer.ok:
+            return answer, "provider_error", requested_at
+        return answer, "ok", requested_at
+
+    # ------------------------------------------------------------------ storage
+
+    async def _store(
+        self,
+        *,
+        text: str,
+        lang: Language,
+        decided: Route,
+        session_id: UUID | None,
+        input_kind: str,
+        asked_at: datetime,
+        spoken: str,
+        model_text: str | None,
+        uncertain: bool,
+        status: str,
+        llm: LlmAnswer | None,
+        requested_at: datetime | None,
+        safety_rewritten: bool,
+        evidence: list[Evidence],
+        timer: Timer,
+        extra_latency: dict[str, float],
+    ) -> AskResult:
+        question = Question(
+            id=uuid.uuid4(),
+            session_id=session_id,
+            text=text,
+            language=lang,
+            intent=decided.intent,
+            route_keyword=decided.keyword,
+            input=input_kind,
+            asked_at=asked_at,
+        )
+        sources = [
+            repo.NewSource(
+                kind=e.kind,
+                frame_id=e.frame_id,
+                captured_at=e.captured_at,
+                rank=e.rank,
+                score=None if e.score is None else e.score["total"],
+                score_parts=e.score,
+            )
+            for e in evidence
+        ]
+        answer_id = uuid.uuid4()
+        provider = self._provider
+        try:
+            # The latency row is written with the store step still running: it is measured
+            # up to here and the store time is added to the returned copy.
+            latency = {**extra_latency, **timer.total()}
+            answer = Answer(
+                id=answer_id,
+                question_id=question.id,
+                text=spoken,
+                model_text=model_text,
+                uncertain=uncertain,
+                status=status,
+                error=llm.error if llm is not None else None,
+                provider=llm.provider if llm is not None else provider.name,
+                model=llm.model if llm is not None else provider.model,
+                provider_requested_at=requested_at,
+                safety_rewritten=safety_rewritten,
+                latency=latency,
+            )
+            await repo.save(self._sessions, question, answer, sources)
+        finally:
+            if requested_at is not None and self._quota is not None:
+                self._quota.release()
+        timer.lap("store")
+        latency = {**extra_latency, **timer.total()}
+        return AskResult(
+            question_id=question.id,
+            answer_id=answer_id,
+            question=text,
+            language=lang,
+            intent=decided.intent,
+            route_keyword=decided.keyword,
+            answer=spoken,
+            uncertain=uncertain,
+            status=status,
+            provider=answer.provider,
+            model=answer.model,
+            safety_rewritten=safety_rewritten,
+            sources=[
+                SourceOut(
+                    kind=e.kind,
+                    frame_id=e.frame_id,
+                    captured_at=e.captured_at,
+                    age_s=e.age_s,
+                    rank=e.rank,
+                    score=None if e.score is None else e.score["total"],
+                    score_parts=e.score,
+                )
+                for e in evidence
+            ],
+            latency_ms=latency,
+            asked_at=asked_at,
+        )
+
+
+def _encode_video_frame(frame: Any, quality: int = 85) -> bytes:
+    """JPEG of a (blurred) live VideoFrame."""
+    image = frame.to_ndarray(format="bgr24")
+    ok, data = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    if not ok:
+        raise ValueError("JPEG encoding failed")
+    return data.tobytes()

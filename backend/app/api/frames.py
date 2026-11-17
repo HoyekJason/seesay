@@ -1,6 +1,7 @@
 """Stored keyframes (read-only: frames are stored by the server's own sampling, never uploaded).
 
 GET  /api/frames              list, newest first (filters: session, time range; paged)
+GET  /api/frames/search       ranked search: OCR text + meaning + recency, with score parts
 GET  /api/frames/{id}         detail, with the text read in the frame and its objects
 GET  /api/frames/{id}/image   the stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb   its thumbnail
@@ -15,14 +16,16 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, get_storage
+from app.core.config import Settings, get_settings
 from app.database.models import Frame
 from app.database.repositories import frames as frames_repo
+from app.retrieval.search import SearchQuery, Weights, search_frames
 from app.storage.s3 import ObjectNotFoundError, S3Storage
 
 router = APIRouter(prefix="/api/frames", tags=["frames"])
@@ -118,6 +121,75 @@ async def list_frames(
         offset=offset,
     )
     return FrameList(items=[frame_out(f) for f in frames], total=total, limit=limit, offset=offset)
+
+
+class ScoreOut(BaseModel):
+    text: float  # best OCR line vs the query, 0-1 (0 when the frame has no text)
+    vector: float  # meaning: rescaled cosine of the query and the image embedding, 0-1
+    recency: float  # 0.5 ** (age / half-life), 0-1
+    total: float  # w_text * text + w_vector * vector + w_recency * recency
+    cosine: float | None  # raw cosine before rescaling (None: no embedding)
+
+
+class SearchHitOut(BaseModel):
+    frame: FrameOut
+    age_s: float
+    score: ScoreOut
+    matched_text: str | None  # the OCR line that matched, if any
+
+
+class SearchResults(BaseModel):
+    q: str
+    vector_used: bool  # False when the multilingual text model is not loaded
+    weights: dict[str, float]
+    items: list[SearchHitOut]
+
+
+@router.get("/search", response_model=SearchResults)
+async def search(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    q: Annotated[str, Query(max_length=500)] = "",
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+    object_label: Annotated[str | None, Query(alias="object", max_length=50)] = None,
+    session_id: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+) -> SearchResults:
+    """Top frames by text, meaning and recency (default 5); on a tie the newer frame wins."""
+    embedder = getattr(request.app.state, "text_embedder", None)
+    vector = None
+    if embedder is not None and q.strip():
+        vector = await asyncio.to_thread(embedder.embed_text, q.strip())
+    now = datetime.now(UTC)
+    weights = Weights.from_settings(settings)
+    hits = await search_frames(
+        db,
+        SearchQuery(
+            q=q, start=start, end=end, object_label=object_label, session_id=session_id, limit=limit
+        ),
+        query_vector=vector,
+        weights=weights,
+        now=now,
+        max_scan=settings.search_max_scan,
+    )
+    frames = await frames_repo.frames_by_ids(db, [h.frame_id for h in hits])
+    return SearchResults(
+        q=q,
+        vector_used=vector is not None,
+        weights={"text": weights.text, "vector": weights.vector, "recency": weights.recency},
+        items=[
+            SearchHitOut(
+                frame=frame_out(frames[h.frame_id]),
+                age_s=h.age_s,
+                score=ScoreOut(**h.score.as_dict()),
+                matched_text=h.matched_text,
+            )
+            for h in hits
+            if h.frame_id in frames
+        ],
+    )
 
 
 async def visible_frame(frame_id: UUID, db: Annotated[AsyncSession, Depends(get_db)]) -> Frame:

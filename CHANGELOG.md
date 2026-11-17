@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.0 — unreleased (search and questions; part A: text questions)
+
+- feat(retrieval): `clip-ViT-B-32-multilingual-v1` text encoder (539 MB, same vector space as the
+  stored CLIP image embeddings, English and French); `GET /api/frames/search` ranks visible frames
+  by OCR text (pg_trgm), meaning (pgvector) and recency, top 5, newer frame wins a tie, and
+  returns the score parts. A frame without OCR text still ranks by meaning and time.
+- feat(assistant): `POST /api/questions` (JSON text): language en/fr, routing by keywords only
+  (no keyword → "now"); "now" uses the blurred live picture only if at most 2 s old; "past"
+  sends at most 5 stored blurred frames with their OCR text, labels and age.
+- feat(assistant): `GeminiProvider` (google-genai 3.4, `GEMINI_MODEL`, 10 s, exactly one request
+  per question, no retries) and `MockProvider`; only `BlurredJpeg` images can be sent. A 429,
+  timeout or error → "I can't answer right now" in the question's language.
+- feat(assistant): Gemini quota checked before each call — 15 per minute, `GEMINI_DAILY_LIMIT`
+  (500) per Pacific day, honest refusal; `/api/system/status` shows `gemini_requests_today`.
+- feat(assistant): mandatory safety filter on every answer (safe/safely/sûr/sans danger/en
+  sécurité/آمن and variants); warnings ("unsafe", "not safe") and "pas sûr", "not sure",
+  "sûrement" are kept.
+- feat(database): migration `0004` — `questions`, `answers` (per-step latency, model text before
+  the filter, status), `answer_sources` (frame_id ON DELETE SET NULL; rank and score kept).
+  Questions and answers do not expire.
+- feat(dashboard): question history panel with an ask box, source thumbnails with their score
+  parts, step timings.
+- test: 103 new backend tests (safety in English, French and Arabic; routing; quota; search;
+  questions end to end with the mock); one real Gemini test, only with `RUN_GEMINI_TESTS=1`.
+
 ## 0.5.1 — unreleased (less OCR load on the CPU)
 
 - perf(enrichment): OCR reads a copy with a 960 px long side (`OCR_MAX_SIDE`); boxes are

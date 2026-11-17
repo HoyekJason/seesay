@@ -20,6 +20,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
     func,
     text,
 )
@@ -190,3 +191,69 @@ class FrameEmbedding(Base):
     )
     model: Mapped[str] = mapped_column(String(60))
     embedding: Mapped[list[float]] = mapped_column(Vector(512))
+
+
+class Question(Base):
+    """A question asked by voice or text. Kept for the evaluation (does not expire)."""
+
+    __tablename__ = "questions"
+    __table_args__ = (CheckConstraint("intent IN ('now', 'past')", name="ck_questions_intent"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
+    text: Mapped[str] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(String(8))
+    intent: Mapped[str] = mapped_column(String(10))
+    route_keyword: Mapped[str | None] = mapped_column(String(40))
+    input: Mapped[str] = mapped_column(String(10), server_default="text")  # | voice
+    asked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class Answer(Base):
+    """The spoken answer (after the safety filter), how it was produced and how long each step
+    took. `provider_requested_at` is set when a quota-limited provider (Gemini) was called."""
+
+    __tablename__ = "answers"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("questions.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    model_text: Mapped[str | None] = mapped_column(Text)
+    uncertain: Mapped[bool] = mapped_column(Boolean)
+    status: Mapped[str] = mapped_column(String(20))
+    error: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str | None] = mapped_column(String(80))
+    provider_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    safety_rewritten: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    latency: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AnswerSource(Base):
+    """A frame an answer used. `frame_id` is NULL for the live picture (never stored) and once
+    retention deleted the frame; rank, score and capture time stay."""
+
+    __tablename__ = "answer_sources"
+    __table_args__ = (CheckConstraint("kind IN ('stored', 'live')", name="ck_answer_sources_kind"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    answer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("answers.id", ondelete="CASCADE"), index=True
+    )
+    frame_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("frames.id", ondelete="SET NULL"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(10))
+    captured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rank: Mapped[int] = mapped_column(Integer)
+    score: Mapped[float | None] = mapped_column(Float)
+    score_parts: Mapped[dict | None] = mapped_column(JSONB)

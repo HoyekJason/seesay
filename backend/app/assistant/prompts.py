@@ -1,0 +1,111 @@
+"""Prompt for the vision model, and the fixed sentences the assistant says without a model.
+
+Rules given to the model (and enforced afterwards where possible):
+- answer only from the frames, their OCR text and their object labels; never invent;
+- 1 to 2 short sentences, in the question's language;
+- "I'm not sure" / "Je ne suis pas sûr" when the evidence is weak, plus what IS known;
+- for past frames, say how long ago they were seen;
+- never say that something is safe (the safety filter enforces it anyway).
+"""
+
+import json
+
+from app.assistant.llm.base import Context, Evidence
+
+LANGUAGE_NAME = {"en": "English", "fr": "French"}
+
+SYSTEM = """You describe camera pictures for a blind or visually impaired person.
+Rules:
+1. Answer ONLY from the pictures given and the text and object labels listed for them. Never
+   invent text, objects or layout. Faces in the pictures are blurred on purpose: never try to
+   say who someone is.
+2. Answer in {language}, in 1 or 2 short sentences meant to be spoken aloud.
+3. If the evidence is weak (nothing relevant, unreadable or low-confidence text, a blurry
+   picture, or you are unsure), start with "{not_sure}" and then say what IS visible.
+4. For pictures seen earlier, say how long ago they were seen, using the age given.
+5. Never say that something or somewhere is safe, or that it is safe to do something.
+   You are a helper, not a replacement for a cane or a guide dog.
+Reply with JSON only: {{"answer": "<what to say>", "uncertain": <true|false>}}"""
+
+NOT_SURE = {"en": "I'm not sure", "fr": "Je ne suis pas sûr"}
+
+FIXED = {
+    "no_live_frame": {
+        "en": "I don't have a current view from the camera right now.",
+        "fr": "Je n'ai pas d'image actuelle de la caméra pour le moment.",
+    },
+    "no_evidence": {
+        "en": "I'm not sure: I haven't seen anything matching that in the last {minutes} minutes.",
+        "fr": "Je ne suis pas sûr : je n'ai rien vu de tel dans les {minutes} dernières minutes.",
+    },
+    "provider_error": {
+        "en": "I can't answer right now.",
+        "fr": "Je ne peux pas répondre pour le moment.",
+    },
+    "rate_limited": {
+        "en": "I can't answer right now: too many questions in the last minute. "
+        "Please ask again in a moment.",
+        "fr": "Je ne peux pas répondre pour le moment : trop de questions dans la dernière "
+        "minute. Redemandez dans un instant.",
+    },
+    "daily_limit": {
+        "en": "I can't answer any more questions today: the daily limit has been reached.",
+        "fr": "Je ne peux plus répondre aujourd'hui : la limite quotidienne est atteinte.",
+    },
+}
+
+
+def fixed(key: str, language: str, **values: object) -> str:
+    return FIXED[key].get(language, FIXED[key]["en"]).format(**values)
+
+
+def system_instruction(language: str) -> str:
+    return SYSTEM.format(
+        language=LANGUAGE_NAME.get(language, "English"),
+        not_sure=NOT_SURE.get(language, NOT_SURE["en"]),
+    )
+
+
+def age_text(age_s: float, language: str) -> str:
+    """Human age for the model to repeat ("about 3 minutes ago")."""
+    seconds = max(0, round(age_s))
+    if language == "fr":
+        if seconds < 60:
+            return f"il y a {seconds} secondes"
+        minutes = round(seconds / 60)
+        return f"il y a environ {minutes} minute{'s' if minutes > 1 else ''}"
+    if seconds < 60:
+        return f"{seconds} seconds ago"
+    minutes = round(seconds / 60)
+    return f"about {minutes} minute{'s' if minutes > 1 else ''} ago"
+
+
+def describe_frames(frames: list[Evidence], language: str) -> str:
+    """The text part of the prompt: one block per picture, in the order the images are sent."""
+    blocks = []
+    for index, frame in enumerate(frames, start=1):
+        if frame.kind == "live":
+            header = f"Picture {index}: the live camera view, {age_text(frame.age_s, language)}."
+        else:
+            header = f"Picture {index}: seen {age_text(frame.age_s, language)}."
+        texts = (
+            "; ".join(f'"{t.text}" (OCR confidence {t.confidence:.2f})' for t in frame.texts)
+            or "none read (the picture may still show text: read it yourself if you can)"
+        )
+        labels = ", ".join(frame.labels) or "none detected"
+        blocks.append(f"{header}\n  Text read by OCR: {texts}\n  Objects detected: {labels}")
+    return "\n".join(blocks)
+
+
+def user_prompt(question: str, language: str, frames: list[Evidence], context: Context) -> str:
+    strength = "WEAK: start with the not-sure phrase" if context.weak_evidence else "normal"
+    kind = (
+        "about what is in front of the person now"
+        if context.intent == "now"
+        else "about something seen earlier"
+    )
+    return (
+        f"Question ({kind}): {json.dumps(question, ensure_ascii=False)}\n"
+        f"Evidence strength: {strength}\n"
+        f"{describe_frames(frames, language)}"
+    )

@@ -17,7 +17,7 @@ from app.core.config import REPO_ROOT, Settings
 from app.processing.detect import ObjectDetector
 from app.processing.faces import FaceDetector, YuNetFaceDetector
 from app.processing.ocr import TextReader
-from app.retrieval.embeddings import ImageEmbedder
+from app.retrieval.embeddings import ImageEmbedder, TextEmbedder
 
 logger = logging.getLogger(__name__)
 
@@ -186,3 +186,22 @@ def _load_enrichers(settings: Settings, ocr_dir: Path, clip_dir: Path) -> Enrich
     for name, message in errors.items():
         logger.warning("model %s not loaded — frames are stored without it: %s", name, message)
     return Enrichers(reader=reader, embedder=embedder, errors=errors)
+
+
+def load_text_embedder(settings: Settings) -> tuple[TextEmbedder | None, str | None]:
+    """Blocking (seconds). The multilingual text encoder for search; (None, error) when its
+    weights are missing — search then ranks by text and time only."""
+    model_dir = REPO_ROOT / settings.models_dir / settings.text_clip_model
+    try:
+        if not (model_dir / "model.safetensors").is_file():
+            raise FileNotFoundError(f"multilingual CLIP weights not found in {model_dir}")
+        from app.retrieval.embeddings import ClipTextEmbedder
+
+        embedder = ClipTextEmbedder(model_dir, settings.device, settings.text_clip_model)
+        embedder.embed_text("warm up")
+    except Exception as exc:
+        logger.warning("model clip_text not loaded — search uses text and time only: %s", exc)
+        return None, f"{type(exc).__name__}: {exc}"
+    finally:
+        _cap_threads(settings.processing_threads)
+    return embedder, None

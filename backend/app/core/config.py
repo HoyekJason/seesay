@@ -70,6 +70,34 @@ class Settings(BaseSettings):
     gemini_model: str = ""
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3-vl"
+    # Exactly one Gemini request per question, no retries. A 429, a timeout or any error gives
+    # an honest "I can't answer right now". The server refuses BEFORE calling Gemini when
+    # GEMINI_RATE_PER_MINUTE requests were sent in the last 60 s or GEMINI_DAILY_LIMIT today
+    # (Google's quota day: midnight to midnight Pacific time).
+    gemini_timeout_s: float = Field(default=10.0, gt=0)
+    gemini_rate_per_minute: int = Field(default=15, ge=1)
+    gemini_daily_limit: int = Field(default=500, ge=1)
+
+    # questions (assistant)
+    # "now" questions use the newest blurred live picture only if it is at most this old.
+    now_max_age_s: float = Field(default=2.0, gt=0)
+    # "past" questions: images sent to the vision model (the top search hits).
+    assistant_max_images: int = Field(default=5, ge=1, le=5)
+    question_max_chars: int = Field(default=500, ge=10)
+
+    # search (retrieval/search.py): total = w_text*text + w_vector*vector + w_recency*recency.
+    # A frame without OCR text has text = 0 and still ranks by meaning and time.
+    text_clip_model: str = "clip-ViT-B-32-multilingual-v1"  # folder under MODELS_DIR
+    search_weight_text: float = Field(default=0.4, ge=0)
+    search_weight_vector: float = Field(default=0.4, ge=0)
+    search_weight_recency: float = Field(default=0.2, ge=0)
+    # Text-to-image cosine of CLIP sits around 0.15-0.35; it is rescaled to 0-1 between these.
+    search_vector_floor: float = 0.15
+    search_vector_ceiling: float = 0.35
+    search_recency_half_life_s: float = Field(default=300.0, gt=0)  # recency 0.5 after 5 min
+    search_max_scan: int = Field(default=2000, ge=10)  # newest visible frames scored per search
+    # Best total below this: the evidence counts as weak (the answer must say "I'm not sure").
+    search_weak_below: float = Field(default=0.35, ge=0)
 
     # models
     whisper_model: str = "small"
