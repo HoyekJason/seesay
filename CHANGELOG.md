@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.1 — unreleased (less OCR load on the CPU)
+
+- perf(enrichment): OCR reads a copy with a 960 px long side (`OCR_MAX_SIDE`); boxes are
+  scaled back to the stored image. About 1.7× faster on the office PC (15.4 s → 9.1 s under
+  load).
+- perf(enrichment): OCR only when the scene changed since the last frame sent to OCR — hash
+  distance >= `OCR_SCENE_MIN_HAMMING` (16), a different set of object labels, or
+  `OCR_MAX_INTERVAL_S` (10 s). Decided when the frame enters the queue; otherwise the picture
+  is released at once, `ocr_skipped_unchanged` is recorded and the embedding still runs.
+- `enrichment_skipped` records the OCR decision for the dropped frame; `publish_stills.py`
+  prints frames read / skipped as unchanged / skipped because the queue was full.
+- Measured: the enrichment queue still drops 62–78 % of frames on this CPU; the GPU laptop is
+  the next step (`docs/technical/gpu-laptop.md`).
+
 ## 0.5.0 — unreleased (image pipeline: enhancement, objects, OCR, embeddings)
 
 - feat(processing): enhancement in the recoverable bands — CLAHE when brightness is 20–40, a

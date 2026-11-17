@@ -15,8 +15,8 @@ import pytest
 
 from app.core.events import EventBus
 from app.processing.faces import Box, Detection
-from app.processing.ocr import TextBox, guess_language
-from app.workers.enrichment import EnrichmentJob, EnrichmentQueue
+from app.processing.ocr import TextBox, guess_language, read_downscaled
+from app.workers.enrichment import EnrichmentJob, EnrichmentQueue, OcrPolicy
 from tests.processing.helpers import (
     FakeFaces,
     FakePersons,
@@ -85,11 +85,17 @@ def job(object_count: int = 0, image: np.ndarray | None = None) -> EnrichmentJob
 
 
 async def run_queue(
-    reader, embedder, jobs, *, max_waiting: int = 4, sink: MemorySink | None = None
+    reader,
+    embedder,
+    jobs,
+    *,
+    max_waiting: int = 4,
+    sink: MemorySink | None = None,
+    policy: OcrPolicy | None = None,
 ):
     sink = MemorySink()
     bus = EventBus()
-    queue = EnrichmentQueue(reader, embedder, sink, bus, max_waiting)
+    queue = EnrichmentQueue(reader, embedder, sink, bus, max_waiting, policy)
     events: list[dict] = []
     async with bus.subscribe() as stream:
         queue.start()
@@ -205,7 +211,7 @@ def test_full_queue_drops_the_oldest_waiting_frame_and_releases_its_picture() ->
     jobs, sink = asyncio.run(go())
     skipped = [e for e in sink.events if e.step == "enrichment_skipped"]
     assert {e.frame_id for e in skipped} == {jobs[1].frame_id, jobs[2].frame_id}
-    assert all(not e.kept and e.detail == {"reason": "queue_full"} for e in skipped)
+    assert all(not e.kept and e.detail["reason"] == "queue_full" for e in skipped)
     enriched = {e.frame_id for e in sink.events if e.step == "enriched"}
     assert enriched == {jobs[0].frame_id, jobs[3].frame_id, jobs[4].frame_id}  # newest kept
     assert all(item.image is None for item in jobs)
@@ -255,6 +261,8 @@ def test_pipeline_hands_the_unblurred_picture_only_to_the_enrichment_queue() -> 
     (item,) = collector.jobs
     frame = sink.frames[0]
     assert item.frame_id == frame.id and item.object_count == 1
+    # what the scene-change check compares: the picture's hash and its object labels
+    assert item.phash == int(frame.phash, 16) and item.object_labels == {"chair"}
     # OCR gets the UNBLURRED picture: the face area still has its detail
     assert item.image is not None and detail(item.image, FACE) > detail(ORIGINAL, FACE) * 0.9
     # the embedding input is exactly the stored, blurred file
@@ -332,3 +340,161 @@ def test_no_image_bytes_and_no_embedding_from_the_unblurred_picture_are_written(
 def test_language_is_marked_french_only_on_french_characters() -> None:
     assert guess_language("Sortie de secours") is None
     assert guess_language("Entrée") == "fr" and guess_language("Reçu") == "fr"
+
+
+# ------------------------------------------------------------------ OCR on a smaller copy
+
+
+class ShapeReader:
+    """Returns one line whose box is given in the pixels of the picture it was handed."""
+
+    def __init__(self, box: Box) -> None:
+        self.box = box
+        self.shapes: list[tuple[int, ...]] = []
+
+    def read(self, image_bgr: np.ndarray) -> list[TextBox]:
+        self.shapes.append(image_bgr.shape)
+        return [TextBox("EXIT", 0.9, self.box, None)]
+
+
+def test_ocr_reads_a_960_px_copy_and_scales_the_boxes_back() -> None:
+    image = np.zeros((720, 1280, 3), np.uint8)
+    reader = ShapeReader(Box(96, 48, 240, 72))  # in the 960 x 540 copy
+    (line,) = read_downscaled(reader, image, 960)
+    assert reader.shapes == [(540, 960, 3)]
+    assert line.box == Box(128, 64, 320, 96)  # x 4/3: the stored image's pixels
+    assert line.text == "EXIT" and line.confidence == 0.9
+
+
+def test_scaled_boxes_stay_inside_the_image() -> None:
+    reader = ShapeReader(Box(900, 500, 100, 100))  # runs past the copy's edge
+    (line,) = read_downscaled(reader, np.zeros((720, 1280, 3), np.uint8), 960)
+    assert line.box.x + line.box.w <= 1280 and line.box.y + line.box.h <= 720
+
+
+@pytest.mark.parametrize("max_side", [0, 1280, 2000])
+def test_no_copy_when_the_picture_is_already_small_enough(max_side: int) -> None:
+    reader = ShapeReader(Box(10, 10, 50, 20))
+    (line,) = read_downscaled(reader, np.zeros((720, 1280, 3), np.uint8), max_side)
+    assert reader.shapes == [(720, 1280, 3)] and line.box == Box(10, 10, 50, 20)
+
+
+def test_the_queue_reads_the_smaller_copy() -> None:
+    reader = FakeReader()
+    policy = OcrPolicy(max_side=320)
+    asyncio.run(run_queue(reader, FakeEmbedder(), [job()], policy=policy))
+    assert max(reader.seen[0].shape[:2]) == 320
+
+
+# ------------------------------------------------------------------ OCR only when the scene changed
+
+POLICY = OcrPolicy(max_side=0, scene_min_hamming=16, max_interval_s=10.0)
+
+
+def scene_job(
+    session: uuid.UUID, phash: int, at: float, labels: frozenset[str] = frozenset()
+) -> EnrichmentJob:
+    item = job()
+    item.session_id, item.phash, item.stored_monotonic, item.object_labels = (
+        session,
+        phash,
+        at,
+        labels,
+    )
+    return item
+
+
+def steps_of(sink: MemorySink, item: EnrichmentJob) -> list[str]:
+    return [e.step for e in sink.events if e.frame_id == item.frame_id]
+
+
+def test_unchanged_scene_skips_ocr_but_still_embeds() -> None:
+    session, now = uuid.uuid4(), time.monotonic()
+    first = scene_job(session, 0, now)
+    same = scene_job(session, 0b111, now + 1)  # distance 3
+    reader, embedder = FakeReader(), FakeEmbedder()
+    queue, sink, _ = asyncio.run(run_queue(reader, embedder, [first, same], policy=POLICY))
+    assert len(reader.seen) == 1  # only the first frame was read
+    assert steps_of(sink, same) == ["ocr_skipped_unchanged", "embedding", "enriched"]
+    skipped = next(e for e in sink.events if e.step == "ocr_skipped_unchanged")
+    assert skipped.kept and skipped.detail == {"distance": 3, "age_s": 1.0}
+    assert embedder.seen == [first.stored_jpeg, same.stored_jpeg]
+    assert same.image is None  # the unread picture is released too
+    saved = next(x for x in sink.enrichments if x["frame_id"] == same.frame_id)
+    assert saved["texts"] == [] and saved["embedding"] == [0.5] * 512
+    assert queue.ocr_runs == 1 and queue.ocr_unchanged == 1 and queue.skipped == 0
+
+
+@pytest.mark.parametrize(
+    ("phash", "after_s", "labels", "reason"),
+    [
+        ((1 << 16) - 1, 1.0, frozenset(), "scene_changed"),  # distance 16
+        (0, 1.0, frozenset({"door"}), "objects_changed"),
+        (0, 10.0, frozenset(), "interval"),
+    ],
+)
+def test_ocr_runs_again_when_the_scene_changed(phash, after_s, labels, reason) -> None:
+    session, now = uuid.uuid4(), time.monotonic()
+    first, second = scene_job(session, 0, now), scene_job(session, phash, now + after_s, labels)
+    reader = FakeReader()
+    _, sink, _ = asyncio.run(run_queue(reader, FakeEmbedder(), [first, second], policy=POLICY))
+    assert len(reader.seen) == 2
+    ocr = [e for e in sink.events if e.step == "ocr" and e.frame_id == second.frame_id]
+    assert ocr[0].detail["reason"] == reason
+
+
+def test_scene_is_compared_per_session_and_only_with_frames_actually_read() -> None:
+    now = time.monotonic()
+    a, b = uuid.uuid4(), uuid.uuid4()
+    reader = FakeReader()
+    items = [scene_job(a, 0, now), scene_job(b, 0, now), scene_job(a, 0, now + 1)]
+    queue, _, _ = asyncio.run(run_queue(reader, FakeEmbedder(), items, policy=POLICY))
+    assert queue.ocr_runs == 2 and queue.ocr_unchanged == 1  # session b's first frame is read
+
+
+def test_unchanged_frames_release_their_picture_when_they_enter_the_queue() -> None:
+    async def scenario() -> None:
+        session, now = uuid.uuid4(), time.monotonic()
+        gate = threading.Event()
+        queue = EnrichmentQueue(
+            FakeReader(gate=gate), FakeEmbedder(), MemorySink(), EventBus(), 4, POLICY
+        )
+        queue.start()
+        first, same = scene_job(session, 0, now), scene_job(session, 0, now + 1)
+        queue.submit(first)
+        queue.submit(same)
+        assert same.image is None and same.ocr_unchanged is not None  # before any OCR ran
+        gate.set()
+        await until(lambda: queue.processed == 2)
+        await queue.stop()
+
+    asyncio.run(scenario())
+
+
+def test_a_reference_frame_that_was_never_read_is_forgotten() -> None:
+    async def scenario(fail: bool) -> int:
+        session, now = uuid.uuid4(), time.monotonic()
+        gate = threading.Event()
+        reader = FakeReader(fail=fail, gate=None if fail else gate)
+        sink = MemorySink()
+        queue = EnrichmentQueue(reader, FakeEmbedder(), sink, EventBus(), 1, POLICY)
+        queue.start()
+        if fail:  # the reference frame's OCR fails
+            queue.submit(scene_job(session, 0, now))
+            await until(lambda: queue.processed == 1)
+        else:  # the reference frame is dropped from the full queue (size 1)
+            queue.submit(scene_job(session, (1 << 64) - 1, now - 5))  # busy: OCR waits on the gate
+            await until(lambda: queue.depth == 0)
+            queue.submit(scene_job(session, 0, now))  # reference, waiting
+            queue.submit(scene_job(session, 0b11, now + 1))  # drops the reference -> ?
+            gate.set()
+        last = scene_job(session, 0, now + 2)
+        await until(lambda: queue.depth == 0)
+        queue.submit(last)
+        await until(lambda: queue.processed + queue.skipped >= (2 if fail else 4))
+        await asyncio.sleep(0.05)
+        await queue.stop()
+        return steps_of(sink, last)[0]
+
+    assert asyncio.run(scenario(fail=True)) == "ocr"
+    assert asyncio.run(scenario(fail=False)) == "ocr"

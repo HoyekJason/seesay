@@ -189,7 +189,7 @@ multimedia-ai/
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.5.0).
+Names in parentheses are planned and do not exist yet (as of version 0.5.1).
 
 ---
 
@@ -246,6 +246,7 @@ FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
+OCR_MAX_SIDE=960             OCR_SCENE_MIN_HAMMING=16  OCR_MAX_INTERVAL_S=10
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
@@ -369,6 +370,9 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   model does not say which language a line is in: `language` is "fr" only when the text has
   French-only characters, otherwise empty
 - Enrichment queue: 4 waiting frames; the oldest is dropped when it is full
+- OCR: on a copy with a 960 px long side (boxes scaled back); only when the scene changed
+  since the last frame sent to OCR (hash distance >= 16, a different set of object labels,
+  or 10 s passed); otherwise `ocr_skipped_unchanged`, and the embedding still runs
 - Retrieval: top-5 frames; prefer newer frames when scores tie
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
   padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the pipeline
@@ -423,7 +427,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.5.0; all commits are local (Jason pushes).
+Version 0.5.1; all commits are local (Jason pushes).
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the
@@ -440,9 +444,11 @@ Version 0.5.0; all commits are local (Jason pushes).
   silent switch; haptics; a VoiceOver pass (`mobile/README.md`, sections B–G).
   `requirements-gpu.txt` and the tunnels are untested.
 - **Known limit (measured Nov 17):** OCR takes about 8 s per 1280×720 frame on the office PC's
-  CPU, so the enrichment worker keeps up with roughly one stored frame in eight; with a
-  changing scene 61 % of stored frames were skipped (stored without text). Options are listed
-  in `docs/technical/keyframes.md`; none is built yet.
+  CPU (15 s when the PC is busy). Version 0.5.1 reads a 960 px copy (about 1.7× faster) and
+  skips OCR when the scene has not changed, but in a moving scene most stored frames are new
+  scenes: the enrichment queue still drops 62–78 % of them (stored without text). Next step:
+  the GPU laptop (`docs/technical/gpu-laptop.md`); other options in
+  `docs/technical/keyframes.md`.
 - **Not verified yet:** OCR against a ground truth — `backend/tests/fixtures/scenes/` is empty.
 - **Specified in this file, not implemented yet:** search, questions, voice, the assistant and
   its safety filter.

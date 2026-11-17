@@ -100,7 +100,7 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
                         "SELECT coalesce(sum(duration_ms), 0) FROM pipeline_events "
                         "WHERE session_id = CAST(:s AS uuid) "
                         "AND step NOT IN ('store', 'total', 'ocr', 'embedding', 'enriched', "
-                        "'enrichment_skipped')"
+                        "'enrichment_skipped', 'ocr_skipped_unchanged')"
                     ),
                     {"s": session_id},
                 )
@@ -119,7 +119,9 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
                         "  FILTER (WHERE step = 'enriched'), "
                         "percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) "
                         "  FILTER (WHERE step = 'enriched'), "
-                        "count(*) FILTER (WHERE step IN ('ocr','embedding') AND NOT kept) "
+                        "count(*) FILTER (WHERE step IN ('ocr','embedding') AND NOT kept), "
+                        "count(*) FILTER (WHERE step = 'ocr' AND kept), "
+                        "count(*) FILTER (WHERE step = 'ocr_skipped_unchanged') "
                         "FROM pipeline_events WHERE session_id = CAST(:s AS uuid)"
                     ),
                     {"s": session_id},
@@ -132,7 +134,17 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
         f"\npipeline worker busy: {per_second:.0f} ms per second "
         f"({per_second / 10:.0f} % of one worker)"
     )
-    enrich_ms, enriched, skipped, stored, wait_median, wait_p95, failed_steps = enrich
+    (
+        enrich_ms,
+        enriched,
+        skipped,
+        stored,
+        wait_median,
+        wait_p95,
+        failed_steps,
+        ocr_runs,
+        ocr_unchanged,
+    ) = enrich
     enrich_per_second = enrich_ms / elapsed_s
     print(
         f"enrichment worker busy: {enrich_per_second:.0f} ms per second "
@@ -142,6 +154,10 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
         print(
             f"enrichment: {enriched} of {stored} stored frames enriched, {skipped} skipped "
             f"({100 * skipped / stored:.0f} %), {failed_steps} failed steps"
+        )
+        print(
+            f"OCR: {ocr_runs} frames read, {ocr_unchanged} skipped as unchanged, "
+            f"{skipped} skipped because the queue was full"
         )
     if wait_median is not None:
         print(

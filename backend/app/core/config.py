@@ -111,6 +111,13 @@ class Settings(BaseSettings):
     clip_model: str = "clip-ViT-B-32"  # folder under MODELS_DIR and name stored with embeddings
     # Waiting frames; when full the oldest is dropped ("enrichment_skipped").
     enrichment_queue_size: int = Field(default=4, ge=1, le=64)
+    # OCR runs on a copy with this long side, boxes scaled back (0 = full size).
+    ocr_max_side: int = Field(default=960, ge=0)
+    # OCR only when the scene changed since the last OCR'd frame of the session: perceptual-hash
+    # distance >= OCR_SCENE_MIN_HAMMING, or a different set of object labels, or
+    # OCR_MAX_INTERVAL_S seconds passed. Otherwise "ocr_skipped_unchanged" (embedding still runs).
+    ocr_scene_min_hamming: int = Field(default=16, ge=0, le=64)
+    ocr_max_interval_s: float = Field(default=10.0, ge=0)
 
     # keyframe ingestion
     frame_jpeg_quality: int = Field(default=85, ge=40, le=100)

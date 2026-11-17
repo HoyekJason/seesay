@@ -270,6 +270,8 @@ class FramePipeline:
                     stored_jpeg=analysis.jpeg,
                     object_count=len(analysis.objects),
                     stored_monotonic=time.monotonic(),
+                    phash=analysis.quality.phash,
+                    object_labels=frozenset(found.label for found in analysis.objects),
                 )
             )
         del ocr_image

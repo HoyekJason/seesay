@@ -10,6 +10,10 @@ characters that English does not use (é, è, ç, œ, ...); otherwise it is left
 Fully offline: the two model files come from models/download_models.py and nothing is
 downloaded at runtime. Honours DEVICE (cpu | cuda).
 
+OCR runs on a copy whose long side is at most OCR_MAX_SIDE (960 px by default: about 1.5x
+faster than 1280 px with the same words on the office photos); the boxes are scaled back to
+the stored image's pixels (`read_downscaled`).
+
 Blocking, CPU/GPU-bound code: call it from the enrichment worker thread.
 """
 
@@ -18,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+import cv2
 import numpy as np
 
 from app.processing.faces import Box
@@ -78,3 +83,41 @@ class EasyOcrReader:
             )
             lines.append(TextBox(text, round(float(confidence), 3), box, guess_language(text)))
         return lines
+
+
+def read_downscaled(reader: TextReader, image_bgr: np.ndarray, max_side: int) -> list[TextBox]:
+    """OCR on a copy whose long side is at most `max_side` (0 = full size); the boxes come back
+    in the pixels of `image_bgr`, which has the stored image's size. The copy lives only for
+    this call, like the picture it is made from."""
+    height, width = image_bgr.shape[:2]
+    long_side = max(height, width)
+    if max_side <= 0 or long_side <= max_side:
+        return reader.read(image_bgr)
+    scale = max_side / long_side
+    small = cv2.resize(
+        image_bgr,
+        (max(1, round(width * scale)), max(1, round(height * scale))),
+        interpolation=cv2.INTER_AREA,
+    )
+    try:
+        lines = reader.read(small)
+    finally:
+        del small
+    back = 1 / scale
+    return [
+        TextBox(
+            line.text,
+            line.confidence,
+            _scale_box(line.box, back, width, height),
+            line.language,
+        )
+        for line in lines
+    ]
+
+
+def _scale_box(box: Box, factor: float, width: int, height: int) -> Box:
+    x = min(width, max(0, round(box.x * factor)))
+    y = min(height, max(0, round(box.y * factor)))
+    w = min(width - x, max(0, round(box.w * factor)))
+    h = min(height - y, max(0, round(box.h * factor)))
+    return Box(x, y, w, h)

@@ -109,6 +109,18 @@ database write fails after the objects were written, the objects are deleted aga
    and is released as soon as OCR finishes or the job is skipped. Lines with confidence ≥ 0.4
    are stored (text, confidence, box, language). EasyOCR's Latin model reads English and French
    without saying which: `language` is `fr` only when French-only characters appear.
+   - **Smaller copy (0.5.1):** OCR reads a copy whose long side is `OCR_MAX_SIDE` (960 px);
+     the boxes are scaled back to the stored image's pixels (`ocr.read_downscaled`). The copy
+     lives only for that call.
+   - **Only when the scene changed (0.5.1):** decided when the frame **enters** the queue, by
+     comparing it with the last frame of the same session that was sent to OCR. OCR runs when
+     the perceptual-hash distance is >= `OCR_SCENE_MIN_HAMMING` (16), or the set of object
+     labels is different, or `OCR_MAX_INTERVAL_S` (10 s) passed. Otherwise the picture is
+     released at once, `ocr_skipped_unchanged` is recorded (detail: distance, age) and only
+     the embedding waits in the queue. If that reference frame is then dropped from the queue
+     or its OCR fails, the reference is cleared and the next frame is read. A frame skipped as
+     unchanged is stored without text of its own (nothing is copied from the reference frame,
+     rule 5), so its `informative` comes from its objects only.
 2. Embedding (512-dim, normalised) from the stored blurred JPEG — the exact bytes written.
 3. `frames.informative` = text or at least one object; event `frame.enriched`.
 
@@ -119,8 +131,12 @@ database write fails after the objects were written, the objects are deleted aga
 - **Privacy:** no image bytes and no embedding derived from the unblurred picture are written.
   OCR text and object labels from it are.
 - **DEVICE:** EasyOCR (`gpu=`) and CLIP (`device=`) follow `DEVICE`; no code change on a GPU.
-- Events: `ocr`, `embedding`, `enriched` (duration = frame stored → frame enriched) and
-  `enrichment_skipped` in `pipeline_events`.
+- **Threads:** OCR keeps the `PROCESSING_THREADS` cap (2) for torch and OpenCV, so the live
+  blur is not starved; 0.5.1 does not change it.
+- Events: `ocr` (detail: texts, reason — `first`, `scene_changed`, `objects_changed`,
+  `interval`), `ocr_skipped_unchanged`, `embedding`, `enriched` (duration = frame stored →
+  frame enriched) and `enrichment_skipped` (detail: `queue_full` and the OCR decision that had
+  been made for that frame) in `pipeline_events`.
 
 ## Quality check
 
@@ -245,21 +261,73 @@ The text in those photos is a wall quote partly outside the frame and seen at an
 about four metres; nothing was written down as ground truth for them.
 `tests/fixtures/scenes/` is still empty, so text read against listed text is **not measured**.
 
-**The enrichment worker is over 70 % busy. Options, none built:**
+**The enrichment worker is over 70 % busy.** Options listed on Nov 17: the GPU laptop,
+OCR on a smaller copy, sampling every 2 s, more OCR threads, OCR only when the scene changed.
+The smaller copy and the scene rule were built in 0.5.1 (below).
 
-1. **Run OCR on the GPU laptop** (`DEVICE=cuda`): no code change; expected well under a second
-   per frame, but not measured.
-2. **OCR on a smaller copy** (960 px: 1.5× faster, same words here; 640 px: 3× faster, loses
-   small text).
-3. **Sample every 2 s** instead of every second: halves the stored frames; alone it is not
-   enough (8 s of OCR per frame).
-4. **A second OCR worker / more threads**: 4 threads gave 5.2 s instead of 7.5 s, taking CPU
-   from the live blur.
-5. **OCR only when the scene changed enough** since the last OCR'd frame (a stricter duplicate
-   threshold for stage 2 than for storage).
+### OCR load reduced (0.5.1, Nov 17)
 
-On this CPU a combination would be needed (for example 2 + 3 + 5); the GPU is the only single
-step that removes the problem.
+Built: OCR on a 960 px copy, and OCR only when the scene changed (see stage 2 above). Thread cap
+unchanged (2). Both runs of each pair were made the same afternoon, one after the other. The
+PC was busier than in the morning run above (60–80 % CPU used by other programs before the
+backend started), so OCR at full size took 15 s instead of 8 s: compare within a table, not
+with the morning numbers. "Before" is 0.5.0 behaviour (for the slow pan: 0.5.1 started with
+`OCR_MAX_SIDE=0 OCR_SCENE_MIN_HAMMING=0`, which reads every frame at full size).
+
+**A — the 11 office photos in a loop** (same input as the runs above). Storage already drops
+the repeats, and what is left alternates between four different scenes every second — the
+worst case for the scene rule: every stored frame really is a new scene.
+
+| Measure | Before (0.5.0) | After (0.5.1) |
+|---|---|---|
+| Backend CPU, % of all cores (median) | 52.7 | 49.1 |
+| Live blur, ms (median / p95) | 426 / 615 | 437 / 1209 |
+| Pipeline worker busy, ms per second | 318 | 377 |
+| Enrichment worker busy | 178 % | 143 % |
+| OCR per frame, ms (median / p95) | 15 200 / 15 450 | 8 635 / 11 888 |
+| Stored / enriched | 29 / 7 | 26 / 9 |
+| OCR read / skipped as unchanged / skipped, queue full | 7 / 0 / 21 (72 %) | 9 / 0 / 16 (62 %) |
+| Frame stored → frame enriched, s (median / p95) | 24.2 / 46.7 | 16.9 / 27.2 |
+
+**B — slow pan:** each of the 11 photos becomes 10 pictures panning across it (80 % crop, 5 s
+per scene at 2 pictures per second), like walking past a wall. Made from the face fixtures in a
+temporary folder, not kept.
+
+| Measure | Before (0.5.0 behaviour) | After (0.5.1) |
+|---|---|---|
+| Backend CPU, % of all cores (median) | 52.3 | 52.5 |
+| Live blur, ms (median / p95) | 445 / 614 | 457 / 893 |
+| Pipeline worker busy, ms per second | 369 | 414 |
+| Enrichment worker busy | 184 % | 133 % |
+| OCR per frame, ms (median / p95) | 15 404 / 16 231 | 9 105 / 11 694 |
+| Stored / enriched | 53 / 7 | 51 / 11 |
+| OCR read / skipped as unchanged / skipped, queue full | 7 / 0 / 45 (85 %) | 8 / 3 / 40 (78 %) |
+| Frame stored → frame enriched, s (median / p95) | 19.4 / 49.5 | 13.6 / 21.8 |
+
+Of the 40 frames dropped in B-after, the scene rule had chosen to read 31 (21 scene changed,
+10 objects changed) and 9 were unchanged frames waiting only for their embedding.
+
+"Enrichment worker busy" divides all OCR + embedding time by the 60 s of sending; the worker
+keeps going while the script waits for the queue to empty, so it can exceed 100 %.
+
+**What this shows:**
+
+- The 960 px copy makes OCR about 1.7× faster under the same load (15.4 s → 9.1 s).
+- The scene rule works as written, but in a moving scene most stored frames are new scenes:
+  a pan moves the hash by 2–12 per half second, so the distance to the last read frame reaches
+  16 within about two stored frames, and YOLO's label set changes often
+  (`person, tv` / `person` / `chair, person, potted plant, tv`). Even the slow pan asks for
+  about 31 OCR runs a minute; this CPU does about 6.
+- Live blur did not get better: it follows the whole CPU's load, and the enrichment worker is
+  still busy all the time. Its p95 went up in both "after" runs (A had one 0.7 s stall); with
+  one run each this is within this PC's run-to-run noise — not shown either way.
+- **On this CPU the enrichment queue still drops most frames.** Remaining options:
+  1. **Run OCR on the GPU laptop** (`DEVICE=cuda`) — see `gpu-laptop.md`; not measured yet.
+  2. Sample every 2 s (halves the stored frames).
+  3. Ignore object labels in the scene rule, or only compare some classes, and raise
+     `OCR_SCENE_MIN_HAMMING` — threshold choices to tune with eval data.
+  4. Give unchanged frames (embedding only, ~0.3 s) their own slot so they are not dropped
+     behind an OCR job.
 
 ## Tests
 
@@ -268,7 +336,10 @@ step that removes the problem.
   rejected; objects from one inference, stored by threshold, also from a reused live result.
 - `tests/processing/test_enrichment.py` — text + embedding + `informative`; the unblurred
   picture is released after OCR; OCR / embedding failures and missing models keep the frame;
-  the full queue drops the oldest and records it; the privacy rule (no image bytes and no
+  the full queue drops the oldest and records it; OCR on a 960 px copy with boxes scaled back;
+  OCR only when the scene changed (hash distance, labels, interval, per session; decided on
+  entry, unchanged pictures released at once; a dropped or failed reference is forgotten); the
+  privacy rule (no image bytes and no
   embedding from the unblurred picture are written; the embedding input is the stored file).
 - `tests/processing/test_models_real.py` — EasyOCR reads printed English and French; CLIP gives
   a normalised 512-dim vector; both honour `DEVICE`; scene photos against `ground_truth.json`

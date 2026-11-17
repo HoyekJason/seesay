@@ -26,7 +26,7 @@ from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
 from app.workers.analysis import AnalysisQueue
-from app.workers.enrichment import EnrichmentQueue
+from app.workers.enrichment import EnrichmentQueue, OcrPolicy
 from app.workers.retention import RetentionJob
 from app.workers.sampler import ServerSampler
 
@@ -58,7 +58,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sink = DbFrameSink(state.session_factory)
         # Stage 2 (text + embedding) on its own worker, after a frame is stored.
         state.enrichment = EnrichmentQueue(
-            enrichers.reader, enrichers.embedder, sink, state.bus, settings.enrichment_queue_size
+            enrichers.reader,
+            enrichers.embedder,
+            sink,
+            state.bus,
+            settings.enrichment_queue_size,
+            OcrPolicy(
+                settings.ocr_max_side,
+                settings.ocr_scene_min_hamming,
+                settings.ocr_max_interval_s,
+            ),
         )
         state.enrichment.start()
         state.pipeline = FramePipeline(
