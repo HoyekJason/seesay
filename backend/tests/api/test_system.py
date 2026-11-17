@@ -51,7 +51,14 @@ def test_status_reports_models_and_queue(client: TestClient) -> None:
     assert body["enrichment_queue_depth"] == 0 and body["enrichment_skipped"] == 0
     # models_dir is empty here: nothing is loaded, and the backend still answers
     assert not any(body["models_loaded"].values())
-    assert set(body["models_loaded"]) == {"yunet", "yolo", "easyocr", "clip", "clip_text"}
+    assert set(body["models_loaded"]) == {
+        "yunet",
+        "yolo",
+        "easyocr",
+        "clip",
+        "clip_text",
+        "whisper",
+    }
     assert body["gemini_daily_limit"] == 500
     assert "gemini_requests_today" in body  # None here: no database in this test
 

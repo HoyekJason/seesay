@@ -197,7 +197,9 @@ class Question(Base):
     """A question asked by voice or text. Kept for the evaluation (does not expire)."""
 
     __tablename__ = "questions"
-    __table_args__ = (CheckConstraint("intent IN ('now', 'past')", name="ck_questions_intent"),)
+    __table_args__ = (
+        CheckConstraint("intent IN ('now', 'past', 'none')", name="ck_questions_intent"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     session_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -208,6 +210,8 @@ class Question(Base):
     intent: Mapped[str] = mapped_column(String(10))
     route_keyword: Mapped[str | None] = mapped_column(String(40))
     input: Mapped[str] = mapped_column(String(10), server_default="text")  # | voice
+    # Voice only: Whisper model, language (given or detected + probability), confidence.
+    stt: Mapped[dict | None] = mapped_column(JSONB)
     asked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -235,6 +239,8 @@ class Answer(Base):
     )
     safety_rewritten: Mapped[bool] = mapped_column(Boolean, server_default=false())
     latency: Mapped[dict] = mapped_column(JSONB)
+    # The phone's own timings for this answer (POST /api/questions/{answer_id}/timings).
+    client_latency: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

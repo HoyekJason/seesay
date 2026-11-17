@@ -1,4 +1,5 @@
-// Main screen: one very large Start/Stop button, the camera preview and a status line.
+// Main screen: the camera preview, a status line, the Start/Stop button and a large
+// "Ask a question" button (hold to talk; tap to start / tap to send with VoiceOver).
 //
 // Start = create a session and send still pictures to the server over a WebSocket (Expo Go
 // cannot load WebRTC). Stop = close the connection and let the screen sleep again.
@@ -11,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BigButton } from '../components/BigButton'
+import { TalkButton } from '../components/TalkButton'
 import { announce, cue } from '../lib/cues'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
 import { parseServerAddress } from '../lib/server'
@@ -50,6 +52,7 @@ export default function MainScreen() {
   })
   const [stats, setStats] = useState<PublisherStats | null>(null)
   const [minutes, setMinutes] = useState<string[]>([])
+  const [lastQuestion, setLastQuestion] = useState<string | null>(null)
   const [focused, setFocused] = useState(true)
 
   const cameraRef = useRef<CameraView>(null)
@@ -153,6 +156,13 @@ export default function MainScreen() {
     publisherRef.current?.stop()
   }, [])
 
+  const getUrls = useCallback(() => parseServerAddress(settingsRef.current.serverAddress), [])
+  const getSessionId = useCallback(() => publisherRef.current?.currentSessionId ?? null, [])
+  const showStatus = useCallback(
+    (message: string, tone: 'ok' | 'wait' | 'bad') => setStatus({ message, tone }),
+    [],
+  )
+
   // Leaving the app or this screen's component stops the stream.
   useEffect(() => () => publisherRef.current?.stop(), [])
 
@@ -210,11 +220,21 @@ export default function MainScreen() {
         label={running ? 'Stop' : 'Start'}
         hint={running ? 'Stops sending pictures to the server' : 'Starts sending pictures to the server'}
         color={running ? colors.stop : colors.start}
-        height={sizes.mainButton}
+        height={sizes.streamButton}
         onPress={running ? stop : start}
       />
 
+      <TalkButton
+        getUrls={getUrls}
+        token={settings.token}
+        getSessionId={getSessionId}
+        language={settings.questionLanguage}
+        onStatus={showStatus}
+        onResult={setLastQuestion}
+      />
+
       <ScrollView style={styles.details} contentContainerStyle={styles.detailsContent}>
+        {lastQuestion && <Text style={styles.detail}>{lastQuestion}</Text>}
         {stats && (
           <Text style={styles.detail} accessibilityLabel={statsSpoken(stats)}>
             {stats.fps.toFixed(1)} pictures per second · {Math.round(stats.meanBytes / 1024)} kB · {stats.width}×

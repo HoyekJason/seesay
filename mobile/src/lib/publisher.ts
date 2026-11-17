@@ -80,6 +80,11 @@ function defaultSocket(url: string, headers: Record<string, string>): WebSocket 
 export class StillPublisher {
   private socket: WebSocket | null = null
   private sessionId: string | null = null
+
+  /** The server session of the current stream (voice questions are linked to it). */
+  get currentSessionId(): string | null {
+    return this.sessionId
+  }
   private running = false
   private attempt = 0
   private retryTimer: ReturnType<typeof setTimeout> | undefined

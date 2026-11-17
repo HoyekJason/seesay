@@ -7,8 +7,10 @@ import type { EventStream } from '../status/events.ts'
 import { FrameDetailPanel } from '../timeline/FrameDetailPanel.tsx'
 import {
   askQuestion,
+  describeClient,
   describeLatency,
   describeSource,
+  describeVoice,
   fetchHistory,
   mergeAnswers,
   statusLabel,
@@ -128,6 +130,10 @@ export function QuestionHistory({ events }: { events: EventStream }) {
                       </li>
                     ))}
                   </ol>
+                )}
+                {describeVoice(item) && <p className="question-meta">{describeVoice(item)}</p>}
+                {describeClient(item.client_latency_ms) && (
+                  <p className="question-meta">{describeClient(item.client_latency_ms)}</p>
                 )}
                 <p className="question-meta">
                   {item.provider}

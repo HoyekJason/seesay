@@ -2,7 +2,8 @@
 
     backend\\.venv\\Scripts\\python.exe models\\download_models.py
 
-Standard library only. Hosts: github.com (YuNet, YOLO, EasyOCR) and huggingface.co (CLIP).
+Standard library only. Hosts: github.com (YuNet, YOLO, EasyOCR) and huggingface.co (CLIP,
+multilingual CLIP, faster-whisper).
 Files that already exist with the expected size are skipped, so it is
 safe to re-run. Nothing else is downloaded at runtime: Ultralytics' own update checks and
 auto-downloads are disabled in backend/app/processing/detect.py.
@@ -80,6 +81,21 @@ MODELS: dict[str, tuple[str, int]] = {
             ("2_Dense/config.json", 50),
             ("2_Dense/model.safetensors", 1_572_984),
             ("model.safetensors", 538_947_416),  # exact size
+        )
+    },
+    # faster-whisper (CTranslate2) speech-to-text, MIT. WHISPER_MODEL picks one: "small" is the
+    # default; "base" is about 3x smaller and faster, less accurate.
+    **{
+        f"faster-whisper-{size}/{name}": (
+            f"https://huggingface.co/Systran/faster-whisper-{size}/resolve/main/{name}",
+            min_size,
+        )
+        for size, model_bytes in (("small", 483_546_902), ("base", 145_217_532))
+        for name, min_size in (
+            ("config.json", 1000),
+            ("tokenizer.json", 2_000_000),
+            ("vocabulary.txt", 400_000),
+            ("model.bin", model_bytes),  # exact size
         )
     },
 }

@@ -85,6 +85,16 @@ class Settings(BaseSettings):
     assistant_max_images: int = Field(default=5, ge=1, le=5)
     question_max_chars: int = Field(default=500, ge=10)
 
+    # voice questions (faster-whisper; WHISPER_MODEL = small | base, folder faster-whisper-<name>)
+    question_max_audio_bytes: int = Field(default=2 * 1024 * 1024, gt=0)
+    question_max_audio_s: float = Field(default=30.0, gt=0)
+    stt_threads: int = Field(default=4, ge=1)  # a question is short and rare: use more cores
+    stt_beam_size: int = Field(default=1, ge=1, le=5)  # 1 = greedy (fastest)
+    # "I didn't catch that" when the transcript is empty, its mean token log-probability is
+    # below this, or Whisper's no-speech probability is above STT_MAX_NO_SPEECH_PROB.
+    stt_min_avg_logprob: float = -1.0
+    stt_max_no_speech_prob: float = Field(default=0.6, ge=0, le=1)
+
     # search (retrieval/search.py): total = w_text*text + w_vector*vector + w_recency*recency.
     # A frame without OCR text has text = 0 and still ranks by meaning and time.
     text_clip_model: str = "clip-ViT-B-32-multilingual-v1"  # folder under MODELS_DIR

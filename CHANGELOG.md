@@ -1,6 +1,24 @@
 # Changelog
 
-## 0.6.0 — unreleased (search and questions; part A: text questions)
+## 0.6.0 — unreleased (search and questions; part B: voice)
+
+- feat(assistant): voice questions — faster-whisper 1.2.1 (`WHISPER_MODEL` base | small, offline,
+  DEVICE honoured); `POST /api/questions` takes a multipart .m4a; the app's language is given to
+  Whisper when known, otherwise Whisper's detected language chooses the answer language. An
+  empty or unsure transcript gets "I didn't catch that" in the app's language without a model
+  call. The audio is decoded in memory and never stored.
+- feat(database): migration `0005` — `questions.stt`, `answers.client_latency`, intent `none`.
+- feat(api): `POST /api/questions/{answer_id}/timings` stores the phone's own timings.
+- feat(mobile): hold-to-talk "Ask a question" button (tap to start / tap to send with
+  VoiceOver), rising / falling tones, AAC mono 16 kHz recording, answer spoken with expo-speech
+  in its language, silent-switch safe, speaker not earpiece; question language setting; phone
+  timings shown and sent.
+- feat(dashboard): voice details and phone timings in the question history.
+- scripts: `ask_voice.py` (Whisper timing; the server chain with real clips).
+- Measured (office CPU): Whisper base 0.83 s, small 2.46 s per clip; server chain with base
+  and Gemini 2.9 s idle, 4.8 s while streaming (median). `docs/technical/voice.md`.
+
+### part A: text questions
 
 - feat(retrieval): `clip-ViT-B-32-multilingual-v1` text encoder (539 MB, same vector space as the
   stored CLIP image embeddings, English and French); `GET /api/frames/search` ranks visible frames

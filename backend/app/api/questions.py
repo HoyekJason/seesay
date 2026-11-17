@@ -1,7 +1,15 @@
-"""Questions (text for now; voice in the next part).
+"""Questions, by text or by voice.
 
-POST /api/questions          {"text", "session_id"?, "lang"?} -> the spoken answer and its sources
-GET  /api/questions/history  newest first, with each answer's source frames and step timings
+POST /api/questions                     JSON {"text", "session_id"?, "lang"?}
+                                        or multipart: audio (.m4a), session_id?, lang?, app_lang?
+                                        -> the spoken answer, its sources and step timings
+POST /api/questions/{answer_id}/timings the phone's own timings for that answer
+GET  /api/questions/history             newest first, with source frames and step timings
+
+Voice: `lang` is the question's language when the app knows it (given to Whisper); without it
+Whisper detects the language and that language is used for the answer. `app_lang` is the
+language of "I didn't catch that" (empty or too unsure transcript, no model call).
+The audio is read into memory, transcribed and dropped; it is never stored.
 """
 
 from datetime import UTC, datetime
@@ -9,11 +17,19 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import UploadFile
 
 from app.api.deps import get_db
-from app.assistant.service import AskResult, QuestionService, SessionNotFoundError
+from app.assistant.service import (
+    AskResult,
+    QuestionService,
+    SessionNotFoundError,
+    SpeechUnavailableError,
+    Timer,
+)
+from app.assistant.stt import AudioError
 from app.core.config import Settings, get_settings
 from app.database.repositories import questions as repo
 
@@ -24,6 +40,25 @@ class QuestionIn(BaseModel):
     text: str = Field(min_length=1)
     session_id: UUID | None = None
     lang: Literal["en", "fr"] | None = None  # detected from the text when not given
+
+
+class VoiceFields(BaseModel):
+    session_id: UUID | None = None
+    lang: Literal["en", "fr"] | None = None  # given to Whisper; detected when missing
+    app_lang: Literal["en", "fr"] | None = None  # for "I didn't catch that"
+
+
+class ClientTimings(BaseModel):
+    """Measured on the phone, in ms. Every field is optional; unknown fields are refused."""
+
+    model_config = {"extra": "forbid"}
+
+    stop_to_file_ms: float | None = Field(default=None, ge=0, le=120_000)  # recording stop → file
+    upload_ms: float | None = Field(default=None, ge=0, le=120_000)  # request sent → answer back
+    response_to_speech_ms: float | None = Field(default=None, ge=0, le=120_000)
+    speech_ms: float | None = Field(default=None, ge=0, le=120_000)  # how long it spoke
+    stop_to_speech_ms: float | None = Field(default=None, ge=0, le=120_000)  # the whole wait
+    audio_bytes: int | None = Field(default=None, ge=0, le=50_000_000)
 
 
 class SourceOut(BaseModel):
@@ -42,7 +77,7 @@ class AnswerOut(BaseModel):
     answer_id: UUID
     question: str
     language: str
-    intent: Literal["now", "past"]
+    intent: Literal["now", "past", "none"]  # none: not understood
     route_keyword: str | None
     answer: str
     uncertain: bool
@@ -53,6 +88,9 @@ class AnswerOut(BaseModel):
     asked_at: datetime
     sources: list[SourceOut]
     latency_ms: dict[str, float]
+    input: Literal["text", "voice"] = "text"
+    stt: dict | None = None  # voice: model, language, confidence, audio length
+    client_latency_ms: dict[str, float] | None = None  # the phone's timings, when sent
 
 
 class History(BaseModel):
@@ -99,15 +137,24 @@ def answer_out(result: AskResult) -> AnswerOut:
             for s in result.sources
         ],
         latency_ms=result.latency_ms,
+        input=result.input_kind,  # type: ignore[arg-type]
+        stt=result.stt,
     )
 
 
 @router.post("", response_model=AnswerOut)
 async def ask_question(
-    body: QuestionIn,
+    request: Request,
     service: Annotated[QuestionService, Depends(get_question_service)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AnswerOut:
+    """JSON text question, or a multipart voice question (field `audio`)."""
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        return await _ask_voice(request, service, settings)
+    try:
+        body = QuestionIn.model_validate(await request.json())
+    except (ValueError, ValidationError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _first_error(exc)) from exc
     text = " ".join(body.text.split())
     if not text:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The question is empty")
@@ -121,6 +168,65 @@ async def ask_question(
     except SessionNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found") from exc
     return answer_out(result)
+
+
+async def _ask_voice(request: Request, service: QuestionService, settings: Settings) -> AnswerOut:
+    timer = Timer()
+    limit = settings.question_max_audio_bytes
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit + 64 * 1024:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"Audio larger than {limit} bytes")
+    form = await request.form()
+    audio = form.get("audio")
+    if not isinstance(audio, UploadFile):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Missing audio file")
+    data = await audio.read(limit + 1)
+    await form.close()
+    if len(data) > limit:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, f"Audio larger than {limit} bytes")
+    try:
+        fields = VoiceFields.model_validate(
+            {k: v for k, v in form.items() if k != "audio" and isinstance(v, str) and v}
+        )
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, _first_error(exc)) from exc
+    timer.lap("upload_read")
+    try:
+        result = await service.ask_voice(
+            data,
+            session_id=fields.session_id,
+            language=fields.lang,
+            app_language=fields.app_lang,
+            timer=timer,
+        )
+    except SessionNotFoundError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found") from exc
+    except AudioError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    except SpeechUnavailableError as exc:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Speech-to-text model not loaded"
+        ) from exc
+    return answer_out(result)
+
+
+@router.post("/{answer_id}/timings", status_code=status.HTTP_204_NO_CONTENT)
+async def save_client_timings(
+    answer_id: UUID,
+    body: ClientTimings,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """The phone reports how long its own steps took (recording stop → speech start)."""
+    if not await repo.set_client_latency(db, answer_id, body.model_dump(exclude_none=True)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Answer not found")
+
+
+def _first_error(exc: Exception) -> str:
+    if isinstance(exc, ValidationError):
+        error = exc.errors()[0]
+        where = ".".join(str(part) for part in error.get("loc", ()))
+        return f"{where}: {error.get('msg')}" if where else str(error.get("msg"))
+    return 'Body must be JSON: {"text": ...}'
 
 
 @router.get("/history", response_model=History)
@@ -168,6 +274,9 @@ async def question_history(
                     for s in sources
                 ],
                 latency_ms=answer.latency,
+                input=question.input,  # type: ignore[arg-type]
+                stt=question.stt,
+                client_latency_ms=answer.client_latency,
             )
         )
     return History(items=items, total=total, limit=limit, offset=offset)

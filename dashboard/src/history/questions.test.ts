@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   askQuestion,
+  describeClient,
   describeLatency,
   describeSource,
+  describeVoice,
   fetchHistory,
   mergeAnswers,
   statusLabel,
@@ -102,5 +104,21 @@ describe('API client', () => {
         status: 422,
       })) as typeof fetch
     await expect(askQuestion('x', tooLong)).rejects.toThrow('longer than 500')
+  })
+})
+
+describe('voice questions', () => {
+  it('describes what Whisper heard and the phone timings', () => {
+    const voice = {
+      ...item('v', '2026-11-17T10:00:00Z'),
+      input: 'voice' as const,
+      stt: { model: 'base', language: 'fr', language_given: false, language_probability: 0.991, audio_s: 2.44 },
+    }
+    expect(describeVoice(voice)).toBe('voice · Whisper base · fr detected (0.99) · 2.4 s of audio')
+    expect(describeVoice(item('t', '2026-11-17T10:00:00Z'))).toBeNull()
+    expect(describeClient({ stop_to_speech_ms: 3420, upload_ms: 2910 })).toBe(
+      'phone: answer heard 3.4 s after release (round trip 2.9 s)',
+    )
+    expect(describeClient(null)).toBeNull()
   })
 })

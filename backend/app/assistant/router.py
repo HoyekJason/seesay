@@ -11,7 +11,7 @@ from typing import Literal
 
 from app.assistant.language import normalise
 
-Intent = Literal["now", "past"]
+Intent = Literal["now", "past", "none"]  # none: not understood, so not routed
 
 # Longest phrases first, so the reported keyword is the most specific one.
 PAST_KEYWORDS: tuple[str, ...] = (

@@ -6,6 +6,10 @@
     past  search over stored frames (text + meaning + recency); the top hits, at most
           ASSISTANT_MAX_IMAGES images. No hit -> "I haven't seen anything like that" (no call).
 
+Voice questions (`ask_voice`) are transcribed first (faster-whisper, assistant/stt.py). An
+empty or too unsure transcript gets "I didn't catch that" in the app's language — no routing,
+no model call. Otherwise the transcript is asked like a text question, in Whisper's language.
+
 Every answer — the model's and each fixed sentence — goes through the safety filter
 (`assistant/safety.py`). Each step's time is stored with the answer (`answers.latency`, ms).
 Heavy work (text embedding, JPEG encoding, reading stored images) runs in threads, never on
@@ -31,6 +35,7 @@ from app.assistant.prompts import fixed
 from app.assistant.quota import GeminiQuota
 from app.assistant.router import Route, route
 from app.assistant.safety import filter_answer
+from app.assistant.stt import Transcriber, Transcript
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.models import Answer, Frame, Question
@@ -47,6 +52,10 @@ STEPS = ("language", "route", "embed", "search", "frames", "quota", "model", "sa
 
 class SessionNotFoundError(LookupError):
     pass
+
+
+class SpeechUnavailableError(RuntimeError):
+    """No speech-to-text model is loaded."""
 
 
 @dataclass(slots=True)
@@ -92,6 +101,8 @@ class AskResult:
     sources: list[SourceOut]
     latency_ms: dict[str, float]
     asked_at: datetime
+    input_kind: str = "text"
+    stt: dict | None = None
 
 
 class QuestionService:
@@ -105,6 +116,7 @@ class QuestionService:
         provider: VisionLLM,
         quota: GeminiQuota | None,
         bus: EventBus,
+        transcriber: Transcriber | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -114,6 +126,7 @@ class QuestionService:
         self._provider = provider
         self._quota = quota
         self._bus = bus
+        self._transcriber = transcriber
 
     async def ask(
         self,
@@ -123,14 +136,15 @@ class QuestionService:
         language: Language | None = None,
         input_kind: str = "text",
         extra_latency: dict[str, float] | None = None,
+        timer: Timer | None = None,
+        stt: dict | None = None,
+        asked_at: datetime | None = None,
     ) -> AskResult:
-        timer = Timer()
-        asked_at = datetime.now(UTC)
+        timer = timer or Timer()
+        asked_at = asked_at or datetime.now(UTC)
         text = " ".join(text.split())
-        if session_id is not None:
-            async with self._sessions() as db:
-                if not await repo.session_exists(db, session_id):
-                    raise SessionNotFoundError(str(session_id))
+        if session_id is not None and stt is None:  # voice: checked before transcribing
+            await self._check_session(session_id)
         lang: Language = language or detect_language(text)
         timer.lap("language")
         decided = route(text)
@@ -176,7 +190,17 @@ class QuestionService:
             evidence=evidence,
             timer=timer,
             extra_latency=extra_latency or {},
+            stt=stt,
         )
+        self._publish(result)
+        return result
+
+    async def _check_session(self, session_id: UUID) -> None:
+        async with self._sessions() as db:
+            if not await repo.session_exists(db, session_id):
+                raise SessionNotFoundError(str(session_id))
+
+    def _publish(self, result: "AskResult") -> None:
         self._bus.publish(
             "question.answered",
             question_id=str(result.question_id),
@@ -186,6 +210,79 @@ class QuestionService:
             uncertain=result.uncertain,
             total_ms=result.latency_ms.get("total"),
         )
+
+    async def ask_voice(
+        self,
+        audio: bytes,
+        *,
+        session_id: UUID | None = None,
+        language: Language | None = None,
+        app_language: Language | None = None,
+        timer: Timer | None = None,
+    ) -> AskResult:
+        """Transcribe, then answer like a text question. `language`: the question's language
+        when the app knows it (given to Whisper); otherwise Whisper's detected language is used.
+        `app_language`: the language of "I didn't catch that"."""
+        if self._transcriber is None:
+            raise SpeechUnavailableError("no speech-to-text model loaded")
+        timer = timer or Timer()
+        asked_at = datetime.now(UTC)
+        if session_id is not None:
+            await self._check_session(session_id)
+        timer.lap("checks")
+        transcript: Transcript = await asyncio.to_thread(
+            self._transcriber.transcribe, audio, language
+        )  # AudioError propagates: the API answers 422
+        timer.lap("stt")  # decoding + transcription: split into the two parts
+        whole = timer.steps["stt"]
+        timer.steps["stt_decode"] = min(transcript.decode_ms, whole)
+        timer.steps["stt"] = round(whole - timer.steps["stt_decode"], 2)
+        stt = {
+            "model": self._transcriber.model_name,
+            "text": transcript.text,
+            "language": transcript.language,
+            "language_given": transcript.language_given,
+            "language_probability": transcript.language_probability,
+            "avg_logprob": transcript.avg_logprob,
+            "no_speech_prob": transcript.no_speech_prob,
+            "audio_s": transcript.audio_s,
+            "transcribe_ms": transcript.transcribe_ms,
+        }
+        settings = self._settings
+        if transcript.understood(settings.stt_min_avg_logprob, settings.stt_max_no_speech_prob):
+            return await self.ask(
+                transcript.text,
+                session_id=session_id,
+                language=transcript.language,  # type: ignore[arg-type]
+                input_kind="voice",
+                timer=timer,
+                stt=stt,
+                asked_at=asked_at,
+            )
+        # Empty or too unsure: no routing, no model call.
+        lang: Language = app_language or language or "en"
+        safe = filter_answer(fixed("not_understood", lang), lang)
+        timer.lap("safety")
+        result = await self._store(
+            text=transcript.text,
+            lang=lang,
+            decided=Route("none", None),
+            session_id=session_id,
+            input_kind="voice",
+            asked_at=asked_at,
+            spoken=safe.text,
+            model_text=None,
+            uncertain=True,
+            status="not_understood",
+            llm=None,
+            requested_at=None,
+            safety_rewritten=safe.rewritten,
+            evidence=[],
+            timer=timer,
+            extra_latency={},
+            stt=stt,
+        )
+        self._publish(result)
         return result
 
     # ------------------------------------------------------------------ evidence
@@ -332,6 +429,7 @@ class QuestionService:
         evidence: list[Evidence],
         timer: Timer,
         extra_latency: dict[str, float],
+        stt: dict | None = None,
     ) -> AskResult:
         question = Question(
             id=uuid.uuid4(),
@@ -342,6 +440,7 @@ class QuestionService:
             route_keyword=decided.keyword,
             input=input_kind,
             asked_at=asked_at,
+            stt=stt,
         )
         sources = [
             repo.NewSource(
@@ -407,6 +506,8 @@ class QuestionService:
             ],
             latency_ms=latency,
             asked_at=asked_at,
+            input_kind=input_kind,
+            stt=stt,
         )
 
 

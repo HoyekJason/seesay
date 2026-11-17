@@ -8,7 +8,20 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { BigButton } from '../components/BigButton'
 import { announce, cue } from '../lib/cues'
 import { authHeaders, parseServerAddress } from '../lib/server'
-import { DEFAULT_SETTINGS, loadPictureSizes, loadSettings, saveSettings, type Settings } from '../lib/settings'
+import {
+  DEFAULT_SETTINGS,
+  loadPictureSizes,
+  loadSettings,
+  saveSettings,
+  type QuestionLanguage,
+  type Settings,
+} from '../lib/settings'
+
+const LANGUAGES: [QuestionLanguage, string][] = [
+  ['auto', 'Detect'],
+  ['en', 'English'],
+  ['fr', 'Français'],
+]
 import { colors, sizes } from '../lib/theme'
 
 // Used only until the camera has reported its own sizes (after the main screen opened once).
@@ -183,6 +196,23 @@ export default function SettingsScreen() {
               color={colors.panel}
               style={styles.option}
               onPress={() => update({ quality })}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.label} accessibilityRole="header">
+          Question language
+        </Text>
+        <View style={styles.options}>
+          {LANGUAGES.map(([value, label]) => (
+            <BigButton
+              key={value}
+              label={label}
+              hint={value === 'auto' ? 'The server recognises English or French' : undefined}
+              selected={settings.questionLanguage === value}
+              color={colors.panel}
+              style={styles.option}
+              onPress={() => update({ questionLanguage: value })}
             />
           ))}
         </View>

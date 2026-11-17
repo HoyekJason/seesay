@@ -205,3 +205,40 @@ def load_text_embedder(settings: Settings) -> tuple[TextEmbedder | None, str | N
     finally:
         _cap_threads(settings.processing_threads)
     return embedder, None
+
+
+def load_transcriber(settings: Settings):  # -> tuple[Transcriber | None, str | None]
+    """Blocking (seconds). faster-whisper for voice questions; (None, error) when the model is
+    missing — voice questions then get "I can't understand audio right now" (503)."""
+    model_dir = REPO_ROOT / settings.models_dir / f"faster-whisper-{settings.whisper_model}"
+    try:
+        from app.assistant.stt import WhisperTranscriber
+
+        transcriber = WhisperTranscriber(
+            model_dir,
+            settings.whisper_model,
+            settings.device,
+            settings.stt_threads,
+            settings.stt_beam_size,
+            settings.question_max_audio_s,
+        )
+        _warm_up_transcriber(transcriber)
+    except Exception as exc:
+        logger.warning("model whisper not loaded — voice questions are refused: %s", exc)
+        return None, f"{type(exc).__name__}: {exc}"
+    finally:
+        _cap_threads(settings.processing_threads)
+    return transcriber, None
+
+
+def _warm_up_transcriber(transcriber) -> None:
+    import io
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16_000)
+        out.writeframes(bytes(2 * 16_000))  # one second of silence (16-bit zeros)
+    transcriber.transcribe(buffer.getvalue(), "en")

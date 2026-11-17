@@ -1,0 +1,173 @@
+// Voice questions: record with expo-audio (AAC in .m4a, mono, 16 kHz, 32 kbit/s — small and
+// exactly what Whisper needs), send to POST /api/questions as multipart, speak the answer with
+// expo-speech in the answer's language, then report the phone's own timings
+// (POST /api/questions/{answer_id}/timings) so the whole chain can be measured.
+//
+// The audio file is only sent to our own server; the app does not keep it.
+import { AudioQuality, IOSOutputFormat, type RecordingOptions } from 'expo-audio'
+import { authHeaders, type ServerUrls } from './server'
+import type { QuestionLanguage } from './settings'
+
+export const RECORDING_OPTIONS: RecordingOptions = {
+  extension: '.m4a',
+  sampleRate: 16000,
+  numberOfChannels: 1,
+  bitRate: 32000,
+  android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
+  ios: {
+    outputFormat: IOSOutputFormat.MPEG4AAC,
+    audioQuality: AudioQuality.MEDIUM,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
+}
+
+/** Shorter than this: a slip of the finger, not a question. Nothing is sent. */
+export const MIN_RECORDING_MS = 400
+/** The server refuses longer audio (QUESTION_MAX_AUDIO_S). */
+export const MAX_RECORDING_MS = 30_000
+
+export interface AnswerResponse {
+  answer_id: string
+  question: string
+  language: string
+  intent: 'now' | 'past' | 'none'
+  answer: string
+  uncertain: boolean
+  status: string
+  latency_ms: Record<string, number>
+}
+
+/** BCP 47 voice for expo-speech. */
+export function speechLanguage(language: string): string {
+  return language === 'fr' ? 'fr-FR' : 'en-US'
+}
+
+/** Language of the app's own messages ("I didn't catch that") — English unless set to French. */
+export function appLanguage(setting: QuestionLanguage): 'en' | 'fr' {
+  return setting === 'fr' ? 'fr' : 'en'
+}
+
+const MESSAGES = {
+  en: {
+    listening: 'Listening.',
+    tooShort: 'Hold the button while you speak.',
+    sending: 'Sending your question.',
+    failed: 'The question could not be sent.',
+    noServer: 'Set the server address in Settings first.',
+    noMic: 'The app needs the microphone to hear your question.',
+  },
+  fr: {
+    listening: 'Je vous écoute.',
+    tooShort: 'Gardez le bouton appuyé pendant que vous parlez.',
+    sending: 'J’envoie votre question.',
+    failed: 'La question n’a pas pu être envoyée.',
+    noServer: 'Indiquez d’abord l’adresse du serveur dans les réglages.',
+    noMic: 'L’application a besoin du micro pour entendre votre question.',
+  },
+} as const
+
+export type MessageKey = keyof (typeof MESSAGES)['en']
+
+export function message(key: MessageKey, language: 'en' | 'fr'): string {
+  return MESSAGES[language][key]
+}
+
+export interface QuestionFields {
+  uri: string
+  sessionId: string | null
+  language: QuestionLanguage
+}
+
+/** The multipart body: the recording plus the language hints. */
+export function questionForm(fields: QuestionFields): FormData {
+  const form = new FormData()
+  // React Native's FormData sends a local file from {uri, name, type}.
+  form.append('audio', { uri: fields.uri, name: 'question.m4a', type: 'audio/mp4' } as unknown as Blob)
+  if (fields.sessionId) form.append('session_id', fields.sessionId)
+  if (fields.language !== 'auto') form.append('lang', fields.language) // else Whisper detects
+  form.append('app_lang', appLanguage(fields.language))
+  return form
+}
+
+export async function askByVoice(
+  urls: ServerUrls,
+  token: string,
+  fields: QuestionFields,
+  fetchImpl: typeof fetch = fetch,
+): Promise<AnswerResponse> {
+  const response = await fetchImpl(`${urls.http}/api/questions`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', ...authHeaders(token) },
+    body: questionForm(fields),
+  })
+  if (!response.ok) {
+    let detail = `server answered ${response.status}`
+    try {
+      const body = (await response.json()) as { detail?: unknown }
+      if (typeof body.detail === 'string') detail = body.detail
+    } catch {
+      // not JSON
+    }
+    throw new Error(detail)
+  }
+  return (await response.json()) as AnswerResponse
+}
+
+/** Moments on the phone (Date.now() values) for one question. */
+export interface Marks {
+  stopPressed: number
+  fileReady?: number
+  requestSent?: number
+  responseReceived?: number
+  speechStarted?: number
+  speechDone?: number
+  audioBytes?: number
+}
+
+export interface ClientTimings {
+  stop_to_file_ms?: number
+  upload_ms?: number
+  response_to_speech_ms?: number
+  speech_ms?: number
+  stop_to_speech_ms?: number
+  audio_bytes?: number
+}
+
+const gap = (from?: number, to?: number): number | undefined =>
+  from !== undefined && to !== undefined && to >= from ? to - from : undefined
+
+/** What the phone measured: from releasing the button to hearing the answer. */
+export function clientTimings(marks: Marks): ClientTimings {
+  const timings: ClientTimings = {
+    stop_to_file_ms: gap(marks.stopPressed, marks.fileReady),
+    upload_ms: gap(marks.requestSent, marks.responseReceived),
+    response_to_speech_ms: gap(marks.responseReceived, marks.speechStarted),
+    speech_ms: gap(marks.speechStarted, marks.speechDone),
+    stop_to_speech_ms: gap(marks.stopPressed, marks.speechStarted),
+    audio_bytes: marks.audioBytes,
+  }
+  return Object.fromEntries(Object.entries(timings).filter(([, v]) => v !== undefined)) as ClientTimings
+}
+
+/** One line for the screen: "answer heard 3.4 s after release (upload + server 2.9 s)". */
+export function describeTimings(timings: ClientTimings): string {
+  const s = (ms?: number) => (ms === undefined ? '?' : (ms / 1000).toFixed(1))
+  return `answer heard ${s(timings.stop_to_speech_ms)} s after release (server round trip ${s(timings.upload_ms)} s)`
+}
+
+export async function sendTimings(
+  urls: ServerUrls,
+  token: string,
+  answerId: string,
+  timings: ClientTimings,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  await fetchImpl(`${urls.http}/api/questions/${answerId}/timings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+    body: JSON.stringify(timings),
+  })
+}

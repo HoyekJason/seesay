@@ -181,12 +181,14 @@ def app_world(settings: Settings) -> Iterator[tuple[TestClient, World]]:
             client.portal.call(_cleanup, app, world)
 
 
-def use_service(client: TestClient, world: World, provider, *, streams=None, quota=None):
+def use_service(
+    client: TestClient, world: World, provider, *, streams=None, quota=None, transcriber=None
+):
     app = client.app
     settings = app.state.questions._settings
     service = QuestionService(
         settings, app.state.session_factory, world.storage, streams or FakeStreams(),
-        FakeTextEmbedder(), provider, quota, app.state.bus,
+        FakeTextEmbedder(), provider, quota, app.state.bus, transcriber,
     )  # fmt: skip
     app.state.questions = service
     return service

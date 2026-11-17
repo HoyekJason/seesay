@@ -106,3 +106,34 @@ should arrive uncropped — this test confirms it.
 4. Start sound and Haptic tap — heard / felt?
 
 **G. VoiceOver** — turn VoiceOver on, cover the screen, and start and stop the stream.
+
+## Voice questions test guide (iPhone, 0.6.0) — section H
+
+Backend with `WHISPER_MODEL=base` (recommended on the office PC) and `VISION_PROVIDER=gemini`;
+the dashboard open on the Questions panel. Each spoken question is one Gemini request (it
+counts in `gemini_requests_today`; this guide uses about 12).
+
+**H. Asking by voice**
+1. Settings → Question language: **Detect**. Save. Start streaming.
+2. Hold **Ask a question**, say "What is in front of me?", release. Expected: a rising tone when
+   pressed, a falling tone when released, then the answer spoken in English. The details line
+   shows "answer heard X s after release". Note X. Goal: about 5 s.
+3. Turn to the wall quote, wait 10 s, turn away, then ask "What was written on the wall
+   earlier?". Expected: the answer says what was written and how long ago.
+4. Same two in French: "Qu'est-ce qu'il y a devant moi ?" and "Qu'est-ce qui était écrit sur
+   le mur tout à l'heure ?". Expected: answers spoken in French. Note X for each.
+5. Settings → Question language: **English**, ask question 2 again. Note X (it should be about
+   0.7 s shorter than with Detect).
+6. Hold the button for 2 s without speaking. Expected: "I didn't catch that. Please ask again."
+7. Tap the button very briefly. Expected: "Hold the button while you speak." (nothing sent).
+8. Ring/silent switch on silent, ask again. Expected: the answer is heard, from the speaker
+   (not the earpiece).
+9. While an answer is being spoken, hold the button again. Expected: the answer stops and the
+   new question is recorded.
+10. VoiceOver on: double-tap the button (label "Ask a question") → listening; double-tap again
+    (label "Send question") → the question is sent and answered.
+11. Dashboard → Questions: each question shows "voice · Whisper base · en detected (…)" and
+    "phone: answer heard X s after release (round trip Y s)".
+
+Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
+heard), and whether the answer was heard on silent and through the speaker.

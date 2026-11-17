@@ -1,0 +1,179 @@
+# Voice questions — technical notes (0.6.0, part B)
+
+Diagrams: [../diagrams/voice.md](../diagrams/voice.md) · questions, search, Gemini and the
+safety filter: [assistant.md](assistant.md)
+
+The user holds the big "Ask a question" button, speaks, releases. The phone sends the recording
+to the server, which transcribes it with faster-whisper and answers it like a text question;
+the phone speaks the answer. **Goal: the answer is heard within about 5 s of releasing the
+button.**
+
+## Components
+
+| Where | File | What |
+|---|---|---|
+| backend | `app/assistant/stt.py` | `WhisperTranscriber`: decode in memory, transcribe, confidence |
+| backend | `app/assistant/service.py` | `ask_voice`: transcribe → "didn't catch that" or the normal flow |
+| backend | `app/api/questions.py` | multipart `POST /api/questions`; `POST /api/questions/{id}/timings` |
+| backend | migration `0005` | `questions.stt`, `answers.client_latency`, intent `none` |
+| backend | `scripts/ask_voice.py` | Whisper timing (`stt`), the server chain (`ask`) |
+| phone | `src/components/TalkButton.tsx` | hold-to-talk (tap-tap with VoiceOver), cues, speech |
+| phone | `src/lib/voice.ts` | recording format, upload, phone timings |
+| dashboard | `src/history/` | "voice · Whisper base · en given · 2.4 s of audio", phone timings |
+
+## Speech-to-text (faster-whisper 1.2.1, CTranslate2)
+
+- `WHISPER_MODEL` = `base` or `small` (`faster-whisper-<name>` under `models/weights`, MIT,
+  huggingface.co/Systran, fetched by `download_models.py`: base 145 MB, small 484 MB). Fully
+  offline; int8 on the CPU, float16 with `DEVICE=cuda`; `STT_THREADS` (4) threads; greedy
+  decoding (`STT_BEAM_SIZE=1`); voice-activity filter on (drops silence around the question).
+- Audio: .m4a/AAC from expo-audio (or anything PyAV reads), decoded **in memory** and dropped
+  after transcription — never written. Max `QUESTION_MAX_AUDIO_BYTES` (2 MB, 413 above) and
+  `QUESTION_MAX_AUDIO_S` (30 s, 422 above).
+- **Language:** if the app sends `lang` (the user chose English or French), it is given to
+  Whisper. Otherwise Whisper detects it; if it detects a language other than English or French,
+  the more likely of the two is chosen and the audio is transcribed again in it. The language
+  used (given or detected) chooses the answer's language.
+- **"I didn't catch that":** when the transcript is empty, its mean token log-probability is
+  below `STT_MIN_AVG_LOGPROB` (−1.0) or Whisper's no-speech probability is above
+  `STT_MAX_NO_SPEECH_PROB` (0.6), the answer is "I didn't catch that. Please ask again." /
+  "Je n'ai pas compris. Pouvez-vous répéter ?" in the **app's language** (`app_lang`: English
+  unless the user chose French) — no routing, no search, no Gemini call. Stored with
+  `intent = none`, `status = not_understood`. Room noise gives this in about 0.3 s.
+- What is stored per question (`questions.stt`): model, the transcript, language, given or
+  detected (+ probability), mean log-probability, no-speech probability, audio length,
+  transcription ms. Never the audio.
+- One transcription at a time (lock); it runs in a worker thread, never on the event loop.
+  Loaded once at startup (`models_loaded.whisper`); without a model, voice questions get 503.
+
+## API
+
+```
+POST /api/questions  multipart/form-data
+     audio      the recording (.m4a)              required, ≤ 2 MB, ≤ 30 s
+     session_id the stream's session              optional (404 if unknown)
+     lang       en | fr                           optional: given to Whisper, else detected
+     app_lang   en | fr                           optional: language of "I didn't catch that"
+  -> same answer object as a text question, plus input = "voice" and stt {...};
+     latency_ms adds upload_read, stt_decode, stt
+POST /api/questions/{answer_id}/timings   JSON, all optional, ms (204; 404 unknown; 422 extra field)
+     stop_to_file_ms, upload_ms, response_to_speech_ms, speech_ms, stop_to_speech_ms, audio_bytes
+```
+
+The JSON text question is unchanged. The access token (Bearer header) applies to both.
+
+## Phone (Expo Go)
+
+- **Hold to talk:** the big "Ask a question" button (160 pt high; Start/Stop is now 110 pt).
+  Press → rising tone, recording starts. Release → falling tone, the question is sent. Under
+  0.4 s is treated as a slip ("Hold the button while you speak"); recording stops by itself at
+  30 s.
+- **VoiceOver:** a hold gesture is unreliable with VoiceOver, so while a screen reader runs the
+  same button works as tap to start, tap again to send; label and hint change with the state
+  ("Ask a question" / "Send question"). "Listening" is shown but not announced — it would be
+  recorded.
+- **Recording format:** AAC in .m4a, mono, 16 kHz, 32 kbit/s — what Whisper uses, 7–10 kB for a
+  2–3 s question.
+- **Audio session:** `allowsRecording: true` while recording, then **back to false before
+  speaking** — while recording is allowed iOS routes playback to the earpiece.
+  `playsInSilentMode: true` throughout, so the answer is heard with the silent switch on.
+- **Answer:** spoken with expo-speech in the answer's language (`en-US` / `fr-FR`); a new
+  question stops the current answer.
+- **Question language** (Settings): Detect (default) / English / Français. Detect costs about
+  0.7 s more on this PC (see below) — choose the language when it is known.
+- **Phone timings:** the app notes the moments (button released, file ready, request sent,
+  answer received, speech started, speech finished), shows "answer heard X s after release" and
+  sends them to `/timings` after the answer is spoken. They appear in the dashboard history.
+
+## Measurements (office PC, Nov 17; CPU only)
+
+Clips: 6 English questions × 2 Windows voices (David, Zira), converted to the app's format
+(AAC mono 16 kHz 32 kbit/s, 7–10 kB, 2.0–2.7 s), plus 2 s of room noise. No French voice is
+installed on this PC, so **French is not measured here** — the iPhone test covers it.
+
+### Whisper alone (no other load; 3 runs per clip, 4 threads, greedy)
+
+| Model | Language given | Language detected | Words recognised | Load |
+|---|---|---|---|---|
+| base | **0.83 s** (p95 0.91) — 0.34 s per s of audio | 1.55 s (p95 1.58) | 12/12 clips, 100 % | 0.8 s |
+| small | 2.46 s (p95 2.68) — 1.02 s per s of audio | 4.73 s (p95 4.86) | 12/12 clips, 100 % | 1.6 s |
+
+Room noise: "not understood" with both (no text). Detection costs a second pass here
+(+0.7 s base, +2.3 s small).
+
+### The server chain, upload received → answer returned (Whisper base, language given)
+
+| Run | Whisper | Gemini | Everything else | Total median / p95 | n |
+|---|---|---|---|---|---|
+| mock, frames streaming | 1.60 s | — | 0.3 s | **1.9 / 2.6 s** | 13 |
+| Gemini, frames streaming (run 1) | 1.36 s | 6.2 / 10.0 s | 0.4 s | 7.0 / 12.0 s | 13 |
+| Gemini, no stream | 0.65 s | 2.0 / 2.2 s | 0.3 s | **2.9 / 3.2 s** | 4 |
+| Gemini, frames streaming (run 2) | 1.26 s | 3.1 / 7.5 s | 0.4 s | 4.8 / 9.3 s | 4 |
+
+"Everything else" = decoding (0.28 s under load), embedding 70–80 ms (past only), search
+10–20 ms, frames 20–50 ms, quota 15 ms, safety < 1 ms, store 15–25 ms. In run 1, 2 of 12
+Gemini calls hit the 10 s timeout ("I can't answer right now"). Gemini answered the target
+questions correctly (e.g. "About 3 minutes ago, the sign on the wall read 'akes time., like el
+Spolsky'" — the wall quote, partly outside the frame).
+
+**Why the streaming runs are slower:** with frames streaming, the live blur, the storage
+pipeline and OCR share the CPU: Whisper takes about twice as long (0.65 → 1.3 s). Gemini was
+also slower, but the backend stayed responsive (an in-memory request: 3 ms idle, 4–10 ms while
+streaming), so part of Gemini's spread is Google's own latency (1.6–3.2 s for six direct
+calls, 10 s timeouts in another run). Two settings were tried on six direct calls and do not
+help: minimal "thinking" (this model uses no thinking tokens anyway) and 768 px images (the
+token count per image does not change).
+
+Gemini requests used for this report: 26 (12 + 6 + 4 + 4), plus 4 in part A. Each counts in
+`gemini_requests_today`.
+
+### The whole chain, button released → answer heard (estimate)
+
+| Step | Idle server | Server streaming | Measured where |
+|---|---|---|---|
+| recording stop → file ready | ~0.1 s | ~0.1 s | phone — to measure |
+| upload 7–10 kB + response over Wi-Fi | ~0.1 s | ~0.1 s | phone (round trip 25–33 ms per picture, Nov 16) |
+| Whisper base (language given) | 0.65 s | 1.3 s | server |
+| routing, search, safety, storage | 0.3 s | 0.4 s | server |
+| Gemini | 2.0 s (p95 2.2) | 3.1 s (p95 7.5) | server |
+| answer received → speech starts | ~0.2–0.5 s | ~0.2–0.5 s | phone — to measure |
+| **Total** | **≈ 3.4–3.7 s** | **≈ 5.2–5.5 s median, ~10 s at p95** | |
+
+The phone steps are estimates until the iPhone run; the app reports them (`/timings`).
+
+## Recommendation for this PC
+
+- **`WHISPER_MODEL=base`.** `small` alone takes 2.5 s (4.7 s with detection) of the 5 s budget
+  on this CPU; `base` takes 0.65–1.3 s and recognised every word of the clean English clips.
+  Not measured yet: real voices, French and street noise, where `small` is more accurate — check
+  with the iPhone test; on the GPU laptop `small` (or larger) is the better choice.
+- **Choose the question language in the app when it is known** (saves 0.7 s with base).
+- **The 5 s goal is met with an idle server (~3.5 s) and only at the median while streaming
+  (~5.3 s); Gemini's slow calls (7–10 s, and timeouts) miss it.** Not built, could help: pause
+  the OCR worker while a question is being answered (it is the biggest CPU user while
+  streaming); run the backend on the GPU laptop.
+
+## Tests
+
+- `tests/api/test_voice_db.py` (real PostgreSQL, fake Whisper): transcribed then answered; the
+  app's language passed to Whisper; detected French → French answer; empty / low-confidence /
+  no-speech → "I didn't catch that" in the app's language with no model call; 413, 422 (no
+  audio, bad language, undecodable audio), 503 without a model; phone timings stored and shown.
+- `tests/assistant/test_whisper_real.py`: the app's m4a format decodes in memory; empty,
+  non-audio and too-long audio refused; room noise is "not understood" with the real model.
+- Phone: `src/lib/voice.test.ts` — recording format, languages, the multipart fields, upload
+  with the token header, error message, timings.
+
+## How to verify on the iPhone (mobile/README.md, section H)
+
+1. Backend with `WHISPER_MODEL=base`; app Settings → Question language: Detect.
+2. Start streaming. Hold "Ask a question", say "What is in front of me?", release → rising
+   tone, falling tone, then the answer spoken in English; the details line shows "answer heard
+   X s after release".
+3. "What was written on the wall earlier?" → the answer says how long ago.
+4. Same two in French ("Qu'est-ce qu'il y a devant moi ?", "Qu'est-ce qui était écrit sur le
+   mur tout à l'heure ?") → answers spoken in French.
+5. Hold the button without speaking → "I didn't catch that".
+6. Silent switch on → the answer is still heard, through the speaker.
+7. VoiceOver on → double-tap to start, double-tap to send.
+8. Dashboard → Questions: each question with "voice · Whisper base · …" and the phone timings.

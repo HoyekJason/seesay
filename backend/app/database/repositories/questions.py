@@ -129,3 +129,11 @@ async def history(
         ):
             sources[source.answer_id].append(source)
     return [(q, a, sources[a.id]) for q, a in rows], total
+
+
+async def set_client_latency(db: AsyncSession, answer_id: UUID, timings: dict) -> bool:
+    answer = await db.get(Answer, answer_id)
+    if answer is None:
+        return False
+    answer.client_latency = timings
+    return True

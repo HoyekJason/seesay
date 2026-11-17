@@ -38,6 +38,10 @@ FIXED = {
         "en": "I'm not sure: I haven't seen anything matching that in the last {minutes} minutes.",
         "fr": "Je ne suis pas sûr : je n'ai rien vu de tel dans les {minutes} dernières minutes.",
     },
+    "not_understood": {
+        "en": "I didn't catch that. Please ask again.",
+        "fr": "Je n'ai pas compris. Pouvez-vous répéter ?",
+    },
     "provider_error": {
         "en": "I can't answer right now.",
         "fr": "Je ne peux pas répondre pour le moment.",

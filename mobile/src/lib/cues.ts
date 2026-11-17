@@ -8,12 +8,15 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 import * as Haptics from 'expo-haptics'
 import { AccessibilityInfo } from 'react-native'
 
-export type Cue = 'start' | 'stop' | 'error'
+/** listen: recording a question started; sent: recording stopped, question sent. */
+export type Cue = 'start' | 'stop' | 'error' | 'listen' | 'sent'
 
 const SOURCES: Record<Cue, number> = {
   start: require('../../assets/sounds/start.wav'),
   stop: require('../../assets/sounds/stop.wav'),
   error: require('../../assets/sounds/error.wav'),
+  listen: require('../../assets/sounds/listen.wav'),
+  sent: require('../../assets/sounds/sent.wav'),
 }
 
 const players: Partial<Record<Cue, AudioPlayer>> = {}
@@ -40,7 +43,7 @@ export function haptic(cue: Cue): void {
   const type =
     cue === 'error'
       ? Haptics.NotificationFeedbackType.Error
-      : cue === 'start'
+      : cue === 'start' || cue === 'listen'
         ? Haptics.NotificationFeedbackType.Success
         : Haptics.NotificationFeedbackType.Warning
   void Haptics.notificationAsync(type).catch(() => undefined)

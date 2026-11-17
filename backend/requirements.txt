@@ -1,7 +1,7 @@
 # Backend dependencies shared by every machine (Python 3.11), pinned to verified versions.
 # Do NOT install this file alone: install requirements-cpu.txt (dev PC) or requirements-gpu.txt
 # (NVIDIA laptop). They include this file and add torch + ultralytics from the right index.
-# Later ML packages (faster-whisper) are added by the module that first uses them.
+# Every ML package is pinned here (torch comes from the cpu/gpu file).
 
 # web
 fastapi==0.162.2
@@ -47,6 +47,9 @@ transformers==5.23.0
 
 # vision model (Gemini); question-text embeddings use sentence-transformers above
 google-genai==3.4.0
+
+# speech-to-text (voice questions); brings ctranslate2 and onnxruntime (voice activity)
+faster-whisper==1.2.1
 
 # system status
 psutil==7.2.2

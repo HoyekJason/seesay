@@ -14,7 +14,8 @@ export const colors = {
 
 export const sizes = {
   target: 64,
-  mainButton: 180,
+  mainButton: 160, // the question button
+  streamButton: 110, // Start / Stop
   text: 20,
   title: 26,
   radius: 16,

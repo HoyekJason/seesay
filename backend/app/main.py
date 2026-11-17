@@ -25,7 +25,12 @@ from app.core.logging import configure_logging
 from app.database.repositories.frames import DbFrameSink
 from app.database.repositories.questions import count_requests_since
 from app.database.session import create_engine, create_session_factory
-from app.processing.loader import load_detectors, load_enrichers, load_text_embedder
+from app.processing.loader import (
+    load_detectors,
+    load_enrichers,
+    load_text_embedder,
+    load_transcriber,
+)
 from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
@@ -58,10 +63,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         detectors = await asyncio.to_thread(load_detectors, settings)
         enrichers = await asyncio.to_thread(load_enrichers, settings)
         state.text_embedder, _ = await asyncio.to_thread(load_text_embedder, settings)
+        state.transcriber, _ = await asyncio.to_thread(load_transcriber, settings)
         state.models_loaded = {
             **detectors.loaded(),
             **enrichers.loaded(),
             "clip_text": state.text_embedder is not None,
+            "whisper": state.transcriber is not None,
         }
         state.analysis = AnalysisQueue(settings.analysis_workers, settings.analysis_queue_size)
         sink = DbFrameSink(state.session_factory)
@@ -113,6 +120,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.provider,
             state.quota,
             state.bus,
+            state.transcriber,
         )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status

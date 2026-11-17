@@ -97,7 +97,7 @@ still pictures over a WebSocket instead of a video track.
 iPhone (React Native app in Expo Go, Expo SDK 58)
  ├─ expo-camera: one still picture at a time (no shutter sound, no animation), ~2 per second
  ├─ JPEG over WebSocket ──────────► WS /ws/publish ──► still-picture track (memory only)
- ├─ voice question (m4a/AAC) ─────► POST /api/questions ──► spoken answer (expo-speech)   [later]
+ ├─ voice question (m4a/AAC) ─────► POST /api/questions ──► spoken answer (expo-speech)
  └─ settings: server address (LAN IP, hotspot IP or tunnel URL) + access token
 
 backend (FastAPI)
@@ -109,7 +109,7 @@ backend (FastAPI)
  processing/  quality, face blur + re-check, enhancement, objects (YOLO), OCR (EasyOCR)
  retrieval/   CLIP embeddings (images; multilingual text); text (pg_trgm) + vector (pgvector)
               + recency search
- assistant/   (faster-whisper →) language → keyword routing → evidence → quota → VisionLLM
+ assistant/   faster-whisper → language → keyword routing → evidence → quota → VisionLLM
               → safety filter → questions / answers / answer_sources
  storage/     S3 client (boto3) → SeaweedFS
  database/    SQLAlchemy 2 async + Alembic → PostgreSQL + pgvector
@@ -220,6 +220,9 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised) and
   `clip-ViT-B-32-multilingual-v1` (question text, same vector space, en + fr)
 - google-genai 3.4 (Gemini)
+- faster-whisper 1.2 (CTranslate2; `base` 145 MB and `small` 484 MB in `models/weights`);
+  measured on the office CPU: base 0.65–1.3 s per question, small 2.5 s — `base`
+  recommended there, `small` or larger on the GPU laptop (`docs/technical/voice.md`)
 - EasyOCR and CLIP honour `DEVICE` (cpu | cuda) and run fully offline from `models/weights/`
 - boto3 against the SeaweedFS S3 endpoint
 - Phone: Expo SDK 58 (React Native 0.88, React 19), Expo Router, TypeScript. Only modules
@@ -230,7 +233,6 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 
 Planned, not installed yet:
 
-- faster-whisper (`small` on CPU dev, larger on GPU laptop)
 - Tailwind + a component library for the dashboard (after the assistant module)
 
 Gemini model name is NOT hard-coded — read `GEMINI_MODEL` from env (pick a free-tier Flash model
@@ -356,7 +358,9 @@ GET  /api/frames/{id}              detail: the frame, the text read in it, its o
 GET  /api/frames/{id}/image        stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb        its thumbnail (no presigned S3 URLs are given to browsers)
 GET  /api/frames/search            q, from, to, object, session_id → top 5 with score parts
-POST /api/questions                JSON {text, session_id?, lang?} (multipart audio: part B)
+POST /api/questions                JSON {text, session_id?, lang?} or multipart
+                                   {audio .m4a, session_id?, lang?, app_lang?}
+POST /api/questions/{id}/timings   the phone's own timings for that answer
 GET  /api/questions/history        answers with their source frames and step timings
 GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depths, enrichment skipped
 GET  /api/system/config            sampling rate, thresholds, publish limits
@@ -410,7 +414,11 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
 - Haptics do not fire on iOS while the camera is active: the sound cue must work on its own.
 - `expo-speech` is silent when the ring/silent switch is on silent unless the audio mode allows
   playback in silent mode (to be confirmed on the device).
-- Recording produces `.m4a` (AAC); decode with PyAV before faster-whisper.
+- Voice questions: hold-to-talk (tap to start / tap to send with VoiceOver), AAC .m4a mono
+  16 kHz 32 kbit/s, rising / falling tone, `allowsRecording` switched off before the answer
+  is spoken (else iOS uses the earpiece), `playsInSilentMode` on. The server decodes the
+  audio in memory and never stores it. Empty or unsure transcript → "I didn't catch that"
+  in the app's language, no model call. Goal: answer heard within ~5 s of release.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -443,7 +451,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.6.0 (part A: text questions); all commits are local (Jason pushes).
+Version 0.6.0 (search, questions, voice); pushed to github.com/HoyekJason/seesay by Jason.
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the
@@ -471,5 +479,8 @@ Version 0.6.0 (part A: text questions); all commits are local (Jason pushes).
   the GPU laptop (`docs/technical/gpu-laptop.md`); other options in
   `docs/technical/keyframes.md`.
 - **Not verified yet:** OCR against a ground truth — `backend/tests/fixtures/scenes/` is empty.
-- **Not done yet (part B):** voice — faster-whisper, `POST /api/questions` with .m4a, the
-  app's hold-to-talk button and spoken answers; the per-step latency report (mock and Gemini).
+- **Voice (part B), built and measured on the PC, not yet on the iPhone:** faster-whisper,
+  `POST /api/questions` with .m4a, the app's hold-to-talk button and spoken answers, phone
+  timings. Server chain with Whisper base and Gemini: 2.9 s idle, 4.8 s while streaming
+  (median); Gemini has slow outliers (7–10 s, timeouts). French and real voices not
+  measured yet (no French voice on this PC) — `mobile/README.md` section H.

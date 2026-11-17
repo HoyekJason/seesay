@@ -27,11 +27,12 @@ export interface AnswerItem {
   answer_id: string
   question: string
   language: string
-  intent: 'now' | 'past'
+  /** none: a voice question that was not understood (nothing routed, no model call) */
+  intent: 'now' | 'past' | 'none'
   route_keyword: string | null
   answer: string
   uncertain: boolean
-  /** ok | no_live_frame | no_evidence | rate_limited | daily_limit | provider_error */
+  /** ok | no_live_frame | no_evidence | rate_limited | daily_limit | provider_error | not_understood */
   status: string
   provider: string
   model: string | null
@@ -39,6 +40,11 @@ export interface AnswerItem {
   asked_at: string
   sources: AnswerSource[]
   latency_ms: Record<string, number>
+  input?: 'text' | 'voice'
+  /** Voice: Whisper model, language (given or detected), confidence, audio length. */
+  stt?: { model?: string; language?: string; language_given?: boolean; language_probability?: number | null; avg_logprob?: number | null; audio_s?: number } | null
+  /** The phone's own timings, from releasing the button to hearing the answer. */
+  client_latency_ms?: Record<string, number> | null
 }
 
 export async function fetchHistory(limit = 20, fetchImpl: typeof fetch = fetch): Promise<AnswerItem[]> {
@@ -69,7 +75,7 @@ export function mergeAnswers(current: AnswerItem[], incoming: AnswerItem[]): Ans
   return [...byId.values()].sort((a, b) => b.asked_at.localeCompare(a.asked_at))
 }
 
-const STEP_ORDER = ['stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'safety', 'store']
+const STEP_ORDER = ['upload_read', 'stt_decode', 'stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'safety', 'store']
 
 /** "model 812 · search 14 · … = 905 ms": the steps that took time, in pipeline order. */
 export function describeLatency(latency: Record<string, number>): string {
@@ -101,6 +107,8 @@ export function statusLabel(status: string): string | null {
       return 'refused: daily limit'
     case 'provider_error':
       return 'model error'
+    case 'not_understood':
+      return 'not understood'
     default:
       return status
   }
@@ -122,4 +130,22 @@ export function describeSource(source: AnswerSource): string {
 export function formatAge(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)} s ago`
   return `${Math.round(seconds / 60)} min ago`
+}
+
+/** "voice · Whisper base · en detected (0.99) · 2.4 s of audio" */
+export function describeVoice(item: AnswerItem): string | null {
+  if (item.input !== 'voice' || !item.stt) return null
+  const stt = item.stt
+  const lang = stt.language
+    ? `${stt.language} ${stt.language_given ? 'given' : `detected${stt.language_probability ? ` (${stt.language_probability.toFixed(2)})` : ''}`}`
+    : ''
+  const audio = stt.audio_s === undefined ? '' : ` · ${stt.audio_s.toFixed(1)} s of audio`
+  return `voice · Whisper ${stt.model ?? '?'} · ${lang}${audio}`
+}
+
+/** "phone: answer heard 3.4 s after release (round trip 2.9 s)" */
+export function describeClient(latency: Record<string, number> | null | undefined): string | null {
+  if (!latency || latency.stop_to_speech_ms === undefined) return null
+  const round = latency.upload_ms === undefined ? '' : ` (round trip ${(latency.upload_ms / 1000).toFixed(1)} s)`
+  return `phone: answer heard ${(latency.stop_to_speech_ms / 1000).toFixed(1)} s after release${round}`
 }

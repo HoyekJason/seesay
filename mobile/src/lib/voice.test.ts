@@ -1,0 +1,118 @@
+import { sanitize } from './settings'
+import {
+  appLanguage,
+  askByVoice,
+  clientTimings,
+  describeTimings,
+  message,
+  questionForm,
+  RECORDING_OPTIONS,
+  sendTimings,
+  speechLanguage,
+} from './voice'
+
+jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }))
+jest.mock('expo-audio', () => ({
+  AudioQuality: { MEDIUM: 64 },
+  IOSOutputFormat: { MPEG4AAC: 'aac ' },
+}))
+
+const URLS = { http: 'https://192.168.40.101:8000', ws: 'wss://192.168.40.101:8000' }
+
+/** Field names and string values of a FormData, whatever the FormData implementation. */
+function fields(form: FormData): Record<string, string> {
+  const parts = (form as unknown as { _parts?: [string, unknown][] })._parts
+  const entries: [string, unknown][] = parts ?? [...(form as unknown as Iterable<[string, unknown]>)]
+  // Node's FormData (used by Jest) turns React Native's file object into a string: leave it out.
+  return Object.fromEntries(entries.filter(([k, v]) => k !== 'audio' && typeof v === 'string')) as Record<string, string>
+}
+
+describe('recording format', () => {
+  it('records small mono AAC at 16 kHz in an .m4a file', () => {
+    expect(RECORDING_OPTIONS).toMatchObject({ extension: '.m4a', sampleRate: 16000, numberOfChannels: 1, bitRate: 32000 })
+  })
+})
+
+describe('languages', () => {
+  it('speaks the answer in its own language', () => {
+    expect(speechLanguage('fr')).toBe('fr-FR')
+    expect(speechLanguage('en')).toBe('en-US')
+  })
+
+  it('uses English for the app messages unless French is chosen', () => {
+    expect(appLanguage('auto')).toBe('en')
+    expect(appLanguage('fr')).toBe('fr')
+    expect(message('tooShort', 'fr')).toMatch(/Gardez le bouton/)
+  })
+
+  it('keeps the question language setting, default Detect', () => {
+    expect(sanitize({}).questionLanguage).toBe('auto')
+    expect(sanitize({ questionLanguage: 'fr' }).questionLanguage).toBe('fr')
+    expect(sanitize({ questionLanguage: 'de' }).questionLanguage).toBe('auto')
+  })
+})
+
+describe('questionForm', () => {
+  it('passes the language to the server only when it is known', () => {
+    expect(fields(questionForm({ uri: 'file:///q.m4a', sessionId: 's1', language: 'fr' }))).toEqual({
+      session_id: 's1',
+      lang: 'fr',
+      app_lang: 'fr',
+    })
+    expect(fields(questionForm({ uri: 'file:///q.m4a', sessionId: null, language: 'auto' }))).toEqual({
+      app_lang: 'en',
+    })
+  })
+})
+
+describe('askByVoice', () => {
+  it('posts the recording with the token header (never in the URL)', async () => {
+    const fetchImpl = jest.fn(async () => new Response(JSON.stringify({ answer_id: 'a1', answer: 'A door.' })))
+    const answer = await askByVoice(URLS, 'secret', { uri: 'file:///q.m4a', sessionId: null, language: 'auto' }, fetchImpl)
+    expect(answer.answer).toBe('A door.')
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://192.168.40.101:8000/api/questions')
+    expect(init.method).toBe('POST')
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer secret')
+  })
+
+  it('reports the server message on an error', async () => {
+    const fetchImpl = jest.fn(async () => new Response(JSON.stringify({ detail: 'audio longer than 30 s' }), { status: 422 }))
+    await expect(
+      askByVoice(URLS, '', { uri: 'file:///q.m4a', sessionId: null, language: 'en' }, fetchImpl),
+    ).rejects.toThrow('audio longer than 30 s')
+  })
+})
+
+describe('timings', () => {
+  it('measures from releasing the button to hearing the answer', () => {
+    const timings = clientTimings({
+      stopPressed: 1000,
+      fileReady: 1080,
+      requestSent: 1100,
+      responseReceived: 3300,
+      speechStarted: 3450,
+      speechDone: 6000,
+    })
+    expect(timings).toEqual({
+      stop_to_file_ms: 80,
+      upload_ms: 2200,
+      response_to_speech_ms: 150,
+      speech_ms: 2550,
+      stop_to_speech_ms: 2450,
+    })
+    expect(describeTimings(timings)).toBe('answer heard 2.5 s after release (server round trip 2.2 s)')
+  })
+
+  it('leaves out what was not measured', () => {
+    expect(clientTimings({ stopPressed: 1000, fileReady: 1050 })).toEqual({ stop_to_file_ms: 50 })
+  })
+
+  it('sends the timings for that answer', async () => {
+    const fetchImpl = jest.fn(async () => new Response(null, { status: 204 }))
+    await sendTimings(URLS, 't', 'a1', { upload_ms: 10 }, fetchImpl)
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://192.168.40.101:8000/api/questions/a1/timings')
+    expect(JSON.parse(String(init.body))).toEqual({ upload_ms: 10 })
+  })
+})
