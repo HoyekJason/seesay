@@ -7,3 +7,5 @@ torch==2.14.1+cu130
 torchvision==0.29.1+cu130
 # keep in sync with requirements-cpu.txt
 ultralytics==8.4.208
+# then, once (EasyOCR without its opencv-python-headless dependency):
+#     pip install --no-deps easyocr==1.7.2

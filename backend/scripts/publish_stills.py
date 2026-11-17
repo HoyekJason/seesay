@@ -99,11 +99,32 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
                     text(
                         "SELECT coalesce(sum(duration_ms), 0) FROM pipeline_events "
                         "WHERE session_id = CAST(:s AS uuid) "
-                        "AND step NOT IN ('store', 'total')"
+                        "AND step NOT IN ('store', 'total', 'ocr', 'embedding', 'enriched', "
+                        "'enrichment_skipped')"
                     ),
                     {"s": session_id},
                 )
             ).scalar_one()
+            # Stage 2: the enrichment worker runs the `ocr` and `embedding` steps; `enriched`
+            # holds the time from "frame stored" to "frame enriched".
+            enrich = (
+                await conn.execute(
+                    text(
+                        "SELECT "
+                        "coalesce(sum(duration_ms) FILTER (WHERE step IN ('ocr','embedding')), 0), "
+                        "count(*) FILTER (WHERE step = 'enriched'), "
+                        "count(*) FILTER (WHERE step = 'enrichment_skipped'), "
+                        "count(*) FILTER (WHERE step = 'total' AND kept), "
+                        "percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) "
+                        "  FILTER (WHERE step = 'enriched'), "
+                        "percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) "
+                        "  FILTER (WHERE step = 'enriched'), "
+                        "count(*) FILTER (WHERE step IN ('ocr','embedding') AND NOT kept) "
+                        "FROM pipeline_events WHERE session_id = CAST(:s AS uuid)"
+                    ),
+                    {"s": session_id},
+                )
+            ).one()
     finally:
         await engine.dispose()
     per_second = busy_ms / elapsed_s
@@ -111,6 +132,22 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
         f"\npipeline worker busy: {per_second:.0f} ms per second "
         f"({per_second / 10:.0f} % of one worker)"
     )
+    enrich_ms, enriched, skipped, stored, wait_median, wait_p95, failed_steps = enrich
+    enrich_per_second = enrich_ms / elapsed_s
+    print(
+        f"enrichment worker busy: {enrich_per_second:.0f} ms per second "
+        f"({enrich_per_second / 10:.0f} % of one worker)"
+    )
+    if stored:
+        print(
+            f"enrichment: {enriched} of {stored} stored frames enriched, {skipped} skipped "
+            f"({100 * skipped / stored:.0f} %), {failed_steps} failed steps"
+        )
+    if wait_median is not None:
+        print(
+            f"frame stored -> frame enriched, seconds: median {wait_median / 1000:.2f}, "
+            f"p95 {wait_p95 / 1000:.2f}"
+        )
     print("\nstorage pipeline (ms)      n   median      p95")
     for step, n, median, p95 in rows:
         print(f"  {step:<20} {n:>5} {median:>8.1f} {p95:>8.1f}")
@@ -219,7 +256,15 @@ async def main() -> None:
             await cpu_task
             state = (await client.get("/api/stream/state")).json()
 
-        await asyncio.sleep(1.0)  # let the last sample finish in the pipeline
+        # Let the last sample finish, then wait for the enrichment queue to empty (max 90 s).
+        await asyncio.sleep(1.0)
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            status = (await client.get("/api/system/status")).json()
+            if status["queue_depth"] == 0 and status.get("enrichment_queue_depth", 0) == 0:
+                break
+            await asyncio.sleep(1.0)
+        await asyncio.sleep(4.0)  # the frame that is being enriched right now
         status = (await client.get("/api/system/status")).json()
         listing = (await client.get("/api/frames", params={"session_id": session_id})).json()
         await viewer.close()

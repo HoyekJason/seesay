@@ -25,7 +25,10 @@ class Thresholds(BaseModel):
     blur_min_laplacian_var: float = 100.0
     brightness_min: float = 40.0
     brightness_max: float = 220.0
-    clahe_below_brightness: float = 60.0
+    # Recoverable bands (starting values, to tune): between the reject limit and the normal
+    # limit a frame is enhanced instead of rejected — CLAHE when dark, unsharp mask when soft.
+    brightness_reject_below: float = 20.0
+    blur_reject_below: float = 60.0
     phash_min_hamming_distance: int = 10
     ocr_keep_confidence: float = 0.4
     ocr_uncertain_below: float = 0.6
@@ -97,6 +100,17 @@ class Settings(BaseSettings):
     person_confidence: float = Field(default=0.25, gt=0, lt=1)
     # Backup: blurred top part of a YOLO `person` box that has no detected face inside.
     person_head_fraction: float = Field(default=0.30, gt=0, le=1)
+
+    # objects: a non-person detection is stored when its confidence reaches this value
+    # (persons use PERSON_CONFIDENCE, because they drive the head-area blur)
+    object_store_confidence: float = Field(default=0.4, gt=0, lt=1)
+
+    # enrichment (stage 2: OCR + embedding, on its own worker)
+    ocr_languages: list[str] = ["en", "fr"]
+    ocr_models_subdir: str = "easyocr"  # under MODELS_DIR
+    clip_model: str = "clip-ViT-B-32"  # folder under MODELS_DIR and name stored with embeddings
+    # Waiting frames; when full the oldest is dropped ("enrichment_skipped").
+    enrichment_queue_size: int = Field(default=4, ge=1, le=64)
 
     # keyframe ingestion
     frame_jpeg_quality: int = Field(default=85, ge=40, le=100)

@@ -87,9 +87,11 @@ Certificate Trust Settings.
 ## Health checks
 
 - `GET https://localhost:8000/api/system/status` — database, storage, CPU/RAM, `models_loaded`
-  (`yunet`, `yolo`) and `queue_depth` (frames waiting for analysis). If a model is not loaded the
-  backend still runs, but it stores no frames and withholds the live view until the weights are
-  downloaded.
+  (`yunet`, `yolo`, `easyocr`, `clip`), `queue_depth` (frames waiting for analysis) and
+  `enrichment_queue_depth` / `enrichment_skipped` (frames waiting for, or stored without, text
+  reading). Without the face and object models the backend still runs, but it stores no frames
+  and withholds the live view. Without the text or embedding model, frames are stored without
+  text or without an embedding.
 - `GET https://localhost:8000/api/stream/state` — the live stream: rate, picture size, frame
   age, stalled, privacy filter.
 
@@ -103,7 +105,9 @@ Certificate Trust Settings.
   the server before the dashboard gets it; if it cannot be blurred it is withheld and the
   dashboard shows "privacy filter unavailable". Only the newest picture is held in memory.
 - **The unblurred original never leaves the server.** It is used only by local processing
-  (quality, text reading, objects) and is never written to disk.
+  (quality, text reading, objects) and is never written to disk. Text is read from it in
+  memory; the stored text and object labels are all that remain of it. Embeddings are computed
+  from the stored blurred image, never from the original.
 - **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
   a job then deletes the image, the thumbnail and the database rows.
 - **Gemini** receives the question and the few frames selected for it — always the blurred

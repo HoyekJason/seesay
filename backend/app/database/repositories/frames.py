@@ -1,5 +1,6 @@
 """Frames and pipeline events."""
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
@@ -8,7 +9,9 @@ from uuid import UUID
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.database.models import Frame, PipelineEvent
+from app.database.models import DetectedObject, Frame, FrameEmbedding, OcrResult, PipelineEvent
+from app.processing.faces import Box, Detection
+from app.processing.ocr import TextBox
 
 SERVER_ONLY = "server_only"
 
@@ -30,6 +33,8 @@ class NewFrame:
     phash: str
     faces_blurred: int
     expires_at: datetime
+    enhanced: bool = False
+    informative: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,18 +50,79 @@ class NewEvent:
     strategy: str = SERVER_ONLY
 
 
+def _bbox(box: Box) -> dict[str, int]:
+    return {"x": box.x, "y": box.y, "w": box.w, "h": box.h}
+
+
 class DbFrameSink:
-    """Writes a processed frame and its timing events in one transaction (pipeline `FrameSink`)."""
+    """Database side of the pipeline: a stored frame with its objects and timing events
+    (`FrameSink`), and later the enrichment results for it (`EnrichmentSink`)."""
 
     def __init__(self, session_factory: async_sessionmaker) -> None:
         self._session_factory = session_factory
 
-    async def save(self, frame: NewFrame | None, events: list[NewEvent]) -> None:
+    async def save(
+        self,
+        frame: NewFrame | None,
+        events: list[NewEvent],
+        objects: Sequence[Detection] = (),
+    ) -> None:
         async with self._session_factory() as db, db.begin():
             if frame is not None:
                 db.add(Frame(**asdict(frame)))
-                await db.flush()  # the events reference the frame
+                await db.flush()  # the events and objects reference the frame
+                db.add_all(
+                    DetectedObject(
+                        frame_id=frame.id,
+                        label=found.label,
+                        confidence=round(found.confidence, 3),
+                        bbox=_bbox(found.box),
+                    )
+                    for found in objects
+                )
             db.add_all(PipelineEvent(**asdict(event)) for event in events)
+
+    async def save_enrichment(
+        self,
+        frame_id: UUID,
+        *,
+        texts: Sequence[TextBox],
+        embedding: list[float] | None,
+        embedding_model: str | None,
+        informative: bool | None,
+        events: list[NewEvent],
+    ) -> bool:
+        """Write OCR text, the embedding and `informative` for a stored frame. Returns False,
+        writing only the events (without a frame reference), when the frame is already gone."""
+        async with self._session_factory() as db, db.begin():
+            exists = await db.scalar(select(Frame.id).where(Frame.id == frame_id)) is not None
+            if exists:
+                db.add_all(
+                    OcrResult(
+                        frame_id=frame_id,
+                        text=line.text,
+                        confidence=line.confidence,
+                        bbox=_bbox(line.box),
+                        language=line.language,
+                    )
+                    for line in texts
+                )
+                if embedding is not None and embedding_model is not None:
+                    await db.merge(
+                        FrameEmbedding(
+                            frame_id=frame_id, model=embedding_model, embedding=embedding
+                        )
+                    )
+                if informative is not None:
+                    await db.execute(
+                        update(Frame).where(Frame.id == frame_id).values(informative=informative)
+                    )
+            for event in events:
+                values = asdict(event)
+                if not exists:
+                    values["frame_id"] = None
+                db.add(PipelineEvent(**values))
+        return exists
 
 
 def _visible(now: datetime):
@@ -96,6 +162,29 @@ async def list_frames(
 
 async def get_visible_frame(db: AsyncSession, frame_id: UUID, now: datetime) -> Frame | None:
     return await db.scalar(select(Frame).where(Frame.id == frame_id, _visible(now)))
+
+
+async def frame_objects(db: AsyncSession, frame_id: UUID) -> list[DetectedObject]:
+    rows = await db.scalars(
+        select(DetectedObject)
+        .where(DetectedObject.frame_id == frame_id)
+        .order_by(DetectedObject.confidence.desc(), DetectedObject.id)
+    )
+    return list(rows)
+
+
+async def frame_texts(db: AsyncSession, frame_id: UUID) -> list[OcrResult]:
+    rows = await db.scalars(
+        select(OcrResult).where(OcrResult.frame_id == frame_id).order_by(OcrResult.id)
+    )
+    return list(rows)
+
+
+async def has_embedding(db: AsyncSession, frame_id: UUID) -> bool:
+    found = await db.scalar(
+        select(FrameEmbedding.frame_id).where(FrameEmbedding.frame_id == frame_id)
+    )
+    return found is not None
 
 
 # --- retention (rule 4): mark deleted -> delete S3 objects -> delete rows ---

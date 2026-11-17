@@ -252,3 +252,79 @@ li.bad {
 .token-error {
   color: var(--bad);
 }
+
+/* timeline thumbnails are buttons; frame detail panel */
+.timeline-thumb {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+
+.timeline-thumb.selected {
+  border-color: var(--ok);
+}
+
+.frame-detail {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.frame-detail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.frame-detail-head h3,
+.frame-detail h4 {
+  margin: 0.25rem 0;
+  font-size: 0.95rem;
+}
+
+.frame-detail-head button {
+  font: inherit;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.frame-detail-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 320px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.frame-detail-body img {
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.frame-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 0.5rem;
+}
+
+.frame-texts {
+  margin: 0 0 0.5rem;
+  padding-left: 1.2rem;
+}
+
+@media (max-width: 640px) {
+  .frame-detail-body {
+    grid-template-columns: 1fr;
+  }
+}

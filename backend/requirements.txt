@@ -30,6 +30,22 @@ boto3==1.43.126
 opencv-python==5.0.0.93
 numpy==2.4.6
 
+# text reading (OCR). EasyOCR declares opencv-python-headless as a dependency; we use
+# opencv-python (see above), so EasyOCR itself is installed WITHOUT its dependencies:
+#     pip install --no-deps easyocr==1.7.2
+# and its real dependencies are listed here. `pip check` reports the missing headless
+# package; that is expected.
+scipy==1.17.1
+scikit-image==0.26.0
+python-bidi==0.6.12
+Shapely==2.2.0
+pyclipper==1.4.0
+ninja==1.13.2
+
+# image embeddings (CLIP ViT-B/32); torch comes from requirements-cpu.txt / -gpu.txt
+sentence-transformers==6.3.0
+transformers==5.23.0
+
 # system status
 psutil==7.2.2
 

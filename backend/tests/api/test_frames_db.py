@@ -10,6 +10,7 @@ import asyncio
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,8 +19,9 @@ from app.core.config import Settings
 from app.database.repositories.frames import DbFrameSink
 from app.database.session import create_engine, create_session_factory
 from app.main import create_app
-from app.processing.faces import Box
+from app.processing.faces import Box, Detection
 from app.processing.loader import Detectors
+from app.processing.ocr import TextBox
 from app.processing.pipeline import FrameInput, FramePipeline
 from app.storage.s3 import ObjectNotFoundError, S3Storage
 from app.workers.retention import run_retention_once
@@ -48,9 +50,9 @@ def db_settings() -> Settings:
     settings = Settings()  # real .env
     if not _run(_db_reachable(settings.database_url)):
         pytest.skip("PostgreSQL not reachable or not migrated (docker compose up + alembic)")
-    rows = _run(_query(settings.database_url, "SELECT to_regclass('public.frames') AS t"))
+    rows = _run(_query(settings.database_url, "SELECT to_regclass('public.frame_embeddings') AS t"))
     if rows[0]["t"] is None:
-        pytest.skip("migration 0002 not applied (alembic upgrade head)")
+        pytest.skip("migrations not applied (alembic upgrade head)")
     try:
         _run(_storage(settings).ping())
     except Exception:
@@ -274,3 +276,115 @@ def test_retention_finishes_a_run_that_was_interrupted_after_marking(
     assert _retention(db_settings) >= 1
     rows = _run(_query(url, "SELECT 1 FROM frames WHERE id = CAST(:f AS uuid)", f=frame["id"]))
     assert rows == []
+
+
+def test_objects_text_and_embedding_are_stored_shown_and_removed_with_the_frame(
+    client: TestClient, db_settings: Settings
+) -> None:
+    """Stage 1 stores the objects; the enrichment stores text, the embedding and `informative`;
+    the detail route shows them; retention removes every row with the frame (rule 4)."""
+    url = db_settings.database_url
+    chair = Detection("chair", 0.83, Box(100, 300, 200, 300))
+    objects = FakePersons([])
+    objects.detect = lambda image, labels=None: [chair]  # type: ignore[method-assign]
+    pipeline = FramePipeline(
+        db_settings,
+        Detectors(faces=FakeFaces([]), persons=objects, recheck=FakeRecheck()),
+        client.app.state.storage,
+        DbFrameSink(client.app.state.session_factory),
+        client.app.state.bus,
+        client.app.state.analysis,
+    )
+    result = client.portal.call(
+        pipeline.ingest,
+        FrameInput(
+            session_id=uuid.UUID(client.session_id),  # type: ignore[attr-defined]
+            captured_at=datetime.now(UTC),
+            jpeg=to_jpeg(sharp_image(seed=7)),
+        ),
+    )
+    assert result.stored
+    frame_id = result.frame.id
+
+    detail = client.get(f"/api/frames/{frame_id}").json()
+    assert detail["informative"] is True and detail["enhanced"] is False  # it has an object
+    assert detail["objects"] == [
+        {"label": "chair", "confidence": 0.83, "bbox": {"x": 100, "y": 300, "w": 200, "h": 300}}
+    ]
+    assert detail["texts"] == [] and detail["has_embedding"] is False
+
+    line = TextBox("Sortie de secours", 0.91, Box(40, 50, 300, 60), None)
+    saved = client.portal.call(
+        partial(
+            DbFrameSink(client.app.state.session_factory).save_enrichment,
+            frame_id,
+            texts=[line, TextBox("Entrée", 0.77, Box(40, 150, 120, 50), "fr")],
+            embedding=[0.1] * 512,
+            embedding_model="clip-ViT-B-32",
+            informative=True,
+            events=[],
+        )
+    )
+    assert saved is True
+    detail = client.get(f"/api/frames/{frame_id}").json()
+    assert [t["text"] for t in detail["texts"]] == ["Sortie de secours", "Entrée"]
+    assert detail["texts"][1]["language"] == "fr" and detail["texts"][0]["language"] is None
+    assert detail["texts"][0]["bbox"] == {"x": 40, "y": 50, "w": 300, "h": 60}
+    assert detail["has_embedding"] is True
+    listed = client.get("/api/frames", params={"session_id": client.session_id}).json()  # type: ignore[attr-defined]
+    assert listed["items"][0]["informative"] is True
+
+    # trigram search and vector distance work on the stored rows (indexes from migration 0003)
+    fuzzy = _run(
+        _query(
+            url,
+            "SELECT text FROM ocr_results WHERE frame_id = CAST(:f AS uuid) "
+            "AND text % 'sortie secour' ORDER BY similarity(text, 'sortie secour') DESC",
+            f=str(frame_id),
+        )
+    )
+    assert [r["text"] for r in fuzzy] == ["Sortie de secours"]
+    near = _run(
+        _query(
+            url,
+            "SELECT (embedding <=> CAST(:v AS vector)) AS distance FROM frame_embeddings "
+            "WHERE frame_id = CAST(:f AS uuid)",
+            f=str(frame_id),
+            v="[" + ",".join(["0.1"] * 512) + "]",
+        )
+    )
+    assert near[0]["distance"] == pytest.approx(0.0, abs=1e-5)
+
+    # retention: everything derived from the frame goes with it
+    _run(
+        _query(
+            url,
+            "UPDATE frames SET expires_at = now() - interval '1 second' "
+            "WHERE id = CAST(:f AS uuid)",
+            f=str(frame_id),
+        )
+    )
+    assert _retention(db_settings) >= 1
+    for table in ("detected_objects", "ocr_results", "frame_embeddings"):
+        rows = _run(
+            _query(
+                url,
+                f"SELECT count(*) AS n FROM {table} WHERE frame_id = CAST(:f AS uuid)",
+                f=str(frame_id),
+            )
+        )
+        assert rows[0]["n"] == 0, table
+
+    # an enrichment that arrives after the frame is gone writes nothing for it
+    late = client.portal.call(
+        partial(
+            DbFrameSink(client.app.state.session_factory).save_enrichment,
+            frame_id,
+            texts=[line],
+            embedding=[0.1] * 512,
+            embedding_model="clip-ViT-B-32",
+            informative=True,
+            events=[],
+        )
+    )
+    assert late is False

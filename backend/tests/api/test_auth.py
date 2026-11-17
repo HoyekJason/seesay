@@ -44,7 +44,8 @@ def test_without_a_configured_token_everything_is_open(unlocked: TestClient) -> 
 
 
 @pytest.mark.parametrize(
-    "path", ["/api/system/status", "/api/system/config", "/api/frames", "/docs", "/openapi.json"]
+    "path",
+    ["/api/system/status", "/api/system/config", "/api/stream/state", "/docs", "/openapi.json"],
 )
 def test_http_requests_need_the_token(locked: TestClient, path: str) -> None:
     res = locked.get(path)

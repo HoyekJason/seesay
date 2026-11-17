@@ -1,6 +1,6 @@
 # Keyframes, face blur, storage and retention — technical notes
 
-Version 0.4.0 · Diagrams: [../diagrams/keyframes.md](../diagrams/keyframes.md) ·
+Version 0.5.0 · Diagrams: [../diagrams/keyframes.md](../diagrams/keyframes.md) ·
 Live stream: [streaming.md](streaming.md)
 
 Scope: choosing useful frames from the live stream on the server, blurring faces, storing the
@@ -45,6 +45,9 @@ processing is on the server; the phone only sends pictures.
    `expires_at`.
 5. **Discard the original** (it never leaves the worker's memory).
 
+Since 0.5.0 two things happen between steps 2 and 3 — the object list and enhancement — and a
+second stage follows storage. They are described in "Enhancement, objects and enrichment" below.
+
 Nothing is stored when: quality is too low or the frame is a near-duplicate, no detection is
 available (`detectors_unavailable`), a detector raises (`face_detection_failed` /
 `person_detection_failed`), the re-check still finds a face after two rounds or its detector
@@ -75,12 +78,58 @@ database write fails after the objects were written, the objects are deleted aga
 - No face data is kept: no landmarks, no embeddings, no identities — only the count of blurred
   regions (`frames.faces_blurred`).
 
+## Enhancement, objects and enrichment (0.5.0)
+
+| Where | File | Role |
+|---|---|---|
+| backend | `app/processing/enhance.py` | CLAHE and unsharp mask |
+| backend | `app/processing/ocr.py` | EasyOCR reader (en, fr) |
+| backend | `app/retrieval/embeddings.py` | CLIP ViT-B/32 image embedding from a stored JPEG |
+| backend | `app/workers/enrichment.py` | stage 2 queue and worker |
+| backend | migration `0003` | `detected_objects`, `ocr_results`, `frame_embeddings`, `frames.informative` |
+| dashboard | `src/timeline/FrameDetailPanel.tsx` | text and objects of a clicked frame |
+| tools | `scripts/enrich_report.py` | scene photos: text read against a ground-truth file |
+
+**Stage 1 additions** (still inside `FramePipeline`, before the blur):
+
+- **Objects.** The single YOLO inference (the live filter's, or the pipeline's own when there is
+  no live result) returns every class. Persons are stored at the detector's threshold, other
+  classes from `OBJECT_STORE_CONFIDENCE` (0.4). They are written with the frame row.
+- **Enhancement.** Brightness 20–40 → CLAHE on the lightness channel; blur score 60–100 → a
+  light unsharp mask (sigma 1.5 px, amount 0.7). Below 20 or below 60 the frame is rejected.
+  A dark frame's blur score is low only because it is dark, so its sharpness is judged after
+  CLAHE: below 60 then → rejected as `blurry`; 60–100 → sharpened as well. Enhancement does not
+  move pixels, so the boxes found on the original stay valid. The stored image is the enhanced
+  and blurred one; `frames.blur_score` / `brightness` keep the values before, and the `enhance`
+  step records before and after.
+
+**Stage 2 — enrichment** (own worker thread, after the frame is stored):
+
+1. OCR on the enhanced unblurred picture. It exists only in the enrichment queue, in memory,
+   and is released as soon as OCR finishes or the job is skipped. Lines with confidence ≥ 0.4
+   are stored (text, confidence, box, language). EasyOCR's Latin model reads English and French
+   without saying which: `language` is `fr` only when French-only characters appear.
+2. Embedding (512-dim, normalised) from the stored blurred JPEG — the exact bytes written.
+3. `frames.informative` = text or at least one object; event `frame.enriched`.
+
+- **Queue:** `ENRICHMENT_QUEUE_SIZE` (4) waiting frames. When full, the oldest waiting frame is
+  dropped, its picture released, and `enrichment_skipped` recorded; the frame stays stored.
+- **Failures:** an OCR or embedding error, or a model that is not loaded, leaves the frame
+  stored without that data and records the failed step. Only face-detection failures drop a frame.
+- **Privacy:** no image bytes and no embedding derived from the unblurred picture are written.
+  OCR text and object labels from it are.
+- **DEVICE:** EasyOCR (`gpu=`) and CLIP (`device=`) follow `DEVICE`; no code change on a GPU.
+- Events: `ocr`, `embedding`, `enriched` (duration = frame stored → frame enriched) and
+  `enrichment_skipped` in `pipeline_events`.
+
 ## Quality check
 
 Greyscale (luma) image with the **long side scaled to 640 px**:
 
-- brightness = mean — keep if `40–220` (checked first, reported as `too_dark` / `too_bright`)
-- blur score = variance of the 3×3 Laplacian `[0 1 0; 1 −4 1; 0 1 0]` — keep if `> 100`
+- brightness = mean — keep if `40–220`; `20–40` is enhanced; below 20 `too_dark`, above 220
+  `too_bright` (checked first)
+- blur score = variance of the 3×3 Laplacian `[0 1 0; 1 −4 1; 0 1 0]` — keep if `> 100`;
+  `60–100` is sharpened; below 60 `blurry`
 - duplicate = 64-bit DCT perceptual hash, Hamming distance to the last stored frame `≥ 10`
 
 The server samples the live stream once per second (`SERVER_SAMPLE_FPS=1`).
@@ -99,7 +148,11 @@ and SeaweedFS is plain HTTP (mixed content), and the storage endpoint stays priv
 Events on `WS /ws/events`: `frame.stored`, `frame.rejected` (`reason`), `frames.expired`
 (`frame_ids`).
 
-## Database (migration `0002`)
+## Database (migrations `0002`, `0003`)
+
+- `detected_objects`, `ocr_results` (GIN trigram index on `text`), `frame_embeddings`
+  (`vector(512)`, HNSW cosine index) and `frames.informative` come with `0003`. All three tables
+  reference the frame with `ON DELETE CASCADE`, so retention removes them with it.
 
 - `frames`: as in CLAUDE.md. `blur_score`, `brightness`, `phash` are the server's measurements.
   `source` is always `server`.
@@ -162,8 +215,64 @@ extra round, 6 one round, 2 two rounds; no frame dropped. Each check runs both Y
 the 320 px pass costs about 30 ms and is kept because it is the one that finds a face filling
 most of the frame.
 
+### With enrichment (0.5.0, Nov 17)
+
+Same 60-second run (11 office photos, 1280×720, 2 per second), all four models loaded:
+
+| Measure | Result |
+|---|---|
+| Backend CPU, % of all cores (median) | 41.9 (was 12.3 without enrichment) |
+| Live blur, ms (median / p95) | 235 / 337 (was 124 / 229: it now shares the CPU with OCR) |
+| Capture → blurred picture ready, ms (median / p95) | 260 / 380 |
+| Pipeline worker busy | 131 ms per second (13 %) |
+| Enrichment worker busy | more than 100 %: it never caught up during the run |
+| Stored frames / enriched / skipped | 28 / 10 / 17 (61 % skipped; 1 still in progress at the end) |
+| Frame stored → frame enriched, s (median / p95) | 16.4 / 25.0 |
+
+Per step (median / p95, ms): quality 6.5 / 13.2 · reuse 0 · blur 2.1 / 6.6 · encode 7.5 / 11.4 ·
+recheck 172 / 563 · store 56 / 68 · **ocr 8370 / 8841** · embedding 194 / 261.
+
+OCR alone, one photo, nothing else running (2 threads unless noted):
+
+| Picture long side | OCR time | Text read |
+|---|---|---|
+| 1280 px | 7.5 s | el, oftware, lakes, like, Spolsky, time" |
+| 1280 px, 4 threads | 5.2 s | same |
+| 960 px | 5.0 s | el, oftware,', akes, like, Spolsky, time" |
+| 640 px | 2.5 s | akes, ,like, Spolsky, time |
+
+The text in those photos is a wall quote partly outside the frame and seen at an angle from
+about four metres; nothing was written down as ground truth for them.
+`tests/fixtures/scenes/` is still empty, so text read against listed text is **not measured**.
+
+**The enrichment worker is over 70 % busy. Options, none built:**
+
+1. **Run OCR on the GPU laptop** (`DEVICE=cuda`): no code change; expected well under a second
+   per frame, but not measured.
+2. **OCR on a smaller copy** (960 px: 1.5× faster, same words here; 640 px: 3× faster, loses
+   small text).
+3. **Sample every 2 s** instead of every second: halves the stored frames; alone it is not
+   enough (8 s of OCR per frame).
+4. **A second OCR worker / more threads**: 4 threads gave 5.2 s instead of 7.5 s, taking CPU
+   from the live blur.
+5. **OCR only when the scene changed enough** since the last OCR'd frame (a stricter duplicate
+   threshold for stage 2 than for storage).
+
+On this CPU a combination would be needed (for example 2 + 3 + 5); the GPU is the only single
+step that removes the problem.
+
 ## Tests
 
+- `tests/processing/test_enhance.py` — the bands; CLAHE and unsharp mask; pixels do not move;
+  enhanced frames are stored blurred with before/after scores; frames below the bands are
+  rejected; objects from one inference, stored by threshold, also from a reused live result.
+- `tests/processing/test_enrichment.py` — text + embedding + `informative`; the unblurred
+  picture is released after OCR; OCR / embedding failures and missing models keep the frame;
+  the full queue drops the oldest and records it; the privacy rule (no image bytes and no
+  embedding from the unblurred picture are written; the embedding input is the stored file).
+- `tests/processing/test_models_real.py` — EasyOCR reads printed English and French; CLIP gives
+  a normalised 512-dim vector; both honour `DEVICE`; scene photos against `ground_truth.json`
+  (skipped while `tests/fixtures/scenes/` is empty).
 - `tests/processing/test_faces.py` — blur removes detail at every face size; padding; backup
   head blur; stored image **and** thumbnail are blurred and the input itself is never written;
   nothing is written before the blur; a raising detector, a failing blur and missing detectors

@@ -21,11 +21,12 @@ from app.core.events import EventBus
 from app.core.logging import configure_logging
 from app.database.repositories.frames import DbFrameSink
 from app.database.session import create_engine, create_session_factory
-from app.processing.loader import load_detectors
+from app.processing.loader import load_detectors, load_enrichers
 from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.manager import StreamManager
 from app.workers.analysis import AnalysisQueue
+from app.workers.enrichment import EnrichmentQueue
 from app.workers.retention import RetentionJob
 from app.workers.sampler import ServerSampler
 
@@ -51,15 +52,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Models are loaded once, here (seconds) — in a thread so startup stays responsive.
         # If one is missing the backend still runs, but the pipeline stores nothing (rule 3).
         detectors = await asyncio.to_thread(load_detectors, settings)
-        state.models_loaded = detectors.loaded()  # extended as each model module is added
+        enrichers = await asyncio.to_thread(load_enrichers, settings)
+        state.models_loaded = {**detectors.loaded(), **enrichers.loaded()}
         state.analysis = AnalysisQueue(settings.analysis_workers, settings.analysis_queue_size)
+        sink = DbFrameSink(state.session_factory)
+        # Stage 2 (text + embedding) on its own worker, after a frame is stored.
+        state.enrichment = EnrichmentQueue(
+            enrichers.reader, enrichers.embedder, sink, state.bus, settings.enrichment_queue_size
+        )
+        state.enrichment.start()
         state.pipeline = FramePipeline(
             settings,
             detectors,
             state.storage,
-            DbFrameSink(state.session_factory),
+            sink,
             state.bus,
             state.analysis,
+            state.enrichment,
         )
         state.retention = RetentionJob(
             state.session_factory, state.storage, state.bus, settings.retention_interval_s
@@ -84,6 +93,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await state.sampler.stop()
             await state.streams.shutdown()  # close every peer connection
+            await state.enrichment.stop()
             await state.retention.stop()
             state.analysis.shutdown()
             await state.engine.dispose()

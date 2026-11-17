@@ -64,6 +64,15 @@ class Box:
 
 
 @dataclass(frozen=True, slots=True)
+class Detection:
+    """One object found by the object detector (YOLO), in image pixels."""
+
+    label: str
+    confidence: float
+    box: Box
+
+
+@dataclass(frozen=True, slots=True)
 class FrameDetections:
     """Face and person boxes found in ONE specific picture, in that picture's pixels.
 
@@ -76,6 +85,8 @@ class FrameDetections:
     persons: tuple[Box, ...]
     width: int
     height: int
+    # Every object of the same single YOLO inference (all classes, persons included).
+    objects: tuple[Detection, ...] = ()
 
 
 class FaceDetector(Protocol):

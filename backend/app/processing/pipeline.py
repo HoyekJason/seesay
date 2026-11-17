@@ -1,23 +1,28 @@
-"""The keyframe pipeline — the ONLY code path that writes an image to object storage.
+"""The keyframe pipeline, stage 1 — the ONLY code path that writes an image to object storage.
 
 Server-side sampling of the live stream (workers/sampler.py) calls `FramePipeline.ingest`;
 nothing else stores a frame. The order is fixed by CLAUDE.md rule 3 and must not be rearranged:
 
-    1. analyse the ORIGINAL frame in memory (decode, quality; later: YOLO objects, OCR, CLIP)
-    2. detect faces (YuNet) and persons (YOLO), blur faces + backup head areas.
+    1. the ORIGINAL frame in memory: quality and duplicate check
+    2. faces (YuNet) and objects (YOLO, one inference, all classes) on the original picture.
        If the live privacy filter already detected them in this exact picture
        (`FrameInput.detections`), those boxes are reused and the detectors are not run again;
        otherwise the pipeline detects by itself. One of the two always happens.
-    3. re-check: decode the exact JPEG that will be stored, search it again at the lower
+    3. enhancement when the frame is in the recoverable band (CLAHE when dark, unsharp mask
+       when soft). It does not move pixels, so the boxes stay valid.
+    4. blur faces + backup head areas on the enhanced picture
+    5. re-check: decode the exact JPEG that will be stored, search it again at the lower
        FACE_RECHECK_THRESHOLD, blur anything found and re-encode (at most 2 rounds); a frame
        that still shows a face is dropped (`face_recheck_failed`)
-    4. write ONLY that final image and the thumbnail made from it        <- `_store`
-    5. discard the original (it only ever existed in this function's memory)
+    6. write ONLY that final image and the thumbnail made from it        <- `_store`
+       plus the frame row and its object labels
+    7. discard the original. The enhanced UNBLURRED picture is handed to the enrichment queue
+       (stage 2, workers/enrichment.py) for OCR — in memory only, never written.
 
-If a detector is missing or raises — or anything else fails before step 3 — the frame is
+If a detector is missing or raises — or anything else fails before step 6 — the frame is
 dropped and nothing is written. There is no fallback that stores an unblurred image.
 
-Steps 1-2 run on the bounded analysis queue (worker threads); the event loop only awaits.
+Steps 1-5 run on the bounded analysis queue (worker threads); the event loop only awaits.
 Every step is timed into `pipeline_events` for the performance measurements.
 """
 
@@ -26,6 +31,7 @@ import contextlib
 import logging
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -37,10 +43,12 @@ import numpy as np
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.repositories.frames import NewEvent, NewFrame
-from app.processing.faces import FrameDetections, blur_faces, blur_region
+from app.processing.enhance import enhance
+from app.processing.faces import Detection, FrameDetections, blur_faces, blur_region
 from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
+from app.workers.enrichment import EnrichmentJob
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +64,15 @@ class FrameStorage(Protocol):
 
 
 class FrameSink(Protocol):
-    async def save(self, frame: NewFrame | None, events: list[NewEvent]) -> None: ...
+    async def save(
+        self, frame: NewFrame | None, events: list[NewEvent], objects: Sequence[Detection] = ()
+    ) -> None: ...
+
+
+class Enricher(Protocol):
+    """Stage 2 (workers/enrichment.py): takes a stored frame; never blocks."""
+
+    def submit(self, job: EnrichmentJob) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +103,8 @@ class StoredFrame:
     brightness: float
     faces_blurred: int
     expires_at: datetime
+    enhanced: bool = False
+    objects: tuple[Detection, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,6 +136,10 @@ class _Analysis:
     height: int = 0
     quality: Quality | None = None
     faces_blurred: int = 0
+    enhanced: bool = False
+    objects: list[Detection] = field(default_factory=list)  # to store with the frame
+    # Enhanced UNBLURRED picture, for OCR in the enrichment stage. Memory only.
+    ocr_image: np.ndarray | None = None
 
 
 def _ms(start: float) -> float:
@@ -133,6 +155,7 @@ class FramePipeline:
         sink: FrameSink,
         bus: EventBus,
         queue: AnalysisQueue,
+        enricher: Enricher | None = None,
     ) -> None:
         self._settings = settings
         self._detectors = detectors
@@ -140,6 +163,7 @@ class FramePipeline:
         self._sink = sink
         self._bus = bus
         self._queue = queue
+        self._enricher = enricher  # None: frames are stored without text and embedding
         self._last_phash: dict[UUID, int] = {}  # per session, for server-side dedupe
 
     @property
@@ -192,9 +216,14 @@ class FramePipeline:
             phash=analysis.quality.phash_hex,
             faces_blurred=analysis.faces_blurred,
             expires_at=expires_at,
+            enhanced=analysis.enhanced,
+            informative=bool(analysis.objects),  # the enrichment adds "or has text"
         )
+        ocr_image, analysis.ocr_image = analysis.ocr_image, None
         try:
-            await self._sink.save(record, self._events(inp, analysis, frame_id, _ms(started)))
+            await self._sink.save(
+                record, self._events(inp, analysis, frame_id, _ms(started)), analysis.objects
+            )
         except BaseException:
             # No database row = nothing would ever expire these objects: remove them now.
             with contextlib.suppress(Exception):
@@ -214,6 +243,8 @@ class FramePipeline:
             brightness=analysis.quality.brightness,
             faces_blurred=analysis.faces_blurred,
             expires_at=expires_at,
+            enhanced=analysis.enhanced,
+            objects=tuple(analysis.objects),
         )
         self._bus.publish(
             "frame.stored",
@@ -225,7 +256,23 @@ class FramePipeline:
             width=stored.width,
             height=stored.height,
             faces_blurred=stored.faces_blurred,
+            enhanced=stored.enhanced,
+            objects=sorted({found.label for found in stored.objects}),
         )
+        # Stage 2: text and embedding, on the enrichment worker. The unblurred picture goes
+        # only into that in-memory queue.
+        if self._enricher is not None:
+            self._enricher.submit(
+                EnrichmentJob(
+                    frame_id=frame_id,
+                    session_id=inp.session_id,
+                    image=ocr_image,
+                    stored_jpeg=analysis.jpeg,
+                    object_count=len(analysis.objects),
+                    stored_monotonic=time.monotonic(),
+                )
+            )
+        del ocr_image
         return IngestResult(True, None, stored, self._timings(analysis))
 
     # ------------------------------------------------------------------ storage (rule 3)
@@ -249,6 +296,8 @@ class FramePipeline:
             out.reason = out.reason or "pipeline_error"
         if out.reason is not None:
             out.jpeg = out.thumb = b""  # a rejected frame carries no image data
+            out.ocr_image = None
+            out.objects = []
         return out
 
     def _analyze_into(self, inp: FrameInput, out: _Analysis) -> None:
@@ -308,8 +357,13 @@ class FramePipeline:
             reused = None  # not this picture's size: do not trust the boxes
         if reused is not None:
             faces, persons = list(reused.faces), list(reused.persons)
+            objects = list(reused.objects)
             out.steps.append(
-                _Step("reuse", 0.0, detail={"faces": len(faces), "persons": len(persons)})
+                _Step(
+                    "reuse",
+                    0.0,
+                    detail={"faces": len(faces), "persons": len(persons), "objects": len(objects)},
+                )
             )
         else:
             if faces_detector is None or persons_detector is None:
@@ -328,14 +382,69 @@ class FramePipeline:
 
             start = time.perf_counter()
             try:
-                persons = [d.box for d in persons_detector.detect(image, labels=["person"])]
+                objects = persons_detector.detect(image)  # one inference, all classes
+                persons = [d.box for d in objects if d.label == "person"]
             except Exception:
                 logger.exception("person detection failed; frame dropped")
                 out.steps.append(_Step("persons", _ms(start), kept=False))
                 out.reason = "person_detection_failed"
                 return
-            out.steps.append(_Step("persons", _ms(start), detail={"persons": len(persons)}))
+            out.steps.append(
+                _Step(
+                    "persons", _ms(start), detail={"persons": len(persons), "objects": len(objects)}
+                )
+            )
 
+        # Objects to store: persons at the detector's own threshold (they drive the head blur),
+        # every other class from OBJECT_STORE_CONFIDENCE up.
+        out.objects = [
+            found
+            for found in objects
+            if found.label == "person" or found.confidence >= settings.object_store_confidence
+        ]
+
+        # 3. enhancement in the recoverable band. Pixels do not move: the boxes stay valid.
+        if out.quality.needs_clahe or out.quality.needs_sharpen:
+            start = time.perf_counter()
+            used_clahe, used_sharpen = out.quality.needs_clahe, out.quality.needs_sharpen
+            image = enhance(image, clahe=used_clahe, sharpen=used_sharpen)
+            after = assess(image, settings.thresholds)
+            if used_clahe and not used_sharpen:
+                # A dark frame's sharpness can only be judged once it has been brightened.
+                if after.blur_score < settings.thresholds.blur_reject_below:
+                    out.steps.append(
+                        _Step(
+                            "enhance",
+                            _ms(start),
+                            kept=False,
+                            detail={"clahe": True, "blur_after": round(after.blur_score, 1)},
+                        )
+                    )
+                    out.reason = "blurry"
+                    return
+                if after.blur_score <= settings.thresholds.blur_min_laplacian_var:
+                    used_sharpen = True
+                    image = enhance(image, clahe=False, sharpen=True)
+                    after = assess(image, settings.thresholds)
+            out.enhanced = True
+            out.steps.append(
+                _Step(
+                    "enhance",
+                    _ms(start),
+                    detail={
+                        "clahe": used_clahe,
+                        "sharpen": used_sharpen,
+                        "blur_before": round(out.quality.blur_score, 1),
+                        "blur_after": round(after.blur_score, 1),
+                        "brightness_before": round(out.quality.brightness, 1),
+                        "brightness_after": round(after.brightness, 1),
+                    },
+                )
+            )
+        # The (possibly enhanced) unblurred picture: for OCR in stage 2, in memory only.
+        out.ocr_image = image
+
+        # 4. blur
         start = time.perf_counter()
         blurred, out.faces_blurred = blur_faces(
             image,
@@ -346,9 +455,9 @@ class FramePipeline:
             strength=settings.face_blur_strength,
         )
         out.steps.append(_Step("blur", _ms(start), detail={"regions": out.faces_blurred}))
-        del image  # 4. the original is not used past this point
+        del image  # only `out.ocr_image` still refers to the unblurred picture
 
-        # 3. encode the BLURRED image, then re-check the exact bytes that would be stored
+        # 5. encode the BLURRED image, then re-check the exact bytes that would be stored
         start = time.perf_counter()
         params = [cv2.IMWRITE_JPEG_QUALITY, settings.frame_jpeg_quality]
         ok, encoded = cv2.imencode(".jpg", blurred, params)

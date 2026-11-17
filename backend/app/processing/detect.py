@@ -1,8 +1,7 @@
 """Object detection with Ultralytics YOLO (nano model by default, `YOLO_MODEL`).
 
-In the keyframe module it is used for one thing: `person` boxes, so the head area of people
-whose face was not detected can be blurred (rule 3 backup). General object detection for the
-answers comes with a later module and reuses this class.
+One inference per picture gives every object class. The `person` boxes drive the backup
+head-area blur (rule 3); all classes are stored as the frame's objects.
 
 Ultralytics is kept fully offline: no update checks, no auto-install of packages, no analytics,
 no weight downloads — weights come from models/download_models.py only.
@@ -13,24 +12,16 @@ Blocking, CPU/GPU-bound code: call it from the analysis worker thread.
 import os
 import threading
 from collections.abc import Collection
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
 
-from app.processing.faces import Box
+from app.processing.faces import Box, Detection
 
 # Must be set before `ultralytics` is imported (read once at import time).
 os.environ.setdefault("YOLO_OFFLINE", "true")
 os.environ.setdefault("YOLO_AUTOINSTALL", "false")
-
-
-@dataclass(frozen=True, slots=True)
-class Detection:
-    label: str
-    confidence: float
-    box: Box
 
 
 class ObjectDetector(Protocol):
@@ -84,3 +75,6 @@ class YoloDetector:
             box = Box(round(x0), round(y0), round(x1 - x0), round(y1 - y0))
             detections.append(Detection(self._names[int(cls)], float(conf), box))
         return detections
+
+
+__all__ = ["Detection", "ObjectDetector", "YoloDetector"]

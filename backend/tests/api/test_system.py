@@ -48,7 +48,10 @@ def test_status_reports_models_and_queue(client: TestClient) -> None:
     body = client.get("/api/system/status").json()
     assert "strategy" not in body
     assert body["queue_depth"] == 0
-    assert body["models_loaded"] == {"yunet": False, "yolo": False}  # models_dir is empty here
+    assert body["enrichment_queue_depth"] == 0 and body["enrichment_skipped"] == 0
+    # models_dir is empty here: nothing is loaded, and the backend still answers
+    assert not any(body["models_loaded"].values())
+    assert set(body["models_loaded"]) == {"yunet", "yolo", "easyocr", "clip"}
 
 
 def test_invalid_settings_are_rejected() -> None:

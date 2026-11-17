@@ -1,7 +1,7 @@
 """Stored keyframes (read-only: frames are stored by the server's own sampling, never uploaded).
 
 GET  /api/frames              list, newest first (filters: session, time range; paged)
-GET  /api/frames/{id}         detail
+GET  /api/frames/{id}         detail, with the text read in the frame and its objects
 GET  /api/frames/{id}/image   the stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb   its thumbnail
 
@@ -40,8 +40,36 @@ class FrameOut(BaseModel):
     blur_score: float
     brightness: float
     faces_blurred: int
+    enhanced: bool
+    informative: bool
     image_url: str
     thumb_url: str
+
+
+class BoxOut(BaseModel):
+    x: int
+    y: int
+    w: int
+    h: int
+
+
+class TextOut(BaseModel):
+    text: str
+    confidence: float
+    language: str | None
+    bbox: BoxOut
+
+
+class ObjectOut(BaseModel):
+    label: str
+    confidence: float
+    bbox: BoxOut
+
+
+class FrameDetail(FrameOut):
+    texts: list[TextOut]
+    objects: list[ObjectOut]
+    has_embedding: bool
 
 
 class FrameList(BaseModel):
@@ -64,6 +92,8 @@ def frame_out(frame: Frame) -> FrameOut:
         blur_score=round(frame.blur_score, 1),
         brightness=round(frame.brightness, 1),
         faces_blurred=frame.faces_blurred,
+        enhanced=frame.enhanced,
+        informative=frame.informative,
         image_url=f"/api/frames/{frame.id}/image",
         thumb_url=f"/api/frames/{frame.id}/thumb",
     )
@@ -97,9 +127,22 @@ async def visible_frame(frame_id: UUID, db: Annotated[AsyncSession, Depends(get_
     return frame
 
 
-@router.get("/{frame_id}", response_model=FrameOut)
-async def get_frame(frame: Annotated[Frame, Depends(visible_frame)]) -> FrameOut:
-    return frame_out(frame)
+@router.get("/{frame_id}", response_model=FrameDetail)
+async def get_frame(
+    frame: Annotated[Frame, Depends(visible_frame)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> FrameDetail:
+    texts = await frames_repo.frame_texts(db, frame.id)
+    objects = await frames_repo.frame_objects(db, frame.id)
+    return FrameDetail(
+        **frame_out(frame).model_dump(),
+        texts=[
+            TextOut(text=t.text, confidence=t.confidence, language=t.language, bbox=t.bbox)
+            for t in texts
+        ],
+        objects=[ObjectOut(label=o.label, confidence=o.confidence, bbox=o.bbox) for o in objects],
+        has_embedding=await frames_repo.has_embedding(db, frame.id),
+    )
 
 
 async def _stream(storage: S3Storage, key: str) -> StreamingResponse:

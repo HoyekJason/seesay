@@ -70,7 +70,7 @@ def test_reused_boxes_replace_the_pipelines_own_detection() -> None:
     steps = [e.step for e in sink.events]
     assert steps == ["quality", "reuse", "blur", "encode", "recheck", "store", "total"]
     reuse = next(e for e in sink.events if e.step == "reuse")
-    assert reuse.detail == {"faces": 1, "persons": 1}
+    assert reuse.detail == {"faces": 1, "persons": 1, "objects": 0}
     stored = from_jpeg(storage.objects[sink.frames[0].object_key])
     assert detail(stored, FACE) < detail(original, FACE) / 4  # face from the reused box
     assert detail(stored, HEAD) < detail(original, HEAD) / 4  # head-area backup still applied
@@ -195,7 +195,9 @@ async def test_manager_pairs_boxes_with_the_exact_frame_object(anyio_backend) ->
         await wait_until(lambda: manager.latest_detected_frame() is not None, what="live result")
         analysed, boxes = manager.latest_detected_frame()
         assert analysed.frame is pushed  # the very frame object that was analysed
-        assert boxes == FrameDetections((FACE,), (PERSON,), 1280, 720)
+        assert (boxes.faces, boxes.persons) == ((FACE,), (PERSON,))
+        assert (boxes.width, boxes.height) == (1280, 720)
+        assert [(o.label, o.box) for o in boxes.objects] == [("person", PERSON)]
         await wait_until(lambda: manager.latest_frame() is not None, what="grabber frame")
         assert manager.latest_frame().frame is pushed  # ... which is the one local code samples
     finally:

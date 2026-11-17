@@ -20,11 +20,13 @@ class FakeStream:
         self.publisher_session_id: uuid.UUID | None = uuid.uuid4()
         self._latest: LatestFrame | None = None
         self.detected = None
+        self._pushes = 0
 
     def push(self, image_bgr: np.ndarray) -> None:
         # yuv420p like a decoded WebRTC frame
         frame = VideoFrame.from_ndarray(image_bgr, format="bgr24").reformat(format="yuv420p")
-        self._latest = LatestFrame(frame, datetime.now(UTC), time.monotonic())
+        self._pushes += 1  # a distinct arrival time per push, whatever the clock resolution
+        self._latest = LatestFrame(frame, datetime.now(UTC), time.monotonic() + self._pushes)
 
     def latest_frame(self) -> LatestFrame | None:
         return self._latest

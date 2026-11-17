@@ -23,7 +23,10 @@ class Quality:
     blur_score: float
     brightness: float
     phash: int
-    reason: str | None  # None = good enough to keep
+    reason: str | None  # None = good enough to keep (possibly after enhancement)
+    # Recoverable band: kept, but to be enhanced before blur and OCR.
+    needs_clahe: bool = False  # dark: brightness between the reject limit and the normal limit
+    needs_sharpen: bool = False  # soft: blur score between the reject limit and the normal limit
 
     @property
     def phash_hex(self) -> str:
@@ -72,10 +75,25 @@ def assess(image_bgr: np.ndarray, thresholds: Thresholds) -> Quality:
     # Brightness first: a very dark or washed-out frame also has few edges, and "too dark" is
     # the more useful reason to report.
     reason: str | None = None
-    if bright < thresholds.brightness_min:
+    needs_clahe = needs_sharpen = False
+    if bright < thresholds.brightness_reject_below:
         reason = "too_dark"
     elif bright > thresholds.brightness_max:
         reason = "too_bright"
-    elif blur <= thresholds.blur_min_laplacian_var:
+    elif bright < thresholds.brightness_min:
+        # Dark but recoverable. The blur score of a dark picture is low only because it is dark
+        # (the Laplacian scales with contrast), so sharpness is judged AFTER the CLAHE step
+        # (pipeline step 3), not here.
+        needs_clahe = True
+    elif blur < thresholds.blur_reject_below:
         reason = "blurry"
-    return Quality(blur_score=blur, brightness=bright, phash=phash(gray), reason=reason)
+    else:
+        needs_sharpen = blur <= thresholds.blur_min_laplacian_var
+    return Quality(
+        blur_score=blur,
+        brightness=bright,
+        phash=phash(gray),
+        reason=reason,
+        needs_clahe=needs_clahe,
+        needs_sharpen=needs_sharpen,
+    )

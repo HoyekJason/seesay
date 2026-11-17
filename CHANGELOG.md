@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.5.0 — unreleased (image pipeline: enhancement, objects, OCR, embeddings)
+
+- feat(processing): enhancement in the recoverable bands — CLAHE when brightness is 20–40, a
+  light unsharp mask when the blur score is 60–100; below 20 or below 60 the frame is still
+  rejected. The stored image is the enhanced, blurred one; `frames.enhanced` and the scores
+  before and after are recorded (`enhance` step). A dark frame's sharpness is judged after
+  CLAHE.
+- feat(processing): objects — every class from the single YOLO inference the live filter
+  already ran is stored in `detected_objects` (non-person classes from
+  `OBJECT_STORE_CONFIDENCE`, 0.4). No second inference.
+- feat(workers): enrichment stage on its own worker — EasyOCR (en, fr) on the enhanced
+  unblurred picture held in memory only; CLIP ViT-B/32 embedding from the stored blurred image;
+  `frames.informative`; `frame.enriched` event. Bounded queue (4): when full, the oldest
+  waiting frame is dropped and `enrichment_skipped` is recorded. An OCR or embedding failure
+  keeps the frame without that data.
+- feat(database): migration `0003` — `detected_objects`, `ocr_results` (trigram index),
+  `frame_embeddings` (HNSW cosine index), `frames.informative`; all deleted with their frame.
+- feat(api): `GET /api/frames/{id}` returns the texts and objects; `/api/system/status` reports
+  `easyocr` / `clip`, the enrichment queue depth and the skipped count.
+- feat(dashboard): clicking a timeline frame shows its text and object labels; updates when
+  the frame is enriched.
+- chore(models): `download_models.py` fetches the EasyOCR and CLIP weights, checks sizes and
+  resumes a dropped connection; EasyOCR and CLIP honour `DEVICE`.
+- chore(backend): `scripts/enrich_report.py` (scene photos against a ground-truth file);
+  `publish_stills.py` reports enrichment busy time, wait and skipped share.
+- Measured on the office PC (CPU): OCR about 8 s per 1280×720 frame, so 61 % of stored frames
+  were skipped in a 60-second run with a changing scene. Options are in keyframes.md.
+
 ## 0.4.0 — unreleased (server-only processing, Expo Go app)
 
 All processing is on the server. Expo Go is used because a custom iPhone build needs a Mac or a

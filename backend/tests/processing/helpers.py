@@ -38,14 +38,34 @@ class MemorySink:
     def __init__(self, fail: bool = False) -> None:
         self.frames: list[NewFrame] = []
         self.events: list[NewEvent] = []
+        self.objects: dict = {}
+        self.enrichments: list[dict] = []
         self.fail = fail
 
-    async def save(self, frame: NewFrame | None, events: list[NewEvent]) -> None:
+    async def save(self, frame: NewFrame | None, events: list[NewEvent], objects=()) -> None:
         if self.fail:
             raise ConnectionError("database down")
         if frame is not None:
             self.frames.append(frame)
+            self.objects[frame.id] = list(objects)
         self.events.extend(events)
+
+    async def save_enrichment(
+        self, frame_id, *, texts, embedding, embedding_model, informative, events
+    ) -> bool:
+        if self.fail:
+            raise ConnectionError("database down")
+        self.enrichments.append(
+            {
+                "frame_id": frame_id,
+                "texts": list(texts),
+                "embedding": embedding,
+                "embedding_model": embedding_model,
+                "informative": informative,
+            }
+        )
+        self.events.extend(events)
+        return True
 
 
 class FakeFaces:
@@ -99,6 +119,7 @@ def make_pipeline(
     sink: MemorySink | None = None,
     settings: Settings | None = None,
     queue: AnalysisQueue | None = None,
+    enricher=None,
 ) -> tuple[FramePipeline, MemoryStorage, MemorySink, EventBus]:
     storage = storage or MemoryStorage()
     sink = sink or MemorySink()
@@ -110,7 +131,13 @@ def make_pipeline(
             recheck=recheck or FakeRecheck(),
         )
     pipeline = FramePipeline(
-        settings or make_settings(), detectors, storage, sink, bus, queue or AnalysisQueue(1, 8)
+        settings or make_settings(),
+        detectors,
+        storage,
+        sink,
+        bus,
+        queue or AnalysisQueue(1, 8),
+        enricher,
     )
     return pipeline, storage, sink, bus
 

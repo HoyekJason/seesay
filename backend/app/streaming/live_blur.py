@@ -71,7 +71,10 @@ class LivePrivacyFilter:
             if image is None:
                 raise ValueError(f"unexpected frame format {frame.format.name}")
             faces = detectors.recheck.detect(image)
-            persons = [d.box for d in detectors.persons.detect(image, labels=["person"])]
+            # One YOLO inference, all classes: persons for the head-area blur, everything
+            # for the frame's object list (no second inference in the pipeline).
+            objects = detectors.persons.detect(image)
+            persons = [d.box for d in objects if d.label == "person"]
             blurred, regions = blur_faces(
                 image,
                 faces,
@@ -81,7 +84,11 @@ class LivePrivacyFilter:
                 strength=settings.face_blur_strength,
             )
             found = FrameDetections(
-                faces=tuple(faces), persons=tuple(persons), width=frame.width, height=frame.height
+                faces=tuple(faces),
+                persons=tuple(persons),
+                width=frame.width,
+                height=frame.height,
+                objects=tuple(objects),
             )
             out = VideoFrame.from_ndarray(np.ascontiguousarray(blurred), format="bgr24")
             return out, regions, found

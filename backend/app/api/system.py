@@ -41,6 +41,8 @@ class SystemStatus(BaseModel):
     device: str
     models_loaded: dict[str, bool]
     queue_depth: int
+    enrichment_queue_depth: int
+    enrichment_skipped: int
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -93,6 +95,8 @@ async def system_status(
         device=settings.device,
         models_loaded=dict(state.models_loaded),
         queue_depth=state.analysis.depth,
+        enrichment_queue_depth=state.enrichment.depth,
+        enrichment_skipped=state.enrichment.skipped,
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { dropExpired, fetchFrames, frameFromEvent, mergeFrames, type FrameItem } from './frames.ts'
+import {
+  dropExpired,
+  fetchFrameDetail,
+  fetchFrames,
+  frameFromEvent,
+  markEnriched,
+  mergeFrames,
+  summariseObjects,
+  type FrameItem,
+} from './frames.ts'
 
 const frame = (id: string, capturedAt: string, expiresAt = '2026-11-10T11:00:00Z'): FrameItem => ({
   id,
@@ -80,5 +89,56 @@ describe('fetchFrames', () => {
   it('throws on an HTTP error', async () => {
     const fetchImpl = (async () => new Response('', { status: 500 })) as typeof fetch
     await expect(fetchFrames(60, fetchImpl)).rejects.toThrow('500')
+  })
+})
+
+describe('frame details', () => {
+  it('summarises object labels with counts, most frequent first', () => {
+    const objects = [
+      { label: 'person', confidence: 0.9 },
+      { label: 'chair', confidence: 0.8 },
+      { label: 'chair', confidence: 0.6 },
+      { label: 'tv', confidence: 0.5 },
+    ]
+    expect(summariseObjects(objects)).toEqual(['chair ×2', 'person', 'tv'])
+    expect(summariseObjects([])).toEqual([])
+  })
+
+  it('marks one frame as informative when it is enriched', () => {
+    const list = [frame('a', '2026-11-10T10:00:00Z'), frame('b', '2026-11-10T10:00:05Z')]
+    const next = markEnriched(list, 'b', true)
+    expect(next.map((f) => f.informative)).toEqual([undefined, true])
+    expect(list[1]?.informative).toBeUndefined() // the old list is not modified
+  })
+
+  it('loads the texts and objects of a frame, and explains a frame that is gone', async () => {
+    const detail = {
+      ...frame('a', '2026-11-10T10:00:00Z'),
+      texts: [{ text: 'Sortie', confidence: 0.9, language: null }],
+      objects: [{ label: 'door', confidence: 0.7 }],
+      has_embedding: true,
+    }
+    let requested = ''
+    const ok = (async (url: RequestInfo | URL) => {
+      requested = String(url)
+      return Response.json(detail)
+    }) as typeof fetch
+    expect(await fetchFrameDetail('a', ok)).toEqual(detail)
+    expect(requested).toBe('/api/frames/a')
+    const gone = (async () => new Response('', { status: 404 })) as typeof fetch
+    await expect(fetchFrameDetail('a', gone)).rejects.toThrow('no longer stored')
+  })
+
+  it('takes enhanced and the object labels from the stored event', () => {
+    const item = frameFromEvent({
+      type: 'frame.stored',
+      frame_id: 'abc',
+      session_id: 's',
+      captured_at: '2026-11-10T10:00:00Z',
+      expires_at: '2026-11-10T10:30:00Z',
+      enhanced: true,
+      objects: ['chair'],
+    })
+    expect(item).toMatchObject({ enhanced: true, informative: true })
   })
 })

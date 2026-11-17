@@ -7,6 +7,7 @@ Tables are added module by module (frames, detections, OCR, embeddings, question
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -104,6 +105,8 @@ class Frame(Base):
     brightness: Mapped[float] = mapped_column(Float)
     phash: Mapped[str] = mapped_column(String(16))  # 64-bit perceptual hash, hex
     enhanced: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # OCR text or at least one detected object (set at storage, updated by the enrichment).
+    informative: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     faces_blurred: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     status: Mapped[str] = mapped_column(String(10), server_default=text("'active'"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
@@ -130,3 +133,60 @@ class PipelineEvent(Base):
     kept: Mapped[bool] = mapped_column(Boolean)
     detail: Mapped[dict | None] = mapped_column(JSONB)  # rejection reason, counters, scores
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DetectedObject(Base):
+    """One object YOLO found in a frame (all classes). Deleted with its frame."""
+
+    __tablename__ = "detected_objects"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    frame_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("frames.id", ondelete="CASCADE"), index=True
+    )
+    label: Mapped[str] = mapped_column(String(50), index=True)
+    confidence: Mapped[float] = mapped_column(Float)
+    bbox: Mapped[dict] = mapped_column(JSONB)  # {"x", "y", "w", "h"} in image pixels
+
+
+class OcrResult(Base):
+    """One line of text read in a frame. Deleted with its frame."""
+
+    __tablename__ = "ocr_results"
+    __table_args__ = (
+        Index(
+            "ix_ocr_results_text_trgm",
+            "text",
+            postgresql_using="gin",
+            postgresql_ops={"text": "gin_trgm_ops"},
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    frame_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("frames.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    confidence: Mapped[float] = mapped_column(Float)
+    bbox: Mapped[dict] = mapped_column(JSONB)
+    language: Mapped[str | None] = mapped_column(String(8))
+
+
+class FrameEmbedding(Base):
+    """CLIP embedding of the STORED (face-blurred) image. Deleted with its frame."""
+
+    __tablename__ = "frame_embeddings"
+    __table_args__ = (
+        Index(
+            "ix_frame_embeddings_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    frame_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("frames.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(String(60))
+    embedding: Mapped[list[float]] = mapped_column(Vector(512))

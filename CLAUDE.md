@@ -42,7 +42,8 @@ still pictures over a WebSocket instead of a video track.
       there is no second inference;
    3. enhancement when the frame is in the recoverable band (CLAHE for dark frames, a light
       unsharp mask for slightly blurry ones — see thresholds). Enhancement does not move
-      pixels, so the boxes from step 2 stay valid;
+      pixels, so the boxes from step 2 stay valid. A dark frame's sharpness is judged after
+      the CLAHE step, because a dark picture always has a low blur score;
    4. blur the faces (boxes padded); as a backup, blur the head area (top ~30%) of every
       `person` box that has no detected face inside;
    5. re-check on the FINAL image: encode the blurred image, decode those exact JPEG bytes and
@@ -169,15 +170,16 @@ multimedia-ai/
 │   │   ├── api/           routers: auth, sessions, stream, publish, events, frames, system
 │   │   │                  (+ questions)
 │   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py
-│   │   ├── processing/    quality.py, faces.py, detect.py, loader.py, pipeline.py
-│   │   │                  (+ enhance.py, ocr.py)
-│   │   ├── retrieval/     (embeddings.py, search.py)
+│   │   ├── processing/    quality.py, faces.py, detect.py, enhance.py, ocr.py, loader.py,
+│   │   │                  pipeline.py
+│   │   ├── retrieval/     embeddings.py (+ search.py)
 │   │   ├── assistant/     (stt.py, router.py, prompts.py, safety.py, llm/{base,gemini,ollama,mock}.py)
 │   │   ├── storage/       s3.py
 │   │   ├── database/      models.py, session.py, repositories/{sessions,frames}.py
-│   │   └── workers/       analysis.py (queue), sampler.py, retention.py (+ enrichment.py)
-│   ├── alembic/           versions/0001_initial.py, 0002_frames.py
-│   ├── scripts/           publish_stills.py (plays the phone; measures the server)
+│   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py
+│   ├── alembic/           versions/0001_initial.py, 0002_frames.py, 0003_enrichment.py
+│   ├── scripts/           publish_stills.py (plays the phone; measures the server),
+│   │                      enrich_report.py (scene photos: text read vs ground truth)
 │   └── tests/             api/, processing/, streaming/; fixtures/faces/ and fixtures/scenes/
 │                          are git-ignored (consented photos only)
 ├── models/                download_models.py; weights/ (git-ignored)
@@ -187,7 +189,7 @@ multimedia-ai/
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.4.0).
+Names in parentheses are planned and do not exist yet (as of version 0.5.0).
 
 ---
 
@@ -202,6 +204,10 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - torch 2.15 CPU + torchvision (`requirements-cpu.txt`; `requirements-gpu.txt` holds the CUDA
   build and is not verified yet), Ultralytics YOLO (`yolo11n.pt`, configurable), kept offline
 - OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection
+- EasyOCR 1.7 (en, fr; `craft_mlt_25k` + `latin_g2`), installed with `--no-deps` because it
+  asks for the headless OpenCV build; its real dependencies are in `requirements.txt`
+- sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised)
+- EasyOCR and CLIP honour `DEVICE` (cpu | cuda) and run fully offline from `models/weights/`
 - boto3 against the SeaweedFS S3 endpoint
 - Phone: Expo SDK 58 (React Native 0.88, React 19), Expo Router, TypeScript. Only modules
   included in Expo Go: expo-camera, expo-audio, expo-speech, expo-haptics, expo-keep-awake,
@@ -211,8 +217,6 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 
 Planned, not installed yet:
 
-- EasyOCR (en, fr), sentence-transformers `clip-ViT-B-32` (image embedding, 512-dim) — both
-  must honour `DEVICE` (cpu | cuda)
 - `clip-ViT-B-32-multilingual-v1` (text side of the search)
 - faster-whisper (`small` on CPU dev, larger on GPU laptop)
 - google-genai (Gemini), Ollama (Qwen3-VL) via HTTP
@@ -241,6 +245,7 @@ FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
+OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
@@ -274,6 +279,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --ssl-certfile ../infrastructure
 pytest -q
 ruff check . ; ruff format .
 python -m scripts.publish_stills --seconds 60 --fps 2   # plays the phone; backend must be running
+python -m scripts.enrich_report                         # scene photos: text read vs ground truth
 
 # dashboard
 cd dashboard; npm install; npm run dev     # https://localhost:5174
@@ -297,22 +303,23 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`, `0002`):
+Exist today (migrations `0001`–`0003`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
   thumb_key, width, height, size_bytes, blur_score, brightness, phash, enhanced bool,
-  faces_blurred, status active|deleted, expires_at)
+  informative bool, faces_blurred, status active|deleted, expires_at). `blur_score` and
+  `brightness` are the values before enhancement.
+- `detected_objects` (frame_id, label, confidence, bbox jsonb)
+- `ocr_results` (frame_id, text, confidence, bbox jsonb, language) — GIN trigram index on text
+- `frame_embeddings` (frame_id, model, embedding vector(512)) — HNSW cosine index; computed
+  from the stored blurred image only
 - `pipeline_events` (session_id, frame_id nullable, step, strategy, bytes, duration_ms,
   kept bool, detail jsonb, created_at) — `frame_id` becomes NULL when the frame is deleted, so
   the timings survive retention
 
 Planned:
 
-- `frames.informative` bool (OCR text or at least one detected object)
-- `detected_objects` (frame_id, label, confidence, bbox jsonb)
-- `ocr_results` (frame_id, text, confidence, bbox jsonb, language) — GIN trigram index on text
-- `frame_embeddings` (frame_id, model, embedding vector(512)) — HNSW cosine index
 - `questions` (session_id, text, language, intent now|past, asked_at)
 - `answers` (question_id, text, uncertain bool, provider, model, latency jsonb per step)
 - `answer_sources` (answer_id, frame_id, rank, score)
@@ -331,13 +338,13 @@ POST /api/stream/watch             dashboard SDP offer → answer (blurred live 
 GET  /api/stream/state             current stream snapshot
 WS   /ws/events                    stream, privacy, frame and (later) question events → dashboard
 GET  /api/frames                   list (paged, filters: session, time range; expires_at > now)
-GET  /api/frames/{id}              detail (image_url / thumb_url point to the two routes below)
+GET  /api/frames/{id}              detail: the frame, the text read in it, its objects
 GET  /api/frames/{id}/image        stored (face-blurred) JPEG, streamed through the backend
 GET  /api/frames/{id}/thumb        its thumbnail (no presigned S3 URLs are given to browsers)
 GET  /api/frames/search            q, lang, from, to, object → ranked frames            [later]
 POST /api/questions                multipart audio OR JSON text, lang                    [later]
 GET  /api/questions/history                                                              [later]
-GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depth
+GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depths, enrichment skipped
 GET  /api/system/config            sampling rate, thresholds, publish limits
 GET  /api/metrics                  aggregates from pipeline_events                       [later]
 ```
@@ -358,7 +365,9 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
 - Sampling: the server takes 1 frame per second from the live stream (`SERVER_SAMPLE_FPS=1`)
 - Objects: stored when confidence ≥ 0.4 (non-person classes); persons use the detector's own
   threshold because they drive the head-area blur
-- OCR keep: confidence ≥ 0.4; below 0.6 → treat as uncertain in answers
+- OCR keep: confidence ≥ 0.4; below 0.6 → treat as uncertain in answers. EasyOCR's Latin
+  model does not say which language a line is in: `language` is "fr" only when the text has
+  French-only characters, otherwise empty
 - Enrichment queue: 4 waiting frames; the oldest is dropped when it is full
 - Retrieval: top-5 frames; prefer newer frames when scores tie
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
@@ -414,12 +423,14 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.4.0; all commits are local (Jason pushes).
+Version 0.5.0; all commits are local (Jason pushes).
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the
   Expo Go app sending still pictures over `WS /ws/publish`; live face blur; reuse of the live
-  detection in the pipeline; optional access token.
+  detection in the pipeline; optional access token; enhancement and the recoverable bands;
+  object storage; the enrichment stage (OCR, embedding, `frames.informative`); the dashboard's
+  frame detail panel.
 - **Verified on the iPhone (Nov 16):** pictures reach the dashboard at about 2 per second,
   13–23 kB each at quality 0.5–0.7, over `wss://` on the office LAN.
 - **Verified on real photos:** 11 consented photos in `backend/tests/fixtures/faces/`
@@ -428,6 +439,10 @@ Version 0.4.0; all commits are local (Jason pushes).
   camera's size list; plain `ws://`; the 5-minute run; stall and reconnect; speech with the
   silent switch; haptics; a VoiceOver pass (`mobile/README.md`, sections B–G).
   `requirements-gpu.txt` and the tunnels are untested.
-- **Specified in this file, not implemented yet:** enhancement and the recoverable bands,
-  object storage, the enrichment stage (OCR, embedding, `frames.informative`), search,
-  questions, voice, the assistant and its safety filter.
+- **Known limit (measured Nov 17):** OCR takes about 8 s per 1280×720 frame on the office PC's
+  CPU, so the enrichment worker keeps up with roughly one stored frame in eight; with a
+  changing scene 61 % of stored frames were skipped (stored without text). Options are listed
+  in `docs/technical/keyframes.md`; none is built yet.
+- **Not verified yet:** OCR against a ground truth — `backend/tests/fixtures/scenes/` is empty.
+- **Specified in this file, not implemented yet:** search, questions, voice, the assistant and
+  its safety filter.

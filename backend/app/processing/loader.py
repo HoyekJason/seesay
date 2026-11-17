@@ -16,6 +16,8 @@ import numpy as np
 from app.core.config import REPO_ROOT, Settings
 from app.processing.detect import ObjectDetector
 from app.processing.faces import FaceDetector, YuNetFaceDetector
+from app.processing.ocr import TextReader
+from app.retrieval.embeddings import ImageEmbedder
 
 logger = logging.getLogger(__name__)
 
@@ -110,3 +112,77 @@ def _load(settings: Settings, yunet: Path, yolo: Path) -> Detectors:
     for name, message in errors.items():
         logger.warning("model %s not loaded — no frame will be stored: %s", name, message)
     return Detectors(faces=faces, persons=persons, recheck=recheck, errors=errors)
+
+
+@dataclass(frozen=True)
+class Enrichers:
+    """Models of the enrichment stage. Either may be missing: frames are then stored without
+    text or without an embedding (they are never dropped for that)."""
+
+    reader: TextReader | None
+    embedder: ImageEmbedder | None
+    errors: dict[str, str] = field(default_factory=dict)
+
+    def loaded(self) -> dict[str, bool]:
+        return {"easyocr": self.reader is not None, "clip": self.embedder is not None}
+
+
+_enricher_cache: dict[tuple, Enrichers] = {}
+
+
+def load_enrichers(settings: Settings) -> Enrichers:
+    """Blocking (seconds). Cached per configuration. Both models honour DEVICE (cpu | cuda)."""
+    ocr_dir = REPO_ROOT / settings.models_dir / settings.ocr_models_subdir
+    clip_dir = REPO_ROOT / settings.models_dir / settings.clip_model
+    key = (
+        str(ocr_dir),
+        str(clip_dir),
+        tuple(settings.ocr_languages),
+        settings.device,
+        settings.thresholds.ocr_keep_confidence,
+        settings.processing_threads,
+    )
+    with _cache_lock:
+        if key not in _enricher_cache:
+            _enricher_cache[key] = _load_enrichers(settings, ocr_dir, clip_dir)
+        return _enricher_cache[key]
+
+
+def _load_enrichers(settings: Settings, ocr_dir: Path, clip_dir: Path) -> Enrichers:
+    errors: dict[str, str] = {}
+    reader: TextReader | None = None
+    try:
+        from app.processing.ocr import REQUIRED_FILES, EasyOcrReader
+
+        # Checked before importing anything heavy, so a machine without the weights starts fast.
+        missing = [name for name in REQUIRED_FILES if not (ocr_dir / name).is_file()]
+        if missing:
+            raise FileNotFoundError(f"EasyOCR models not found in {ocr_dir}: {missing}")
+        reader = EasyOcrReader(
+            ocr_dir,
+            settings.ocr_languages,
+            settings.device,
+            settings.thresholds.ocr_keep_confidence,
+        )
+        reader.read(np.zeros((64, 64, 3), np.uint8))  # warm up
+    except Exception as exc:
+        reader = None
+        errors["easyocr"] = f"{type(exc).__name__}: {exc}"
+
+    embedder: ImageEmbedder | None = None
+    try:
+        if not (clip_dir / "0_CLIPModel" / "model.safetensors").is_file():
+            raise FileNotFoundError(f"CLIP weights not found in {clip_dir}")
+        from app.retrieval.embeddings import ClipImageEmbedder
+
+        embedder = ClipImageEmbedder(clip_dir, settings.device, settings.clip_model)
+        warm = cv2.imencode(".jpg", np.zeros((64, 64, 3), np.uint8))[1]
+        embedder.embed_jpeg(warm.tobytes())  # warm up
+    except Exception as exc:
+        embedder = None
+        errors["clip"] = f"{type(exc).__name__}: {exc}"
+
+    _cap_threads(settings.processing_threads)  # the imports above may reset the thread caps
+    for name, message in errors.items():
+        logger.warning("model %s not loaded — frames are stored without it: %s", name, message)
+    return Enrichers(reader=reader, embedder=embedder, errors=errors)
