@@ -44,7 +44,13 @@ from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.repositories.frames import NewEvent, NewFrame
 from app.processing.enhance import enhance
-from app.processing.faces import Detection, FrameDetections, blur_faces, blur_region
+from app.processing.faces import (
+    Detection,
+    FrameDetections,
+    blur_faces,
+    blur_region,
+    describe_regions,
+)
 from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
@@ -456,7 +462,25 @@ class FramePipeline:
             head_fraction=settings.person_head_fraction,
             strength=settings.face_blur_strength,
         )
-        out.steps.append(_Step("blur", _ms(start), detail={"regions": out.faces_blurred}))
+        out.steps.append(
+            _Step(
+                "blur",
+                _ms(start),
+                detail={
+                    "regions": out.faces_blurred,
+                    "boxes_from": "live_filter" if reused is not None else "pipeline",
+                    "image": [out.width, out.height],
+                    # which detector caused each region: face (YuNet score) or the head area of
+                    # a person box without a face (YOLO confidence)
+                    "items": describe_regions(
+                        faces,
+                        persons,
+                        padding=settings.face_box_padding,
+                        head_fraction=settings.person_head_fraction,
+                    ),
+                },
+            )
+        )
         del image  # only `out.ocr_image` still refers to the unblurred picture
 
         # 5. encode the BLURRED image, then re-check the exact bytes that would be stored
@@ -474,6 +498,7 @@ class FramePipeline:
 
         start = time.perf_counter()
         rounds = regions_added = 0
+        recheck_items: list[dict] = []
         try:
             while True:
                 # What a viewer of the stored file would see: the decoded JPEG, not the array
@@ -485,6 +510,15 @@ class FramePipeline:
                 if not remaining or rounds >= settings.face_recheck_max_rounds:
                     break
                 rounds += 1
+                recheck_items += [
+                    {
+                        "source": "recheck",
+                        "round": rounds,
+                        "score": box.score,
+                        "face_box": [box.x, box.y, box.w, box.h],
+                    }
+                    for box in remaining
+                ]
                 regions_added += sum(
                     blur_region(
                         final, box.padded(settings.face_box_padding), settings.face_blur_strength
@@ -500,7 +534,7 @@ class FramePipeline:
             out.steps.append(_Step("recheck", _ms(start), kept=False))
             out.reason = "face_recheck_failed"
             return
-        detail = {"rounds": rounds, "regions_added": regions_added}
+        detail = {"rounds": rounds, "regions_added": regions_added, "items": recheck_items}
         if remaining:  # still a face after the last allowed round: never store it
             detail["remaining"] = len(remaining)
             out.steps.append(_Step("recheck", _ms(start), kept=False, detail=detail))

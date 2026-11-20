@@ -72,7 +72,9 @@ class YoloDetector:
             result.boxes.cls.tolist(),
             strict=True,
         ):
-            box = Box(round(x0), round(y0), round(x1 - x0), round(y1 - y0))
+            box = Box(
+                round(x0), round(y0), round(x1 - x0), round(y1 - y0), score=round(float(conf), 3)
+            )
             detections.append(Detection(self._names[int(cls)], float(conf), box))
         return detections
 

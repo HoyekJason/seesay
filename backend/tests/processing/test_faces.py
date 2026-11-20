@@ -223,7 +223,9 @@ def test_recheck_blurs_a_face_found_in_the_image_about_to_be_stored() -> None:
     small = Box(*(round(v * scale) for v in (MISSED.x, MISSED.y, MISSED.w, MISSED.h)))
     assert _detail(thumb, small) < 12
     step = next(e for e in sink.events if e.step == "recheck")
+    items = step.detail.pop("items")
     assert step.kept and step.detail == {"rounds": 1, "regions_added": 1}
+    assert [(i["source"], i["round"]) for i in items] == [("recheck", 1)]
     assert step.duration_ms is not None
 
 
@@ -233,7 +235,9 @@ def test_recheck_uses_at_most_two_rounds_then_stores_if_clean() -> None:
     result = asyncio.run(pipeline.ingest(frame_input()))
     assert result.stored and recheck.calls == 3
     step = next(e for e in sink.events if e.step == "recheck")
+    items = step.detail.pop("items")
     assert step.detail == {"rounds": 2, "regions_added": 2}
+    assert [(i["source"], i["round"]) for i in items] == [("recheck", 1), ("recheck", 2)]
 
 
 def test_a_face_still_detected_after_round_two_drops_the_frame() -> None:
@@ -245,7 +249,9 @@ def test_a_face_still_detected_after_round_two_drops_the_frame() -> None:
     assert storage.objects == {} and storage.log == [] and sink.frames == []
     step = next(e for e in sink.events if e.step == "recheck")
     assert step.kept is False
+    items = step.detail.pop("items")
     assert step.detail == {"rounds": 2, "regions_added": 2, "remaining": 1}
+    assert [i["round"] for i in items] == [1, 2]
 
 
 def test_a_raising_recheck_detector_stores_nothing() -> None:

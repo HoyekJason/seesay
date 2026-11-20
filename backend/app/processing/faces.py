@@ -15,7 +15,7 @@ Blocking, CPU-bound code: call it from the analysis worker thread.
 import math
 import threading
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -25,12 +25,15 @@ import numpy as np
 
 @dataclass(frozen=True, slots=True)
 class Box:
-    """Axis-aligned rectangle in pixels (x, y = top-left corner)."""
+    """Axis-aligned rectangle in pixels (x, y = top-left corner). `score` is the detector's
+    confidence when the box came from one (YuNet face score, YOLO confidence); it is not part
+    of equality and is dropped by `padded` / `clipped`."""
 
     x: int
     y: int
     w: int
     h: int
+    score: float | None = field(default=None, compare=False)
 
     @property
     def area(self) -> int:
@@ -124,10 +127,16 @@ class YuNetFaceDetector:
         _, found = self._detector.detect(image_bgr)
         if found is None:
             return []
-        # Each row: x, y, w, h, 5 landmarks (10 values), score. Only the box is used.
+        # Each row: x, y, w, h, 5 landmarks (10 values), score. The box and the score are used.
         return [
-            Box(round(x / scale), round(y / scale), round(w / scale), round(h / scale))
-            for x, y, w, h in (row[:4] for row in found)
+            Box(
+                round(row[0] / scale),
+                round(row[1] / scale),
+                round(row[2] / scale),
+                round(row[3] / scale),
+                score=round(float(row[14]), 3),
+            )
+            for row in found
         ]
 
     def detect(self, image_bgr: np.ndarray) -> list[Box]:
@@ -179,6 +188,40 @@ def backup_head_boxes(
             continue
         heads.append(Box(person.x, person.y, person.w, max(1, round(person.h * head_fraction))))
     return heads
+
+
+def _xywh(box: Box) -> list[int]:
+    return [box.x, box.y, box.w, box.h]
+
+
+def describe_regions(
+    faces: Sequence[Box], persons: Sequence[Box], *, padding: float, head_fraction: float
+) -> list[dict]:
+    """Where each blurred region comes from, in the order `blur_faces` blurs them — for the
+    pipeline's events (which detector caused a blur, with its score). Same rules as
+    `blur_faces`: padded face boxes, then the head area of every person box without a face."""
+    items: list[dict] = [
+        {
+            "source": "face",
+            "score": face.score,
+            "face_box": _xywh(face),
+            "box": _xywh(face.padded(padding)),
+        }
+        for face in faces
+    ]
+    for person in persons:
+        if any(person.contains(face.center) for face in faces):
+            continue
+        head = Box(person.x, person.y, person.w, max(1, round(person.h * head_fraction)))
+        items.append(
+            {
+                "source": "person_head",
+                "person_confidence": person.score,
+                "person_box": _xywh(person),
+                "box": _xywh(head),
+            }
+        )
+    return items
 
 
 def blur_faces(

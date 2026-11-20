@@ -100,10 +100,9 @@ def test_the_stored_jpeg_is_rechecked_when_boxes_are_reused() -> None:
     original = sharp_image()
     result = asyncio.run(pipeline.ingest(server_input(original, found())))
     assert result.stored and recheck.calls == 2
-    assert next(e for e in sink.events if e.step == "recheck").detail == {
-        "rounds": 1,
-        "regions_added": 1,
-    }
+    recheck_detail = dict(next(e for e in sink.events if e.step == "recheck").detail)
+    assert [i["source"] for i in recheck_detail.pop("items")] == ["recheck"]
+    assert recheck_detail == {"rounds": 1, "regions_added": 1}
     stored = from_jpeg(storage.objects[sink.frames[0].object_key])
     assert detail(stored, missed) < detail(original, missed) / 4
 
