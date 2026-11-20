@@ -5,6 +5,7 @@
 //
 // The audio file is only sent to our own server; the app does not keep it.
 import { AudioQuality, IOSOutputFormat, type RecordingOptions } from 'expo-audio'
+import { File } from 'expo-file-system'
 import { authHeaders, type ServerUrls } from './server'
 import type { QuestionLanguage } from './settings'
 
@@ -88,10 +89,13 @@ export interface QuestionFields {
 }
 
 /** The multipart body: the recording plus the language hints. */
-export function questionForm(fields: QuestionFields): FormData {
-  const form = new FormData()
-  // React Native's FormData sends a local file from {uri, name, type}.
-  form.append('audio', { uri: fields.uri, name: 'question.m4a', type: 'audio/mp4' } as unknown as Blob)
+export function questionForm(fields: QuestionFields, FormDataImpl: typeof FormData = FormData): FormData {
+  const form = new FormDataImpl()
+  // Expo SDK 58 replaces the global fetch with expo/fetch, whose FormData only accepts strings
+  // and Blob-like parts with bytes(). React Native's {uri, name, type} object is rejected
+  // ("Unsupported FormDataPart implementation"). An expo-file-system File is the documented
+  // way: it implements Blob, and its name becomes the part's filename.
+  form.append('audio', new File(fields.uri))
   if (fields.sessionId) form.append('session_id', fields.sessionId)
   if (fields.language !== 'auto') form.append('lang', fields.language) // else Whisper detects
   form.append('app_lang', appLanguage(fields.language))

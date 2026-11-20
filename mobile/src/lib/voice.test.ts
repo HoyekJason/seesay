@@ -17,6 +17,26 @@ jest.mock('expo-audio', () => ({
   AudioQuality: { MEDIUM: 64 },
   IOSOutputFormat: { MPEG4AAC: 'aac ' },
 }))
+// expo-file-system's File is native; this stand-in has the same Blob-like surface that
+// expo/fetch reads: name (the file name), type (MIME) and bytes().
+jest.mock(
+  'expo-file-system',
+  () => ({
+    File: class {
+      uri: string
+      name: string
+      type = 'audio/mp4'
+      constructor(uri: string) {
+        this.uri = uri
+        this.name = uri.split('/').pop() ?? ''
+      }
+      async bytes() {
+        return new Uint8Array([0x66, 0x74, 0x79, 0x70]) // "ftyp", as in an .m4a
+      }
+    },
+  }),
+  { virtual: true },
+)
 
 const URLS = { http: 'https://192.168.40.101:8000', ws: 'wss://192.168.40.101:8000' }
 
@@ -148,5 +168,35 @@ describe('thinking tone', () => {
     jest.advanceTimersByTime(5000)
     expect(ticks).not.toHaveBeenCalled()
     expect(first).not.toHaveBeenCalled()
+  })
+})
+
+describe('the request body the phone really sends', () => {
+  // On the phone, FormData is React Native's, patched by Expo, and the body is built by
+  // expo/fetch's converter. Build it the same way here instead of skipping the audio part.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const RNFormData = require('react-native/Libraries/Network/FormData').default
+  // jest-expo mocks the patch (it is for the native runtime only): use the real one.
+  const { installFormDataPatch } = jest.requireActual('expo/src/winter/FormData')
+  const { convertFormDataAsync } = jest.requireActual('expo/src/winter/fetch/convertFormData')
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  installFormDataPatch(RNFormData)
+  const BOUNDARY = '----ExpoFetchFormBoundary0000000000000000'
+
+  it('carries the recording as a file part that expo/fetch can encode', async () => {
+    const form = questionForm({ uri: 'file:///cache/rec-1.m4a', sessionId: 's1', language: 'en' }, RNFormData)
+    const { body } = await convertFormDataAsync(form, BOUNDARY)
+    const text = new TextDecoder().decode(body)
+    // a file part (with a filename) is what the server reads as the uploaded audio
+    expect(text).toContain('content-disposition: form-data; name="audio"; filename="rec-1.m4a"\r\n')
+    expect(text).toContain('content-type: audio/mp4\r\n\r\nftyp\r\n')
+    expect(text).toContain('name="lang"\r\n\r\nen\r\n')
+    expect(text).toContain('name="session_id"\r\n\r\ns1\r\n')
+  })
+
+  it("would have caught the bug: React Native's {uri, name, type} object is refused", async () => {
+    const form = new RNFormData()
+    form.append('audio', { uri: 'file:///cache/rec-1.m4a', name: 'question.m4a', type: 'audio/mp4' })
+    await expect(convertFormDataAsync(form, BOUNDARY)).rejects.toThrow('Unsupported FormDataPart implementation')
   })
 })
