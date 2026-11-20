@@ -199,6 +199,7 @@ export default function MainScreen() {
           facing="back"
           active={focused}
           animateShutter={false} // no capture animation
+          mute // pictures only: the camera never takes the microphone or the audio session
           pictureSize={settings.pictureSize || undefined}
           onCameraReady={() => {
             cameraReady.current = true

@@ -8,8 +8,10 @@ import {
   questionForm,
   RECORDING_OPTIONS,
   sendTimings,
+  speakInOrder,
   speechLanguage,
   startThinking,
+  startThinkingTone,
 } from './voice'
 
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }))
@@ -198,5 +200,83 @@ describe('the request body the phone really sends', () => {
     const form = new RNFormData()
     form.append('audio', { uri: 'file:///cache/rec-1.m4a', name: 'question.m4a', type: 'audio/mp4' })
     await expect(convertFormDataAsync(form, BOUNDARY)).rejects.toThrow('Unsupported FormDataPart implementation')
+  })
+})
+
+describe('speaking the answer', () => {
+  /** A player whose rewind can be held, like expo-audio's asynchronous seekTo. */
+  function player(log: string[]) {
+    let release: () => void = () => undefined
+    return {
+      hold: false,
+      seekTo(this: { hold: boolean }) {
+        log.push('seek')
+        return this.hold ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve()
+      },
+      play: () => log.push('tone plays'),
+      pause: () => log.push('tone paused'),
+      release: () => release(),
+    }
+  }
+
+  it('stops the tone, turns recording off, sets the audio mode, then speaks', async () => {
+    const log: string[] = []
+    await speakInOrder({
+      stopTone: async () => {
+        await Promise.resolve()
+        log.push('tone stopped')
+      },
+      stopRecording: async () => {
+        await Promise.resolve()
+        log.push('recording off')
+      },
+      setAudioMode: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        log.push('audio mode set')
+      },
+      speak: () => log.push('speak'),
+    })
+    expect(log).toEqual(['tone stopped', 'recording off', 'audio mode set', 'speak'])
+  })
+
+  it('still speaks when an earlier step fails', async () => {
+    const speak = jest.fn()
+    await speakInOrder({
+      stopTone: () => {
+        throw new Error('no player')
+      },
+      stopRecording: async () => Promise.reject(new Error('not recording')),
+      setAudioMode: async () => undefined,
+      speak,
+    })
+    expect(speak).toHaveBeenCalledTimes(1)
+  })
+
+  it('an answer arriving while a tone tick is rewinding: the tone never starts over the speech', async () => {
+    jest.useFakeTimers()
+    const log: string[] = []
+    const tonePlayer = player(log)
+    const tone = startThinkingTone(tonePlayer, () => log.push('announced'))
+    jest.advanceTimersByTime(1500) // first tick: plays
+    await Promise.resolve()
+    await Promise.resolve()
+    tonePlayer.hold = true // the next tick's rewind is still under way ...
+    jest.advanceTimersByTime(1200)
+    expect(log.at(-1)).toBe('seek')
+    jest.useRealTimers()
+
+    // ... when the answer arrives
+    const speaking = speakInOrder({
+      stopTone: () => tone.stop(),
+      stopRecording: () => undefined,
+      setAudioMode: () => undefined,
+      speak: () => log.push('speak'),
+    })
+    setTimeout(() => tonePlayer.release(), 5) // the rewind finishes a moment later, as on the phone
+    await speaking
+    expect(log).toEqual(['announced', 'seek', 'tone plays', 'seek', 'tone paused', 'speak'])
+    // and nothing plays afterwards
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(log.at(-1)).toBe('speak')
   })
 })

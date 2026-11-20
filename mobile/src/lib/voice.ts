@@ -182,6 +182,84 @@ export async function sendTimings(
   })
 }
 
+/** What the thinking tone needs from a sound player (expo-audio's AudioPlayer). */
+export interface TonePlayer {
+  seekTo(seconds: number): Promise<void>
+  play(): void
+  pause(): void
+}
+
+export interface ThinkingTone {
+  /** Stops the timers, waits for a tick that is under way (it then stays silent) and pauses
+   * the sound. After it resolves the tone cannot start again. */
+  stop(): Promise<void>
+}
+
+/**
+ * The soft "thinking" tone, made safe against the answer arriving in the middle of a tick: a
+ * tick first rewinds the sound (asynchronous) and only then plays it, so a tick that was
+ * already rewinding when stop() was called would otherwise start the tone right on top of the
+ * answer being spoken — on iOS that can cut the speech after a word or two.
+ */
+export function startThinkingTone(
+  player: TonePlayer,
+  onFirst: () => void,
+  timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval'> = globalThis,
+): ThinkingTone {
+  let stopped = false
+  let pending: Promise<void> = Promise.resolve()
+  const tick = () => {
+    if (stopped) return
+    pending = (async () => {
+      try {
+        await player.seekTo(0)
+      } catch {
+        // no rewind: still try to play
+      }
+      if (!stopped) player.play()
+    })()
+  }
+  const stopTimers = startThinking(tick, onFirst, timers)
+  return {
+    async stop() {
+      stopped = true
+      stopTimers()
+      await pending
+      try {
+        player.pause()
+      } catch {
+        // already stopped
+      }
+    },
+  }
+}
+
+export interface SpeakSteps {
+  /** Stop the thinking tone (and any other cue sound). */
+  stopTone: () => Promise<void> | void
+  /** Make sure the microphone is no longer recording. */
+  stopRecording: () => Promise<void> | void
+  /** Recording off in the audio session (else iOS plays through the earpiece), play in silent mode. */
+  setAudioMode: () => Promise<void> | void
+  speak: () => void
+}
+
+/**
+ * Speak an answer only once nothing else can touch the audio: stop the tone → recording off →
+ * audio mode set → speak, each step finished before the next. A step that fails does not
+ * block the answer from being spoken.
+ */
+export async function speakInOrder(steps: SpeakSteps): Promise<void> {
+  for (const step of [steps.stopTone, steps.stopRecording, steps.setAudioMode]) {
+    try {
+      await step()
+    } catch {
+      // keep going: the answer must still be spoken
+    }
+  }
+  steps.speak()
+}
+
 /**
  * The waiting cue: nothing for THINKING_AFTER_MS, then `onFirst` once (VoiceOver: "Thinking")
  * and `onTick` right away and every THINKING_EVERY_MS until the returned stop function is

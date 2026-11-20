@@ -16,7 +16,7 @@ import {
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Pressable, StyleSheet, Text } from 'react-native'
-import { announce, cue, playSound } from '../lib/cues'
+import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
 import type { QuestionLanguage } from '../lib/settings'
 import { colors, sizes } from '../lib/theme'
@@ -31,7 +31,8 @@ import {
   RECORDING_OPTIONS,
   sendTimings,
   speechLanguage,
-  startThinking,
+  speakInOrder,
+  startThinkingTone,
   type Marks,
 } from '../lib/voice'
 
@@ -128,38 +129,49 @@ export function TalkButton({ getUrls, token, getSessionId, language, onStatus, o
     onStatus(message('sending', lang), 'wait')
     const urls = getUrls()
     if (!urls) return fail(message('noServer', lang))
-    const stopThinking = startThinking(
-      () => playSound('thinking'),
-      () => announce(message('thinking', lang)),
+    const thinking = startThinkingTone(cuePlayer('thinking'), () =>
+      announce(message('thinking', lang)),
     )
     try {
       marks.requestSent = Date.now()
       const answer = await askByVoice(urls, token, { uri, sessionId: getSessionId(), language })
       marks.responseReceived = Date.now()
-      stopThinking()
       setPhaseBoth('speaking')
       onStatus(answer.answer, answer.status === 'ok' ? 'ok' : 'wait')
-      Speech.speak(answer.answer, {
-        language: speechLanguage(answer.language),
-        onStart: () => {
-          marks.speechStarted = Date.now()
+      // Nothing may touch the audio once the answer starts: tone off, recording off, audio
+      // mode set — each finished — and only then speak (see speakInOrder).
+      await speakInOrder({
+        stopTone: async () => {
+          await thinking.stop()
+          silenceCues()
         },
-        onDone: () => {
-          marks.speechDone = Date.now()
-          const timings = clientTimings(marks)
-          onResult(`“${answer.question}” → ${describeTimings(timings)}`)
-          void sendTimings(urls, token, answer.answer_id, timings).catch(() => undefined)
-          if (phaseRef.current === 'speaking') setPhaseBoth('idle')
+        stopRecording: async () => {
+          if (recorder.isRecording) await recorder.stop()
         },
-        onStopped: () => {
-          if (phaseRef.current === 'speaking') setPhaseBoth('idle')
-        },
-        onError: () => {
-          if (phaseRef.current === 'speaking') setPhaseBoth('idle')
-        },
+        setAudioMode: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+        speak: () =>
+          Speech.speak(answer.answer, {
+            language: speechLanguage(answer.language),
+            onStart: () => {
+              marks.speechStarted = Date.now()
+            },
+            onDone: () => {
+              marks.speechDone = Date.now()
+              const timings = clientTimings(marks)
+              onResult(`“${answer.question}” → ${describeTimings(timings)}`)
+              void sendTimings(urls, token, answer.answer_id, timings).catch(() => undefined)
+              if (phaseRef.current === 'speaking') setPhaseBoth('idle')
+            },
+            onStopped: () => {
+              if (phaseRef.current === 'speaking') setPhaseBoth('idle')
+            },
+            onError: () => {
+              if (phaseRef.current === 'speaking') setPhaseBoth('idle')
+            },
+          }),
       })
     } catch (err) {
-      stopThinking()
+      await thinking.stop()
       fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
     }
   }, [fail, getSessionId, getUrls, lang, language, onResult, onStatus, recorder, token])

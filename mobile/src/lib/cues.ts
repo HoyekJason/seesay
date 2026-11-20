@@ -31,12 +31,28 @@ export async function prepareCues(): Promise<void> {
   }
 }
 
+/** The player of one cue sound (created once). */
+export function cuePlayer(cue: Cue): AudioPlayer {
+  return (players[cue] ??= createAudioPlayer(SOURCES[cue]))
+}
+
 export function playSound(cue: Cue): void {
   try {
-    const player = (players[cue] ??= createAudioPlayer(SOURCES[cue]))
+    const player = cuePlayer(cue)
     void player.seekTo(0).then(() => player.play())
   } catch {
     // A missing sound must never break the app.
+  }
+}
+
+/** Pause every cue sound — before an answer is spoken, so no cue starts on top of the speech. */
+export function silenceCues(): void {
+  for (const player of Object.values(players)) {
+    try {
+      player?.pause()
+    } catch {
+      // nothing to stop
+    }
   }
 }
 
