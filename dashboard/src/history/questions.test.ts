@@ -118,7 +118,7 @@ describe('voice questions', () => {
     expect(describeVoice(voice)).toBe('voice · Whisper base · fr detected (0.99) · 2.4 s of audio')
     expect(describeVoice(item('t', '2026-11-17T10:00:00Z'))).toBeNull()
     expect(describeClient({ stop_to_speech_ms: 3420, upload_ms: 2910 })).toBe(
-      'phone: answer heard 3.4 s after release (round trip 2.9 s)',
+      'phone: answer heard 3.4 s after the question ended (round trip 2.9 s)',
     )
     expect(describeClient(null)).toBeNull()
   })

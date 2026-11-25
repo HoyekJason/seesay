@@ -145,11 +145,11 @@ export function describeVoice(item: AnswerItem): string | null {
   return `voice · Whisper ${stt.model ?? '?'} · ${lang}${audio}`
 }
 
-/** "phone: answer heard 3.4 s after release (round trip 2.9 s)" */
+/** "phone: answer heard 3.4 s after the question ended (round trip 2.9 s)" */
 export function describeClient(latency: Record<string, number> | null | undefined): string | null {
   if (!latency || latency.stop_to_speech_ms === undefined) return null
   const round = latency.upload_ms === undefined ? '' : ` (round trip ${(latency.upload_ms / 1000).toFixed(1)} s)`
-  return `phone: answer heard ${(latency.stop_to_speech_ms / 1000).toFixed(1)} s after release${round}`
+  return `phone: answer heard ${(latency.stop_to_speech_ms / 1000).toFixed(1)} s after the question ended${round}`
 }
 
 /** "retried after 503" when Gemini needed its one extra request, else null. */
