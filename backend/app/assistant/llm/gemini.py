@@ -1,7 +1,8 @@
 """Gemini (google-genai SDK). Model from GEMINI_MODEL; key from GEMINI_API_KEY (never in git).
 
-- Exactly ONE request per question: the SDK's own retries are switched off (attempts=1), and a
-  429 is not retried. The quota (per minute, per day) is checked before this is called.
+- One request per call: the SDK's own retries are switched off (attempts=1), and a 429 is never
+  retried. The question service may call once more after a 503 (Google overloaded), within the
+  time left and the quota (assistant/service.py). The quota is checked before every call.
 - Timeout: GEMINI_TIMEOUT_S (10 s) in the SDK and around the call.
 - Any error (429, timeout, server error, unreadable reply) returns ok=False with the error
   type; the caller then says "I can't answer right now". This method never raises.
@@ -40,7 +41,12 @@ class GeminiProvider:
         )
 
     async def answer(
-        self, question: str, language: str, frames: list[Evidence], context: Context
+        self,
+        question: str,
+        language: str,
+        frames: list[Evidence],
+        context: Context,
+        timeout_s: float | None = None,
     ) -> Answer:
         check_blurred(frames)  # rule 3: raises before anything is sent
         types = self._types
@@ -54,7 +60,7 @@ class GeminiProvider:
             temperature=0.2,
         )
         try:
-            async with asyncio.timeout(self._timeout_s):
+            async with asyncio.timeout(min(timeout_s or self._timeout_s, self._timeout_s)):
                 response = await self._client.aio.models.generate_content(
                     model=self.model,
                     contents=[types.Content(role="user", parts=parts)],

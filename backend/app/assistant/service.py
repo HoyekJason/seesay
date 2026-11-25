@@ -112,6 +112,7 @@ class AskResult:
     asked_at: datetime
     input_kind: str = "text"
     stt: dict | None = None
+    provider_requests: int = 0  # requests sent to the provider (2 = retried after a 503)
 
 
 class QuestionService:
@@ -169,8 +170,9 @@ class QuestionService:
 
         llm: LlmAnswer | None = None
         requested_at: datetime | None = None
+        requests = 0
         if status == "ok":
-            llm, status, requested_at = await self._call_model(
+            llm, status, requested_at, requests = await self._call_model(
                 text, lang, evidence, Context(decided.intent, weak), timer
             )
 
@@ -197,6 +199,7 @@ class QuestionService:
             status=status,
             llm=llm,
             requested_at=requested_at,
+            requests=requests,
             safety_rewritten=safe.rewritten,
             evidence=evidence,
             timer=timer,
@@ -413,24 +416,65 @@ class QuestionService:
 
     async def _call_model(
         self, text: str, lang: Language, evidence: list[Evidence], context: Context, timer: Timer
-    ) -> tuple[LlmAnswer | None, str, datetime | None]:
+    ) -> tuple[LlmAnswer | None, str, datetime | None, int]:
+        """(answer, status, time of the first request, number of requests sent).
+
+        One request. Only when a quota-limited provider (Gemini) answers 503 — overloaded, usually
+        brief — one more request is sent after GEMINI_RETRY_DELAY_S, if at least
+        GEMINI_RETRY_MIN_TIME_S of the GEMINI_TIMEOUT_S budget is left and the quota allows it.
+        Never after a 429 or any other error, never a third request."""
         provider = self._provider
+        settings = self._settings
         requested_at = None
+        requests = 0
         if provider.quota_limited and self._quota is not None:
             refusal = await self._quota.reserve()
             timer.lap("quota")
             if refusal is not None:
-                return None, refusal, None
+                return None, refusal, None, 0
             requested_at = datetime.now(UTC)
+        started = time.perf_counter()
+        answer = await self._ask_provider(text, lang, evidence, context, None)
+        requests = 1 if requested_at is not None else 0
+        timer.lap("model")
+
+        if not answer.ok and answer.error == "http_503" and provider.quota_limited:
+            left = settings.gemini_timeout_s - (time.perf_counter() - started)
+            left -= settings.gemini_retry_delay_s
+            refusal = None
+            if not settings.gemini_retry_on_503 or left < settings.gemini_retry_min_time_s:
+                refusal = "no_time"
+            elif self._quota is not None:
+                refusal = await self._quota.reserve()
+            if refusal is None:
+                requests += 1
+                await asyncio.sleep(settings.gemini_retry_delay_s)
+                timer.lap("retry_wait")
+                answer = await self._ask_provider(text, lang, evidence, context, left)
+                timer.lap("model_retry")
+            else:
+                logger.info("Gemini 503 not retried: %s", refusal)
+
+        if not answer.ok:
+            return answer, "provider_error", requested_at, requests
+        return answer, "ok", requested_at, requests
+
+    async def _ask_provider(
+        self,
+        text: str,
+        lang: Language,
+        evidence: list[Evidence],
+        context: Context,
+        timeout_s: float | None,
+    ) -> LlmAnswer:
+        provider = self._provider
         try:
-            answer = await provider.answer(text, lang, evidence, context)
+            if timeout_s is None:
+                return await provider.answer(text, lang, evidence, context)
+            return await provider.answer(text, lang, evidence, context, timeout_s=timeout_s)
         except Exception as exc:  # providers should not raise; never let one break the answer
             logger.exception("vision provider %s raised", provider.name)
-            answer = LlmAnswer("", True, provider.name, provider.model, False, type(exc).__name__)
-        timer.lap("model")
-        if not answer.ok:
-            return answer, "provider_error", requested_at
-        return answer, "ok", requested_at
+            return LlmAnswer("", True, provider.name, provider.model, False, type(exc).__name__)
 
     # ------------------------------------------------------------------ storage
 
@@ -451,6 +495,7 @@ class QuestionService:
         requested_at: datetime | None,
         safety_rewritten: bool,
         evidence: list[Evidence],
+        requests: int = 0,
         timer: Timer,
         extra_latency: dict[str, float],
         stt: dict | None = None,
@@ -497,13 +542,15 @@ class QuestionService:
                 provider=llm.provider if llm is not None else provider.name,
                 model=llm.model if llm is not None else provider.model,
                 provider_requested_at=requested_at,
+                provider_requests=requests,
                 safety_rewritten=safety_rewritten,
                 latency=latency,
             )
             await repo.save(self._sessions, question, answer, sources)
         finally:
-            if requested_at is not None and self._quota is not None:
-                self._quota.release()
+            if self._quota is not None:
+                for _ in range(requests):  # every request sent is now in the database
+                    self._quota.release()
         timer.lap("store")
         latency = {**extra_latency, **timer.total()}
         return AskResult(
@@ -535,6 +582,7 @@ class QuestionService:
             asked_at=asked_at,
             input_kind=input_kind,
             stt=stt,
+            provider_requests=requests,
         )
 
 

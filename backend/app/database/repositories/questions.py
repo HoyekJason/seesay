@@ -29,12 +29,13 @@ class NewSource:
 
 
 async def count_requests_since(session_factory: async_sessionmaker, since: datetime) -> int:
+    """Requests sent to the quota-limited provider since `since` (a retried answer counts 2)."""
     async with session_factory() as db:
         return (
             await db.scalar(
-                select(func.count())
-                .select_from(Answer)
-                .where(Answer.provider_requested_at >= since)
+                select(func.coalesce(func.sum(Answer.provider_requests), 0)).where(
+                    Answer.provider_requested_at >= since
+                )
             )
             or 0
         )

@@ -90,6 +90,7 @@ class AnswerOut(BaseModel):
     latency_ms: dict[str, float]
     input: Literal["text", "voice"] = "text"
     stt: dict | None = None  # voice: model, language, confidence, audio length
+    provider_requests: int = 0  # requests sent to Gemini: 2 = retried once after a 503
     client_latency_ms: dict[str, float] | None = None  # the phone's timings, when sent
 
 
@@ -139,6 +140,7 @@ def answer_out(result: AskResult) -> AnswerOut:
         latency_ms=result.latency_ms,
         input=result.input_kind,  # type: ignore[arg-type]
         stt=result.stt,
+        provider_requests=result.provider_requests,
     )
 
 
@@ -291,6 +293,7 @@ async def question_history(
                 input=question.input,  # type: ignore[arg-type]
                 stt=question.stt,
                 client_latency_ms=answer.client_latency,
+                provider_requests=answer.provider_requests,
             )
         )
     return History(items=items, total=total, limit=limit, offset=offset)

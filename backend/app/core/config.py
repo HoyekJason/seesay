@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     gemini_timeout_s: float = Field(default=12.0, gt=0)
     gemini_rate_per_minute: int = Field(default=15, ge=1)
     gemini_daily_limit: int = Field(default=500, ge=1)
+    # Only after a 503 (Google overloaded): ONE more request, after this delay, if at least
+    # GEMINI_RETRY_MIN_TIME_S of the timeout is left and the quota allows it. Never on a 429.
+    gemini_retry_on_503: bool = True
+    gemini_retry_delay_s: float = Field(default=0.5, ge=0)
+    gemini_retry_min_time_s: float = Field(default=3.0, ge=0)
 
     # questions (assistant)
     # "now" questions use the newest blurred live picture only if it is at most this old.

@@ -149,9 +149,11 @@ the boolean `frames.informative`.
 Implementations: `GeminiProvider` (google-genai SDK) and `MockProvider` (deterministic, for
 tests). Chosen by `VISION_PROVIDER`. Ollama is out of scope for now. Providers accept only
 `BlurredJpeg` images. Gemini: model from `GEMINI_MODEL` (Jason uses `gemini-3.5-flash-lite`,
-free tier 15 per minute / 500 per day); **exactly one request per question, no retries (not
-even on a 429)**, 12 s timeout. A 429, timeout or any error → an honest "I can't answer right
-now" in the question's language. The server refuses BEFORE calling Gemini at
+free tier 15 per minute / 500 per day); **one request per question; one more ONLY after a 503
+(Google overloaded), never on a 429 or any other error, never a third** — the retry waits
+0.5 s, needs at least 3 s of the 12 s timeout left and passes the quota checks like any
+request (`GEMINI_RETRY_*`). A 429, timeout or any other error → an honest "I can't answer
+right now" in the question's language. `answers.provider_requests` counts the requests. The server refuses BEFORE calling Gemini at
 `GEMINI_RATE_PER_MINUTE` (15) requests in 60 s and at `GEMINI_DAILY_LIMIT` (500) requests
 since midnight Pacific time (Google's quota day); `/api/system/status` shows
 `gemini_requests_today`. Details: `docs/technical/assistant.md`.
@@ -261,6 +263,7 @@ PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
 OCR_MAX_SIDE=960             OCR_SCENE_MIN_HAMMING=16  OCR_MAX_INTERVAL_S=10
 GEMINI_TIMEOUT_S=12          GEMINI_RATE_PER_MINUTE=15 GEMINI_DAILY_LIMIT=500
+GEMINI_RETRY_ON_503=true     GEMINI_RETRY_DELAY_S=0.5  GEMINI_RETRY_MIN_TIME_S=3
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem

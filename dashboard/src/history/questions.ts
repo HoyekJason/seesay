@@ -43,6 +43,8 @@ export interface AnswerItem {
   input?: 'text' | 'voice'
   /** Voice: Whisper model, language (given or detected), confidence, audio length. */
   stt?: { model?: string; language?: string; language_given?: boolean; language_probability?: number | null; avg_logprob?: number | null; audio_s?: number } | null
+  /** Requests sent to Gemini for this answer: 2 means it was retried once after a 503. */
+  provider_requests?: number
   /** The phone's own timings, from releasing the button to hearing the answer. */
   client_latency_ms?: Record<string, number> | null
 }
@@ -148,4 +150,9 @@ export function describeClient(latency: Record<string, number> | null | undefine
   if (!latency || latency.stop_to_speech_ms === undefined) return null
   const round = latency.upload_ms === undefined ? '' : ` (round trip ${(latency.upload_ms / 1000).toFixed(1)} s)`
   return `phone: answer heard ${(latency.stop_to_speech_ms / 1000).toFixed(1)} s after release${round}`
+}
+
+/** "retried after 503" when Gemini needed its one extra request, else null. */
+export function retryLabel(item: Pick<AnswerItem, 'provider_requests'>): string | null {
+  return (item.provider_requests ?? 0) >= 2 ? 'retried after 503' : null
 }

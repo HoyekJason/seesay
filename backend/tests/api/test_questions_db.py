@@ -505,3 +505,94 @@ def test_older_rows_without_a_recorded_age_never_show_a_negative_one() -> None:
     assert _source_age({"text": 1.0}, asked - timedelta(seconds=90), asked) == 90.0
     assert _source_age({"age_s": 0.42}, asked + timedelta(seconds=1), asked) == 0.4
     assert _source_age(None, None, asked) is None
+
+
+# ------------------------------------------------------------------ one retry, only after a 503
+
+
+@dataclass
+class ScriptedGemini:
+    """Quota-limited like Gemini; returns the scripted error codes in order, then answers."""
+
+    errors: list[str] = field(default_factory=list)
+    name: str = "gemini"
+    model: str | None = "fake-gemini"
+    quota_limited: bool = True
+    calls: list = field(default_factory=list)
+
+    async def answer(self, question, language, frames, context, timeout_s=None):
+        self.calls.append(timeout_s)
+        if len(self.calls) <= len(self.errors):
+            error = self.errors[len(self.calls) - 1]
+            return LlmAnswer("", True, self.name, self.model, ok=False, error=error, requested=True)
+        return LlmAnswer("I see a door.", False, self.name, self.model, requested=True)
+
+
+def retry_service(client, world, provider, *, timeout_s=12.0, per_minute=15):
+    counter = Counter()
+    service = use_service(client, world, provider, quota=GeminiQuota(per_minute, 500, counter))
+    service._settings = service._settings.model_copy(
+        update={"gemini_retry_delay_s": 0.01, "gemini_timeout_s": timeout_s}
+    )
+    return service
+
+
+def test_a_503_is_retried_once_and_both_requests_are_counted(app_world) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=["http_503"])
+    retry_service(client, world, provider)
+    before = client.get("/api/system/status").json()["gemini_requests_today"]
+    body = ask(client, world, "What did I pass earlier?")
+    assert body["status"] == "ok" and body["answer"] == "I see a door."
+    assert len(provider.calls) == 2 and body["provider_requests"] == 2
+    assert provider.calls[0] is None and 0 < provider.calls[1] < 12  # only the time left
+    assert "retry_wait" in body["latency_ms"] and "model_retry" in body["latency_ms"]
+    after = client.get("/api/system/status").json()["gemini_requests_today"]
+    assert after == before + 2  # the retry counts against the daily quota
+    history = client.get("/api/questions/history", params={"limit": 50}).json()["items"]
+    stored = next(i for i in history if i["question_id"] == body["question_id"])
+    assert stored["provider_requests"] == 2
+
+
+def test_never_a_third_request(app_world) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=["http_503", "http_503"])
+    retry_service(client, world, provider)
+    body = ask(client, world, "What did I pass earlier?")
+    assert body["status"] == "provider_error" and body["answer"] == "I can't answer right now."
+    assert len(provider.calls) == 2 and body["provider_requests"] == 2
+
+
+@pytest.mark.parametrize("error", ["rate_limited", "timeout", "http_500", "bad_reply"])
+def test_only_a_503_is_retried_never_a_429_or_another_error(app_world, error) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=[error])
+    retry_service(client, world, provider)
+    body = ask(client, world, "What did I pass earlier?")
+    assert body["status"] == "provider_error" and len(provider.calls) == 1
+    assert body["provider_requests"] == 1
+
+
+def test_no_retry_without_enough_time_left(app_world) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=["http_503"])
+    retry_service(client, world, provider, timeout_s=3.0)  # 3 - 0.01 left < 3 s minimum
+    body = ask(client, world, "What did I pass earlier?")
+    assert body["status"] == "provider_error" and len(provider.calls) == 1
+
+
+def test_no_retry_when_the_quota_is_used_up(app_world) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=["http_503"])
+    retry_service(client, world, provider, per_minute=1)  # the first request used the minute
+    body = ask(client, world, "What did I pass earlier?")
+    assert body["status"] == "provider_error" and len(provider.calls) == 1
+
+
+def test_the_retry_can_be_switched_off(app_world) -> None:
+    client, world = app_world
+    provider = ScriptedGemini(errors=["http_503"])
+    service = retry_service(client, world, provider)
+    service._settings = service._settings.model_copy(update={"gemini_retry_on_503": False})
+    assert ask(client, world, "What did I pass earlier?")["status"] == "provider_error"
+    assert len(provider.calls) == 1

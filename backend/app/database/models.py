@@ -237,6 +237,8 @@ class Answer(Base):
     provider_requested_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), index=True
     )
+    # Requests sent to a quota-limited provider for this answer: 0, 1, or 2 after a 503 retry.
+    provider_requests: Mapped[int] = mapped_column(Integer, server_default="0")
     safety_rewritten: Mapped[bool] = mapped_column(Boolean, server_default=false())
     latency: Mapped[dict] = mapped_column(JSONB)
     # The phone's own timings for this answer (POST /api/questions/{answer_id}/timings).

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.2 — unreleased (fixes from the iPhone test)
+
+- fix(mobile): the voice recording is uploaded as an expo-file-system File (expo/fetch refused
+  React Native's {uri, name, type} object: "Unsupported FormDataPart implementation").
+- fix(mobile): the spoken answer is no longer cut off: the thinking tone is fully stopped (a tick
+  under way stays silent), then recording off and the audio mode set, and only then the answer
+  is spoken; the camera view is muted.
+- feat(processing): every blurred region records its source in `pipeline_events` — face
+  (YuNet score), person head area (YOLO confidence, box) or re-check.
+- fix(assistant): the history shows how old a picture was when it was used (no more
+  "-1 s ago" for live pictures).
+- feat(assistant): one retry, only after a Gemini 503 (overloaded) — never on a 429 or another
+  error, never a third request; within the time left and the quota; counted in
+  `answers.provider_requests` (migration `0006`), shown as "retried after 503".
+
 ## 0.6.1 — unreleased (voice follow-up)
 
 - chore(config): `WHISPER_MODEL` defaults to `base` (0.65–1.3 s per question on the office

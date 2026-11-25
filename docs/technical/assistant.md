@@ -120,8 +120,9 @@ something is safe. Reply as JSON `{"answer", "uncertain"}`.
   filter's output). Anything else raises before a byte is sent. The assistant never reads the
   original live frame (`tests/streaming/test_live_privacy.py` scans for it).
 - **Gemini** (`google-genai` 3.4.0): model from `GEMINI_MODEL` (Jason uses
-  `gemini-3.5-flash-lite`, free tier 15 per minute / 500 per day). **Exactly one request per
-  question:** SDK retries off (`HttpRetryOptions(attempts=1)`), no retry on a 429. Timeout
+  `gemini-3.5-flash-lite`, free tier 15 per minute / 500 per day). **One request per
+  question, plus one more only after a 503** (since 0.6.2, see below): SDK retries off
+  (`HttpRetryOptions(attempts=1)`), never a retry on a 429 or any other error. Timeout
   `GEMINI_TIMEOUT_S` (12 s since 0.6.1; 10 s before) in the SDK and around the call. A 429, a timeout, any error or an
   unreadable reply → `provider_error` and "I can't answer right now" in the question's
   language; the error type is stored in `answers.error`.
@@ -129,6 +130,17 @@ something is safe. Reply as JSON `{"answer", "uncertain"}`.
   frame that has any, follows the same rules (language, age, "I'm not sure").
 - Without a key (`VISION_PROVIDER=gemini`, empty key) the backend still starts and answers
   "I can't answer right now".
+
+### One retry, only after a 503 (0.6.2)
+
+On Nov 25, 2 of 4 questions failed with `http_503` (Google: model overloaded, usually brief).
+Now, only when the first request returns 503: wait `GEMINI_RETRY_DELAY_S` (0.5 s) and send
+ONE more request, if at least `GEMINI_RETRY_MIN_TIME_S` (3 s) of `GEMINI_TIMEOUT_S` (12 s)
+is left — the retry gets only the time left — and the quota allows it (it is reserved like
+any request). Never after a 429, a timeout or any other error; never a third request.
+`GEMINI_RETRY_ON_503=false` turns it off. `answers.provider_requests` (migration `0006`)
+is 2 for a retried answer; the daily and per-minute counts sum it. Latency steps
+`retry_wait` and `model_retry`; the dashboard shows "retried after 503".
 
 ### Gemini quota (`quota.py`)
 

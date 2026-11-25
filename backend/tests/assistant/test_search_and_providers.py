@@ -112,3 +112,23 @@ def test_mock_answers_in_french_with_the_age_and_says_not_sure_when_weak() -> No
     answer = asyncio.run(MockProvider().answer("q", "fr", [frame], Context("past", True)))
     assert answer.text == 'Je ne suis pas sûr. Le texte lu est "SORTIE" (il y a environ 2 minutes).'
     assert answer.uncertain
+
+
+def test_gemini_honours_a_shorter_timeout_for_the_retry() -> None:
+    import time
+
+    from app.assistant.llm.gemini import GeminiProvider
+
+    provider = GeminiProvider("test-key-not-real", "test-model", timeout_s=12)
+
+    async def never_answers(**kwargs):  # no network: stands in for a slow Gemini
+        await asyncio.sleep(30)
+
+    provider._client.aio.models.generate_content = never_answers
+    frame = evidence(BlurredJpeg.from_stored(b"x"))
+    start = time.perf_counter()
+    answer = asyncio.run(
+        provider.answer("q", "en", [frame], Context("past", False), timeout_s=0.05)
+    )
+    assert answer.error == "timeout" and not answer.ok and answer.requested
+    assert time.perf_counter() - start < 2

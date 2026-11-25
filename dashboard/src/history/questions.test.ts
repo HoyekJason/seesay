@@ -7,6 +7,7 @@ import {
   describeVoice,
   fetchHistory,
   mergeAnswers,
+  retryLabel,
   statusLabel,
   type AnswerItem,
   type AnswerSource,
@@ -120,5 +121,13 @@ describe('voice questions', () => {
       'phone: answer heard 3.4 s after release (round trip 2.9 s)',
     )
     expect(describeClient(null)).toBeNull()
+  })
+})
+
+describe('retryLabel', () => {
+  it('marks an answer that needed the one retry after a 503', () => {
+    expect(retryLabel({ provider_requests: 2 })).toBe('retried after 503')
+    expect(retryLabel({ provider_requests: 1 })).toBeNull()
+    expect(retryLabel({})).toBeNull()
   })
 })

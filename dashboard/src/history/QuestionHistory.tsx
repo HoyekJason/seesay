@@ -13,6 +13,7 @@ import {
   describeVoice,
   fetchHistory,
   mergeAnswers,
+  retryLabel,
   statusLabel,
   type AnswerItem,
 } from './questions.ts'
@@ -109,6 +110,7 @@ export function QuestionHistory({ events }: { events: EventStream }) {
                   {item.uncertain && <span className="badge bad">not sure</span>}
                   {note && <span className="badge bad">{note}</span>}
                   {item.safety_rewritten && <span className="badge bad">safety filter rewrote it</span>}
+                  {retryLabel(item) && <span className="badge">{retryLabel(item)}</span>}
                 </p>
                 {item.sources.length > 0 && (
                   <ol className="source-list">

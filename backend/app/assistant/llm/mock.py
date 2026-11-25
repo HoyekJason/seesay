@@ -20,7 +20,12 @@ class MockProvider:
         self.calls: list[tuple[str, str, list[Evidence], Context]] = []
 
     async def answer(
-        self, question: str, language: str, frames: list[Evidence], context: Context
+        self,
+        question: str,
+        language: str,
+        frames: list[Evidence],
+        context: Context,
+        timeout_s: float | None = None,
     ) -> Answer:
         check_blurred(frames)
         self.calls.append((question, language, frames, context))

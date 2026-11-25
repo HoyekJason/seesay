@@ -71,10 +71,16 @@ class VisionLLM(Protocol):
     quota_limited: bool  # True: every request counts against a per-minute / per-day quota
 
     async def answer(
-        self, question: str, language: str, frames: list[Evidence], context: Context
+        self,
+        question: str,
+        language: str,
+        frames: list[Evidence],
+        context: Context,
+        timeout_s: float | None = None,
     ) -> Answer:
-        """Never raises: a failure is an `Answer` with ok=False (the caller then gives the
-        honest "I can't answer right now")."""
+        """`timeout_s` shortens the provider's own timeout (the one retry after a 503 only gets
+        the time that is left). Never raises: a failure is an `Answer` with ok=False (the caller
+        then gives the honest "I can't answer right now")."""
         ...
 
 

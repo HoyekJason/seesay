@@ -20,7 +20,12 @@ class UnavailableProvider:
         self.reason = reason
 
     async def answer(
-        self, question: str, language: str, frames: list[Evidence], context: Context
+        self,
+        question: str,
+        language: str,
+        frames: list[Evidence],
+        context: Context,
+        timeout_s: float | None = None,
     ) -> Answer:
         check_blurred(frames)
         return Answer("", True, self.name, None, ok=False, error=self.reason)
