@@ -20,7 +20,7 @@ from sqlalchemy import delete, select
 from app.assistant.llm.base import Answer as LlmAnswer
 from app.assistant.llm.base import BlurredJpeg
 from app.assistant.llm.mock import MockProvider
-from app.assistant.quota import GeminiQuota
+from app.assistant.quota import GeminiQuota, pacific_day_start
 from app.assistant.service import QuestionService
 from app.core.config import Settings
 from app.database.models import (
@@ -385,7 +385,9 @@ def test_quota_refuses_before_calling_the_provider(app_world) -> None:
 def test_daily_limit_refuses_with_an_honest_message(app_world) -> None:
     client, world = app_world
     provider, counter = QuotaProvider(), Counter()
-    counter.sent = [datetime.now(UTC) - timedelta(minutes=5)] * 3
+    # inside today's quota day (midnight Pacific): 5 minutes back could fall on yesterday
+    now = datetime.now(UTC)
+    counter.sent = [max(pacific_day_start(now), now - timedelta(minutes=5))] * 3
     use_service(client, world, provider, quota=GeminiQuota(15, 3, counter))
     body = ask(client, world, "What was there before?")
     assert body["status"] == "daily_limit" and "daily limit" in body["answer"]
@@ -476,3 +478,30 @@ def test_ocr_is_paused_from_the_question_until_the_answer(app_world) -> None:
     # also when the request fails
     assert client.post("/api/questions", json={"text": ""}).status_code == 422
     assert pauser.depth == 0
+
+
+def test_history_shows_the_age_the_picture_had_when_it_was_used(app_world) -> None:
+    client, world = app_world
+    streams = FakeStreams()
+    streams.live = live_frame(0.5)
+    use_service(client, world, MockProvider(), streams=streams)
+    body = ask(client, world, "What is in front of me?")
+    (answered,) = body["sources"]
+    history = client.get("/api/questions/history", params={"limit": 50}).json()["items"]
+    (shown,) = next(i for i in history if i["question_id"] == body["question_id"])["sources"]
+    # the live picture is taken after the question time (speech-to-text runs in between):
+    # the history must show its age when used, never a negative one
+    assert shown["age_s"] == round(answered["age_s"], 1) and 0 <= shown["age_s"] <= 2
+    assert shown["score_parts"]["age_s"] == answered["age_s"]
+
+
+def test_older_rows_without_a_recorded_age_never_show_a_negative_one() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.api.questions import _source_age
+
+    asked = datetime(2026, 11, 25, 9, 56, 6, tzinfo=UTC)
+    assert _source_age(None, asked + timedelta(seconds=0.95), asked) == 0.0  # was "-1 s ago"
+    assert _source_age({"text": 1.0}, asked - timedelta(seconds=90), asked) == 90.0
+    assert _source_age({"age_s": 0.42}, asked + timedelta(seconds=1), asked) == 0.4
+    assert _source_age(None, None, asked) is None

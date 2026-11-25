@@ -227,6 +227,18 @@ async def save_client_timings(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Answer not found")
 
 
+def _source_age(
+    parts: dict | None, captured_at: datetime | None, asked_at: datetime
+) -> float | None:
+    """The picture's age when the answer used it (recorded since 0.6.2). Older rows only have
+    the question time, which is taken before speech-to-text: never show a negative age."""
+    if parts and isinstance(parts.get("age_s"), int | float):
+        return round(float(parts["age_s"]), 1)
+    if captured_at is None:
+        return None
+    return max(0.0, round((asked_at - captured_at).total_seconds(), 1))
+
+
 def _first_error(exc: Exception) -> str:
     if isinstance(exc, ValidationError):
         error = exc.errors()[0]
@@ -267,11 +279,7 @@ async def question_history(
                         kind=s.kind,  # type: ignore[arg-type]
                         frame_id=s.frame_id,
                         captured_at=s.captured_at,
-                        age_s=(
-                            None
-                            if s.captured_at is None
-                            else round((question.asked_at - s.captured_at).total_seconds(), 1)
-                        ),
+                        age_s=_source_age(s.score_parts, s.captured_at, question.asked_at),
                         rank=s.rank,
                         score=s.score,
                         score_parts=s.score_parts,

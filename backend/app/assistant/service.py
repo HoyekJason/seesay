@@ -473,7 +473,10 @@ class QuestionService:
                 captured_at=e.captured_at,
                 rank=e.rank,
                 score=None if e.score is None else e.score["total"],
-                score_parts=e.score,
+                # age_s: how old the picture was when it was used for this answer. The question
+                # time is taken when the upload arrives (before speech-to-text), so a live
+                # picture taken afterwards would otherwise look newer than the question.
+                score_parts={**(e.score or {}), "age_s": e.age_s},
             )
             for e in evidence
         ]
