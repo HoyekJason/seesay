@@ -86,6 +86,8 @@ What the misses show:
   for re-check boxes larger than a quarter of the frame — was considered and **rejected by
   Jason on Nov 25**: it could store a large, poorly detected real face (rule 3), the gain is
   rare (no such box on the real iPhone frames), and the 11 face photos cannot prove it safe.
+  **Decided (Nov 25): the re-check stays exactly as it is; rare whole-picture blurs are
+  accepted as a known limit** (privacy first).
 - **Signs on glass** (reflections) and **small text** are OCR's weak spots: 0–1 of 2–3 words.
 - **Search** never missed the top 5; the misses at rank 1 are near-duplicates (two
   "Management Technology" doors, the fire-exit photo also showing NO SMOKING).
