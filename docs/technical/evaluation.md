@@ -71,14 +71,39 @@ Full tables: `eval/results/2026-11-25.md` (Gemini) and `2026-11-25-mock.md`.
 
 What the misses show:
 
-- **OCR errors reach the answer.** "DATABASE & DEVGPS" was read wrongly by OCR and Gemini
-  repeated it; for the angled "People don't know…" quote OCR read fragments and Gemini answered
-  "not sure" instead of reading "Steve Jobs" from the picture. The prompt gives the OCR text as
-  evidence and the model trusts it over the image — a prompt change ("OCR may be wrong; read
-  the picture") is the next thing to try.
+- **OCR errors reached the answer.** "DATABASE & DEVGPS" was read wrongly by OCR and Gemini
+  repeated it; for the angled "People don't know…" quote Gemini answered "not sure" instead of
+  reading "Steve Jobs". 0.7.1 tells the model that the OCR text is a hint that may be wrong
+  and to read the picture itself (see "Prompt change" below).
+- **False face blurs hide text.** Looking at the stored images explained both misses: the
+  face re-check (YuNet at 0.3, low on purpose) took text and pictograms for faces. On the
+  Jobs quote it found a "face" at 0.346 covering the **whole 600×800 picture**, so the stored
+  image — the only one Gemini may see (rule 3) — is blurred entirely ("the picture is
+  completely blurry"); on the DevOps door it blurred the "O" and the round icon ("DEV.PS").
+  On the 108 real iPhone frames of Nov 25 the re-check added 19 regions (scores 0.32–0.74),
+  none larger than a quarter of the frame. Kept as it is: a false blur costs a few letters, a
+  missed face would store a face. The narrowest possible change — a higher score (≥ 0.6) only
+  for re-check boxes larger than a quarter of the frame — is left to decide; it must pass the
+  11 face photos.
 - **Signs on glass** (reflections) and **small text** are OCR's weak spots: 0–1 of 2–3 words.
 - **Search** never missed the top 5; the misses at rank 1 are near-duplicates (two
   "Management Technology" doors, the fire-exit photo also showing NO SMOKING).
+
+## Prompt change (0.7.1)
+
+Same data, same 20 questions, Gemini again (`eval/results/2026-11-25-ocr-prompt.md`):
+
+| | Before (0.7.0) | After (0.7.1) |
+|---|---|---|
+| Correct | 17/20 | **18/20** |
+| Right language / ≤ 2 sentences / safety claims | 20 / 20 / 0 | 20 / 20 / 0 |
+| Errors (Gemini 503) | 1 (no retry in the script then) | 0 |
+| Model time, median / p95 | 1.6 / 6.1 s | 1.1 / 7.7 s |
+
+The +1 is the French fire-brigade question that failed with a 503 before, not the prompt. The
+two OCR-trust cases still miss, for the reason above (the text is blurred in the stored image),
+but the DevOps answer now comes from the picture ("DEV.PS", the blurred "O") instead of
+repeating the OCR's "DEVGPS". No regression in any other answer.
 
 ## Limits of this evaluation
 

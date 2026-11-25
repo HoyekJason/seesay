@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1 — unreleased (prompt: OCR is a hint)
+
+- fix(assistant): the prompt tells the model that the OCR text is an automatic reading that
+  may be wrong, to read the text in the picture itself and never add text it cannot see.
+  Re-run: 18/20 answers correct (17/20 before; the gain is a former 503), no regression.
+- feat(eval): `--tag` names a run's files; the script uses the app's one retry after a 503.
+- Found: the face re-check sometimes blurs text or a whole picture (a 0.346 "face" covering
+  a 600x800 photo); kept as it is, documented in `docs/technical/evaluation.md`.
+
 ## 0.7.0 — unreleased (evaluation)
 
 - feat(eval): `scripts/evaluate.py` measures OCR (word recall / precision), objects

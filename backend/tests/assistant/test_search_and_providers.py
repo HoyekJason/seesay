@@ -132,3 +132,14 @@ def test_gemini_honours_a_shorter_timeout_for_the_retry() -> None:
     )
     assert answer.error == "timeout" and not answer.ok and answer.requested
     assert time.perf_counter() - start < 2
+
+
+def test_the_model_is_told_that_ocr_may_be_wrong_and_to_read_the_picture() -> None:
+    from app.assistant.prompts import system_instruction
+
+    for language in ("en", "fr"):
+        rules = system_instruction(language)
+        assert "can be misspelled" in rules and "Read the text in the picture yourself" in rules
+        assert "Never add text that you cannot see" in rules
+    frame = evidence(BlurredJpeg.from_stored(b"x"), texts=(TextLine("DEVGPS", 0.93),))
+    assert "may be wrong or incomplete" in describe_frames([frame], "en")

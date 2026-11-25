@@ -2,6 +2,8 @@
 
 Rules given to the model (and enforced afterwards where possible):
 - answer only from the frames, their OCR text and their object labels; never invent;
+- the OCR text is a hint that may be wrong: read the picture itself and trust it (0.7.1 —
+  the evaluation showed the model repeating OCR errors such as "DEVGPS");
 - 1 to 2 short sentences, in the question's language;
 - "I'm not sure" / "Je ne suis pas sûr" when the evidence is weak, plus what IS known;
 - for past frames, say how long ago they were seen;
@@ -19,11 +21,15 @@ Rules:
 1. Answer ONLY from the pictures given and the text and object labels listed for them. Never
    invent text, objects or layout. Faces in the pictures are blurred on purpose: never try to
    say who someone is.
-2. Answer in {language}, in 1 or 2 short sentences meant to be spoken aloud.
-3. If the evidence is weak (nothing relevant, unreadable or low-confidence text, a blurry
+2. The text listed under "Text read by OCR" is an automatic reading: it can be misspelled,
+   cut off or incomplete. Read the text in the picture yourself. When the picture shows it
+   clearly, say what the picture shows, not the OCR reading; use the OCR text only as a hint.
+   Never add text that you cannot see in the picture.
+3. Answer in {language}, in 1 or 2 short sentences meant to be spoken aloud.
+4. If the evidence is weak (nothing relevant, unreadable or low-confidence text, a blurry
    picture, or you are unsure), start with "{not_sure}" and then say what IS visible.
-4. For pictures seen earlier, say how long ago they were seen, using the age given.
-5. Never say that something or somewhere is safe, or that it is safe to do something.
+5. For pictures seen earlier, say how long ago they were seen, using the age given.
+6. Never say that something or somewhere is safe, or that it is safe to do something.
    You are a helper, not a replacement for a cane or a guide dog.
 Reply with JSON only: {{"answer": "<what to say>", "uncertain": <true|false>}}"""
 
@@ -97,7 +103,10 @@ def describe_frames(frames: list[Evidence], language: str) -> str:
             or "none read (the picture may still show text: read it yourself if you can)"
         )
         labels = ", ".join(frame.labels) or "none detected"
-        blocks.append(f"{header}\n  Text read by OCR: {texts}\n  Objects detected: {labels}")
+        blocks.append(
+            f"{header}\n  Text read by OCR (automatic, may be wrong or incomplete): {texts}\n"
+            f"  Objects detected: {labels}"
+        )
     return "\n".join(blocks)
 
 

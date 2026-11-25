@@ -635,6 +635,7 @@ async def main() -> None:
     parser.add_argument("--gemini", action="store_true", help="real Gemini answers (~20 requests)")
     parser.add_argument("--voice", type=Path, help="folder with en/ and fr/ clips")
     parser.add_argument("--out", type=Path, default=EVAL / "results")
+    parser.add_argument("--tag", default="", help="added to the file names, e.g. ocr-prompt")
     args = parser.parse_args()
 
     settings = Settings()  # real .env: database, Gemini key
@@ -683,7 +684,7 @@ async def main() -> None:
         results["voice"] = voice_part(settings, args.voice)
 
     args.out.mkdir(parents=True, exist_ok=True)
-    suffix = "" if args.gemini else "-mock"
+    suffix = ("" if args.gemini else "-mock") + (f"-{args.tag}" if args.tag else "")
     report = write_report(results, args.out / f"{results['date']}{suffix}.md")
     (args.out / f"{results['date']}{suffix}.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding="utf-8"

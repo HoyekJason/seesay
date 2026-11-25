@@ -466,7 +466,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.7.0 (evaluation); 0.6.2 pushed to github.com/HoyekJason/seesay. Evaluation
+Version 0.7.1 (evaluation; the prompt treats OCR text as a hint); pushed to
+github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
@@ -501,8 +502,10 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Verified on the iPhone (Nov 20–25):** voice questions in English and French reach the
   server and are answered (63 questions); fixed since: the upload (expo-file-system File),
   the spoken answer being cut off, the live picture age; Detect (language) not tried yet.
-- **Voice (part B), built and measured on the PC, not yet on the iPhone:** faster-whisper,
-  `POST /api/questions` with .m4a, the app's hold-to-talk button and spoken answers, phone
-  timings. Server chain with Whisper base and Gemini: 2.9 s idle, 4.8 s while streaming
-  (median); Gemini has slow outliers (7–10 s, timeouts). French and real voices not
-  measured yet (no French voice on this PC) — `mobile/README.md` section H.
+- **Voice:** server chain with Whisper base and Gemini 2.9 s idle, 4.8 s while streaming
+  (median), measured on the PC; on the iPhone an answer was heard 4.9 s after release (Nov
+  25). Gemini has slow outliers (7–10 s) and 503s (one retry since 0.6.2). French speech
+  not measured (no French voice on this PC).
+- **Known limit (Nov 25):** the face re-check at 0.3 sometimes takes text or pictograms for a
+  face; once it blurred a whole scene photo, hiding its text from Gemini
+  (`docs/technical/evaluation.md`). Kept: privacy first.
