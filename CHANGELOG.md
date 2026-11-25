@@ -14,6 +14,10 @@
 - feat(assistant): one retry, only after a Gemini 503 (overloaded) — never on a 429 or another
   error, never a third request; within the time left and the quota; counted in
   `answers.provider_requests` (migration `0006`), shown as "retried after 503".
+- fix(processing): no head-area backup for a person box that touches a side edge AND the
+  bottom edge with its top in the lower 60 % of the frame — a hand holding a product (15 of
+  16 false blurs on Nov 20). Faces are always blurred. `PERSON_HEAD_SKIP_*` in config; the
+  live filter uses the same rule.
 
 ## 0.6.1 — unreleased (voice follow-up)
 

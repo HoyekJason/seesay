@@ -178,15 +178,54 @@ def blur_region(image_bgr: np.ndarray, box: Box, strength: float) -> bool:
     return True
 
 
+@dataclass(frozen=True, slots=True)
+class HeadRule:
+    """When the person head-area backup is NOT applied.
+
+    A hand or arm holding something up to the camera is often detected as a `person` whose box
+    comes in from a side of the frame and reaches the bottom, with its top in the lower part of
+    the picture; the "head area" of that box is the object held, not a head (measured Nov 20:
+    15 of 16 false blurs). Such a box is skipped when it touches the left or right edge AND the
+    bottom edge AND its top is below `top_below` of the frame's height. A person seated at the
+    bottom of the frame (bottom edge only), or standing at a side edge (top higher up), keeps
+    the backup. Faces YuNet finds are always blurred, whatever the person box."""
+
+    enabled: bool = True
+    edge_margin: float = 0.02  # within this fraction of the width / height counts as touching
+    top_below: float = 0.40  # the box's top is in the lower 60 % of the frame
+
+
+def is_hand_at_edge(person: Box, width: int, height: int, rule: HeadRule) -> bool:
+    if not rule.enabled or width <= 0 or height <= 0:
+        return False
+    margin_x, margin_y = rule.edge_margin * width, rule.edge_margin * height
+    side = person.x <= margin_x or person.x + person.w >= width - margin_x
+    bottom = person.y + person.h >= height - margin_y
+    return side and bottom and person.y > rule.top_below * height
+
+
+def _head(person: Box, head_fraction: float) -> Box:
+    return Box(person.x, person.y, person.w, max(1, round(person.h * head_fraction)))
+
+
 def backup_head_boxes(
-    persons: Sequence[Box], faces: Sequence[Box], head_fraction: float
+    persons: Sequence[Box],
+    faces: Sequence[Box],
+    head_fraction: float,
+    *,
+    size: tuple[int, int] | None = None,
+    rule: HeadRule | None = None,
 ) -> list[Box]:
-    """Head area (top `head_fraction`) of every person box that contains no detected face."""
+    """Head area (top `head_fraction`) of every person box that contains no detected face —
+    except a box that `rule` identifies as a hand at the frame's edge (needs the image `size`,
+    width x height). Without a rule every such person box gets the backup."""
     heads = []
     for person in persons:
         if any(person.contains(face.center) for face in faces):
             continue
-        heads.append(Box(person.x, person.y, person.w, max(1, round(person.h * head_fraction))))
+        if rule is not None and size is not None and is_hand_at_edge(person, *size, rule):
+            continue
+        heads.append(_head(person, head_fraction))
     return heads
 
 
@@ -195,11 +234,18 @@ def _xywh(box: Box) -> list[int]:
 
 
 def describe_regions(
-    faces: Sequence[Box], persons: Sequence[Box], *, padding: float, head_fraction: float
-) -> list[dict]:
-    """Where each blurred region comes from, in the order `blur_faces` blurs them — for the
-    pipeline's events (which detector caused a blur, with its score). Same rules as
-    `blur_faces`: padded face boxes, then the head area of every person box without a face."""
+    faces: Sequence[Box],
+    persons: Sequence[Box],
+    *,
+    padding: float,
+    head_fraction: float,
+    size: tuple[int, int] | None = None,
+    rule: HeadRule | None = None,
+) -> tuple[list[dict], list[dict]]:
+    """(blurred regions, skipped person boxes) — for the pipeline's events: which detector
+    caused each blur, with its score, in the order `blur_faces` blurs them; and the person
+    boxes whose head-area backup the rule skipped (hand at the frame's edge). Same rules as
+    `blur_faces`."""
     items: list[dict] = [
         {
             "source": "face",
@@ -209,10 +255,21 @@ def describe_regions(
         }
         for face in faces
     ]
+    skipped: list[dict] = []
     for person in persons:
         if any(person.contains(face.center) for face in faces):
             continue
-        head = Box(person.x, person.y, person.w, max(1, round(person.h * head_fraction)))
+        if rule is not None and size is not None and is_hand_at_edge(person, *size, rule):
+            skipped.append(
+                {
+                    "source": "person_head",
+                    "reason": "hand_at_edge",
+                    "person_confidence": person.score,
+                    "person_box": _xywh(person),
+                }
+            )
+            continue
+        head = _head(person, head_fraction)
         items.append(
             {
                 "source": "person_head",
@@ -221,7 +278,7 @@ def describe_regions(
                 "box": _xywh(head),
             }
         )
-    return items
+    return items, skipped
 
 
 def blur_faces(
@@ -232,11 +289,16 @@ def blur_faces(
     padding: float,
     head_fraction: float,
     strength: float,
+    head_rule: HeadRule | None = None,
 ) -> tuple[np.ndarray, int]:
     """Return (a blurred COPY of the image, number of regions blurred). The input is untouched,
-    so the caller can simply drop it afterwards."""
+    so the caller can simply drop it afterwards. `head_rule` skips the head-area backup for a
+    hand at the frame's edge (faces are always blurred)."""
     out = image_bgr.copy()
+    height, width = image_bgr.shape[:2]
     regions = [face.padded(padding) for face in faces]
-    regions += backup_head_boxes(persons, faces, head_fraction)
+    regions += backup_head_boxes(
+        persons, faces, head_fraction, size=(width, height), rule=head_rule
+    )
     blurred = sum(blur_region(out, region, strength) for region in regions)
     return out, blurred

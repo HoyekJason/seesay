@@ -461,6 +461,15 @@ class FramePipeline:
             padding=settings.face_box_padding,
             head_fraction=settings.person_head_fraction,
             strength=settings.face_blur_strength,
+            head_rule=settings.head_rule,
+        )
+        regions, skipped = describe_regions(
+            faces,
+            persons,
+            padding=settings.face_box_padding,
+            head_fraction=settings.person_head_fraction,
+            size=(out.width, out.height),
+            rule=settings.head_rule,
         )
         out.steps.append(
             _Step(
@@ -472,12 +481,9 @@ class FramePipeline:
                     "image": [out.width, out.height],
                     # which detector caused each region: face (YuNet score) or the head area of
                     # a person box without a face (YOLO confidence)
-                    "items": describe_regions(
-                        faces,
-                        persons,
-                        padding=settings.face_box_padding,
-                        head_fraction=settings.person_head_fraction,
-                    ),
+                    "items": regions,
+                    # person boxes whose head-area backup was skipped (hand at the frame's edge)
+                    "skipped": skipped,
                 },
             )
         )

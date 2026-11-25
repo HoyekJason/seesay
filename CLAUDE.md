@@ -45,7 +45,10 @@ still pictures over a WebSocket instead of a video track.
       pixels, so the boxes from step 2 stay valid. A dark frame's sharpness is judged after
       the CLAHE step, because a dark picture always has a low blur score;
    4. blur the faces (boxes padded); as a backup, blur the head area (top ~30%) of every
-      `person` box that has no detected face inside;
+      `person` box that has no detected face inside — except a box that touches a side edge
+      AND the bottom edge with its top in the lower 60 % of the frame (a hand holding
+      something up to the camera; `PERSON_HEAD_SKIP_*`). Faces are always blurred. Every
+      blurred or skipped region is recorded with its source and score in `pipeline_events`;
    5. re-check on the FINAL image: encode the blurred image, decode those exact JPEG bytes and
       run YuNet again at the re-check threshold; blur anything found (same padding), re-encode
       and check once more — at most 2 rounds. A face still detected after round 2 drops the
@@ -258,6 +261,7 @@ YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
 SERVER_SAMPLE_FPS=1
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
+PERSON_HEAD_SKIP_HAND_AT_EDGE=true   PERSON_HEAD_EDGE_MARGIN=0.02   PERSON_HEAD_SKIP_TOP_BELOW=0.40
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
@@ -399,7 +403,9 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   5 min); best total < 0.35 → weak evidence ("I'm not sure")
 - Questions: "now" uses a live picture at most 2 s old; "past" sends at most 5 images
 - Faces: YuNet score threshold 0.4 (low on purpose: a miss would store a face); face boxes
-  padded 0.25 on every side; backup head fraction 0.30 of a `person` box; the pipeline
+  padded 0.25 on every side; backup head fraction 0.30 of a `person` box, skipped for a
+  box at a side edge + the bottom edge with its top below 40 % of the height (2 % edge
+  margin); the pipeline
   re-checks the JPEG about to be stored at 0.3 (max 2 rounds, then the frame is dropped); the
   tests re-detect at 0.3 on the stored image and on the thumbnail
 

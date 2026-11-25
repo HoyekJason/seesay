@@ -15,11 +15,14 @@ from tests.processing.helpers import (
 
 FACE = Box(500, 200, 160, 200, score=0.87)
 PERSON_WITH_FACE = Box(450, 150, 300, 560, score=0.9)
-HAND = Box(900, 420, 380, 300, score=0.82)  # a person box with no face inside
+NO_FACE = Box(700, 250, 300, 400, score=0.82)  # a person box with no face inside, off the edges
 
 
 def test_regions_are_described_with_their_source_and_score() -> None:
-    items = describe_regions([FACE], [PERSON_WITH_FACE, HAND], padding=0.25, head_fraction=0.3)
+    items, skipped = describe_regions(
+        [FACE], [PERSON_WITH_FACE, NO_FACE], padding=0.25, head_fraction=0.3
+    )
+    assert skipped == []  # no image size given: the hand-at-edge rule is not applied
     assert items == [
         {
             "source": "face",
@@ -30,8 +33,8 @@ def test_regions_are_described_with_their_source_and_score() -> None:
         {
             "source": "person_head",
             "person_confidence": 0.82,
-            "person_box": [900, 420, 380, 300],
-            "box": [900, 420, 380, 90],
+            "person_box": [700, 250, 300, 400],
+            "box": [700, 250, 300, 120],
         },
     ]  # the person box that contains the face gets no head blur
 
@@ -40,7 +43,7 @@ def test_the_pipeline_records_each_region_in_the_blur_and_recheck_events() -> No
     late = Box(100, 100, 40, 50, score=0.31)
     pipeline, _, sink, _ = make_pipeline(
         faces=FakeFaces([FACE]),
-        persons=FakePersons([HAND]),
+        persons=FakePersons([NO_FACE]),
         recheck=FakeRecheck([[late]]),
     )
     assert asyncio.run(pipeline.ingest(frame_input())).stored

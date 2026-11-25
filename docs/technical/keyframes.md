@@ -65,7 +65,22 @@ database write fails after the objects were written, the objects are deleted aga
 | `FACE_BLUR_STRENGTH` | `0.2` | Gaussian sigma = 0.2 × the padded box's long side (kernel scales with the face) |
 | `PERSON_CONFIDENCE` | `0.25` | YOLO confidence for `person` |
 | `PERSON_HEAD_FRACTION` | `0.30` | backup: top 30 % of a person box with no detected face centre inside |
+| `PERSON_HEAD_SKIP_HAND_AT_EDGE` | `true` | no backup for a person box that touches a side edge AND the bottom edge with its top low in the frame |
+| `PERSON_HEAD_EDGE_MARGIN` | `0.02` | within 2 % of the width / height counts as touching an edge |
+| `PERSON_HEAD_SKIP_TOP_BELOW` | `0.40` | ... and the box's top is below 40 % of the height (the lower 60 %) |
 
+- **Hand at the frame's edge (Nov 20):** holding a product up to the phone, 15 of 16 blurred
+  regions came from the head-area backup on the hand, which YOLO reports as a `person`
+  (confidence 0.31–0.85) entering from a side edge and reaching the bottom; the "head" was the
+  product. All 15 boxes touch a side edge, 14 also the bottom, with the top at 46–91 % of the
+  height; the 13 person boxes in the 11 consented office photos touch the bottom only. The
+  backup is therefore skipped for a box at a side edge AND the bottom edge with its top below
+  40 % of the height (1 of the 15 hand boxes still blurred, 0 of the 13 real person boxes
+  affected). Faces are blurred regardless, the re-check still runs, and the live filter uses
+  the same rule. Tested with photos in `tests/fixtures/faces/backup/{behind,side,seated,hand}/`.
+- **Region sources:** the `blur` event lists every region (`face` with its YuNet score, or
+  `person_head` with the person box's YOLO confidence and box) and the person boxes skipped as
+  `hand_at_edge`; the `recheck` event lists what it added (round, score, box).
 - YuNet runs on the full-resolution frame, plus a second pass on a copy with a 320 px long side
   (its anchors do not cover a face that fills most of the frame); the boxes are merged.
 - The blur is computed on a shrunken copy of the region and scaled back — the same result as

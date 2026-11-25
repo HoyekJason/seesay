@@ -82,6 +82,7 @@ class LivePrivacyFilter:
                 padding=settings.face_box_padding,
                 head_fraction=settings.person_head_fraction,
                 strength=settings.face_blur_strength,
+                head_rule=settings.head_rule,
             )
             found = FrameDetections(
                 faces=tuple(faces),

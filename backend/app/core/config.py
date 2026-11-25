@@ -6,10 +6,13 @@ changes. Secrets are `SecretStr` so they never show up in logs or reprs.
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+if TYPE_CHECKING:  # only for the type of Settings.head_rule; faces.py does not import config
+    from app.processing.faces import HeadRule
 
 # backend/app/core/config.py -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -144,6 +147,22 @@ class Settings(BaseSettings):
     person_confidence: float = Field(default=0.25, gt=0, lt=1)
     # Backup: blurred top part of a YOLO `person` box that has no detected face inside.
     person_head_fraction: float = Field(default=0.30, gt=0, le=1)
+    # No head-area backup for a person box that touches a side edge AND the bottom edge
+    # with its top in the lower part of the frame: a hand holding something up to the
+    # camera (processing/faces.py HeadRule). Faces are always blurred.
+    person_head_skip_hand_at_edge: bool = True
+    person_head_edge_margin: float = Field(default=0.02, ge=0, lt=0.5)
+    person_head_skip_top_below: float = Field(default=0.40, ge=0, le=1)
+
+    @property
+    def head_rule(self) -> "HeadRule":
+        from app.processing.faces import HeadRule
+
+        return HeadRule(
+            enabled=self.person_head_skip_hand_at_edge,
+            edge_margin=self.person_head_edge_margin,
+            top_below=self.person_head_skip_top_below,
+        )
 
     # objects: a non-person detection is stored when its confidence reaches this value
     # (persons use PERSON_CONFIDENCE, because they drive the head-area blur)
