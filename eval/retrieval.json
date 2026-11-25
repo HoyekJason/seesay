@@ -1,0 +1,27 @@
+{
+  "_note": "Search queries and the image(s) each one should find (any of them counts). Images: the 12 real scene photos (tests/fixtures/scenes) and the 6 synthetic French signs (eval/synthetic). Drafted by Claude on Nov 25 - to be checked by Jason.",
+  "queries": [
+    {"q": "fire exit sign", "lang": "en", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg", "fr_sortie_de_secours.jpg"]},
+    {"q": "emergency phone numbers", "lang": "en", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "quote about innovation", "lang": "en", "expect": ["07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"]},
+    {"q": "teamwork", "lang": "en", "expect": ["2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"]},
+    {"q": "database and devops room", "lang": "en", "expect": ["4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg"]},
+    {"q": "Steve Jobs quote about what people want", "lang": "en", "expect": ["91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"]},
+    {"q": "IT management office", "lang": "en", "expect": ["b5f55205-0837-4d45-aeca-074b730ca6ca.jpg"]},
+    {"q": "executive management technology", "lang": "en", "expect": ["bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg", "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg"]},
+    {"q": "hot desk", "lang": "en", "expect": ["c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg"]},
+    {"q": "conference room", "lang": "en", "expect": ["d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg", "fr_salle_reunion.jpg"]},
+    {"q": "Walt Disney quote", "lang": "en", "expect": ["d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"]},
+    {"q": "executive operations office", "lang": "en", "expect": ["fec703f0-d765-4295-bfbd-c4621ec8331c.jpg"]},
+    {"q": "sortie de secours", "lang": "fr", "expect": ["fr_sortie_de_secours.jpg", "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "numéros d'urgence", "lang": "fr", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "salle de réunion", "lang": "fr", "expect": ["fr_salle_reunion.jpg", "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg"]},
+    {"q": "citation de Walt Disney", "lang": "fr", "expect": ["d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"]},
+    {"q": "interdit de fumer", "lang": "fr", "expect": ["fr_defense_de_fumer.jpg", "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "toilettes pour hommes", "lang": "fr", "expect": ["fr_toilettes.jpg"]},
+    {"q": "accès interdit au public", "lang": "fr", "expect": ["fr_acces_interdit.jpg"]},
+    {"q": "fermer la porte", "lang": "fr", "expect": ["fr_fermer_la_porte.jpg"]},
+    {"q": "bureau de gestion informatique", "lang": "fr", "expect": ["b5f55205-0837-4d45-aeca-074b730ca6ca.jpg"]},
+    {"q": "travail d'équipe", "lang": "fr", "expect": ["2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"]}
+  ]
+}

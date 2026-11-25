@@ -1,7 +1,7 @@
 # CLAUDE.md — An AI That Describes the World Out Loud
 
 Course project: Multimedia Database and Image Processing (Université Antonine, Fall 2026–2027).
-Solo developer: Jason. Deadline: Dec 2, 2026 (feature freeze Fri Nov 27).
+Solo developer: Jason. Deadline: Dec 2, 2026 (feature freeze Mon Nov 30, moved from Fri Nov 27).
 
 A voice assistant with eyes for blind and visually impaired users. An iPhone sends pictures from
 its rear camera to a local server. The server keeps useful frames, reads text (OCR), detects
@@ -195,17 +195,19 @@ multimedia-ai/
 │   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py
 │   ├── alembic/           versions/0001_initial.py … 0004_questions.py
 │   ├── scripts/           publish_stills.py (plays the phone; measures the server),
-│   │                      enrich_report.py (scene photos: text read vs ground truth)
+│   │                      enrich_report.py (scene photos: text read vs ground truth),
+│   │                      ask_voice.py (voice chain), evaluate.py + eval_metrics.py
 │   └── tests/             api/, processing/, streaming/; fixtures/faces/ and fixtures/scenes/
 │                          are git-ignored (consented photos only)
 ├── models/                download_models.py; weights/ (git-ignored)
-├── eval/                  (labeled signs, objects, retrieval queries, answer-accuracy sheet)
+├── eval/                  objects.json, retrieval.json, questions.json, synthetic/ (French
+│                          signs), make_*.py/.ps1, results/<date>.md (+ voice/, git-ignored)
 ├── infrastructure/        docker-compose.yml, seaweedfs config, certs/ (git-ignored)
 ├── docs/                  technical/ and diagrams/ (same base name per module)
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.6.0).
+Names in parentheses are planned and do not exist yet (as of version 0.7.0).
 
 ---
 
@@ -302,6 +304,7 @@ pytest -q
 ruff check . ; ruff format .
 python -m scripts.publish_stills --seconds 60 --fps 2   # plays the phone; backend must be running
 python -m scripts.enrich_report                         # scene photos: text read vs ground truth
+python -m scripts.evaluate [--gemini] [--voice ..\eval\voice]   # the evaluation tables
 
 # dashboard
 cd dashboard; npm install; npm run dev     # https://localhost:5174
@@ -463,8 +466,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.6.1 (search, questions, voice; Whisper base by default, OCR paused while a
-question is answered); pushed to github.com/HoyekJason/seesay by Jason.
+Version 0.7.0 (evaluation); 0.6.2 pushed to github.com/HoyekJason/seesay. Evaluation
+results: `docs/technical/evaluation.md` and `eval/results/`.
 
 - **Done:** monorepo, Docker Compose, FastAPI skeleton, dashboard; keyframe pipeline with face
   blur and re-check, frames API, retention, dashboard timeline; server-only processing; the
@@ -491,7 +494,13 @@ question is answered); pushed to github.com/HoyekJason/seesay by Jason.
   scenes: the enrichment queue still drops 62–78 % of them (stored without text). Next step:
   the GPU laptop (`docs/technical/gpu-laptop.md`); other options in
   `docs/technical/keyframes.md`.
-- **Not verified yet:** OCR against a ground truth — `backend/tests/fixtures/scenes/` is empty.
+- **Evaluated (Nov 25):** OCR 71 % of words on 12 real office photos; search hit@1 82 %,
+  hit@5 100 %; Gemini 17/20 answers correct, 0 safety claims; 0 faces detectable in stored
+  images. French signs and all voice clips are synthetic (best cases); French speech not
+  measured. Ground truth to be checked by Jason.
+- **Verified on the iPhone (Nov 20–25):** voice questions in English and French reach the
+  server and are answered (63 questions); fixed since: the upload (expo-file-system File),
+  the spoken answer being cut off, the live picture age; Detect (language) not tried yet.
 - **Voice (part B), built and measured on the PC, not yet on the iPhone:** faster-whisper,
   `POST /api/questions` with .m4a, the app's hold-to-talk button and spoken answers, phone
   timings. Server chain with Whisper base and Gemini: 2.9 s idle, 4.8 s while streaming

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 — unreleased (evaluation)
+
+- feat(eval): `scripts/evaluate.py` measures OCR (word recall / precision), objects
+  (precision / recall), privacy (no detectable face stored; false blurs by source), search
+  (hit@1, hit@5, MRR, en + fr), answers (correct, language, length, safety, "not sure"; mock
+  or Gemini, paced, same 503 retry as the app) and speech-to-text (WER, base vs small).
+  Writes `eval/results/<date>.md`, `.json` and an answers sheet to grade by hand.
+- feat(eval): labelled data in `eval/` (objects, 22 search queries, 20 questions), 6
+  synthetic French signs (`make_synthetic_signs.py`), voice clips from the Windows voices
+  (`make_voice_clips.ps1`, git-ignored output). Ground truth drafted from the images, to be
+  checked by Jason.
+- Results Nov 25 (CPU): OCR 71 % of words on 12 real photos; search hit@1 82 %, hit@5 100 %;
+  Gemini 17/20 answers correct, 0 safety claims; 0 faces detectable in stored images.
+  `docs/technical/evaluation.md`.
+
 ## 0.6.2 — unreleased (fixes from the iPhone test)
 
 - fix(mobile): the voice recording is uploaded as an expo-file-system File (expo/fetch refused

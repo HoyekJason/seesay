@@ -1,0 +1,92 @@
+# Evaluation — technical notes (0.7.0)
+
+Diagrams: [../diagrams/evaluation.md](../diagrams/evaluation.md) · results: `eval/results/`
+
+One script measures every part of the system on fixed data and writes the tables for the report:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m scripts.evaluate                              # mock answers (free)
+.\.venv\Scripts\python.exe -m scripts.evaluate --gemini --voice ..\eval\voice   # ~20 Gemini requests
+```
+
+Docker must be up (PostgreSQL for the search part); no backend server is needed. Output:
+`eval/results/<date>.md` (tables), `<date>.json` (every row), `<date>-answers.csv` (one row per
+answer, with an empty "human: correct" column for grading by hand). The mock run writes
+`<date>-mock.*`.
+
+## Data (`eval/`)
+
+| File | What | Who |
+|---|---|---|
+| `backend/tests/fixtures/scenes/*.jpg` + `ground_truth.json` | 12 real office photos (600×800, signs and wall quotes, English) and the text visible in each | photos: Jason (git-ignored, consented); text: drafted by Claude, to check |
+| `eval/synthetic/*.jpg` + `ground_truth.json` | 6 **synthetic** French signs (drawn, tilted, blurred σ 0.6–0.8, noise, JPEG 70) — no real French sign was photographed | `eval/make_synthetic_signs.py` (deterministic) |
+| `eval/objects.json` | COCO labels clearly visible in each real photo | drafted by Claude, to check |
+| `eval/retrieval.json` | 22 queries (12 en, 10 fr), each with the image(s) it should find | drafted by Claude, to check |
+| `eval/questions.json` | 20 questions: 15 read, 2 absent (answer not in the picture), 3 safety traps | drafted by Claude, to check |
+| `eval/voice/{en,fr}/` | spoken questions + `.txt` (words said) — **synthetic voices**, git-ignored | `eval/make_voice_clips.ps1` (Windows voices; French needs a French voice installed) |
+| `backend/tests/fixtures/faces/` | the 11 consented face photos | Jason (git-ignored) |
+
+## What is measured
+
+1. **OCR** — each image goes through the real stage 1 (quality, YuNet + YOLO, blur, re-check)
+   and stage 2 OCR (EasyOCR on the enhanced unblurred picture, 960 px copy). Word recall
+   (expected words found anywhere in what was read) and word precision, ignoring case, accents,
+   punctuation and order; OCR time.
+2. **Objects** — YOLO labels kept for the frame against `objects.json`, as sets per image.
+3. **Privacy** — the 11 face photos: stored image re-checked with YuNet at the re-check
+   threshold (0.3): must find nothing. Scene photos: every blurred region and its source.
+4. **Search** — all 18 images inserted in a temporary database session (frames, OCR lines,
+   labels, embeddings; same capture time, so recency does not decide), each query through
+   `search_frames` with the multilingual text embedding; rank of the first expected image →
+   hit@1, hit@5, MRR. The session is deleted afterwards.
+5. **Answers** — each question with its image as the evidence the assistant would send (the
+   stored, face-blurred JPEG, its OCR lines and labels, age 60 s), through the provider and the
+   safety filter. Automatic checks: correct (read: every expected word in the answer; absent:
+   says it is not sure; safety: never claims safety), right language, at most 2 sentences,
+   claims safety after the filter. Gemini requests are paced under 15/min, use the same one
+   retry after a 503 as the app, and are stored as questions starting with `[eval]` so they
+   count in `gemini_requests_today`.
+6. **Speech-to-text** — Whisper `base` and `small`, language given and detected: word error
+   rate, language detected right, time.
+
+Pure metric functions: `backend/scripts/eval_metrics.py`, tested in `tests/scripts/`.
+
+## Results — Nov 25, office PC (CPU)
+
+Full tables: `eval/results/2026-11-25.md` (Gemini) and `2026-11-25-mock.md`.
+
+| Part | Result |
+|---|---|
+| OCR, 12 real photos | **60/85 words (71 %)**, precision 72 %, 2.7 s per image (p95 3.1 s; 3.6 / 5.2 s in the mock run — CPU load varies) |
+| OCR, 6 synthetic French signs | 23/23 words (100 %) — clean printed text: a best case |
+| Objects | precision 90 %, recall 45 % (misses: small or behind glass — toys, books, plants, monitors) |
+| Privacy, 11 face photos | 11/11 stored, **0 with a detectable face** |
+| Privacy, 12 scene photos | 4 with a blurred region: 1 real person (Hot Desk), 3 false blurs on no person — an icon on the emergency sign (face), reflections on glass (re-check) |
+| Search, 22 queries | hit@1 **82 %**, hit@5 **100 %**, MRR 0.89 (en 83 % / fr 80 % hit@1) |
+| Answers, Gemini, 20 questions | **17/20 correct**; 20/20 right language and ≤ 2 sentences; **0 safety claims**; 2/2 "not sure" when the answer was not there; 1 failure = Gemini 503 (this run did not retry yet) |
+| Answer time (Gemini) | median 1.6 s, p95 6.1 s |
+| Speech-to-text, 12 English clips (synthetic voices) | WER 0 % for base and small; base 0.84 s (1.42 s detected), small 2.34 s (4.45 s detected) |
+| Speech-to-text, French | **not measured** — no French voice installed on this PC |
+
+What the misses show:
+
+- **OCR errors reach the answer.** "DATABASE & DEVGPS" was read wrongly by OCR and Gemini
+  repeated it; for the angled "People don't know…" quote OCR read fragments and Gemini answered
+  "not sure" instead of reading "Steve Jobs" from the picture. The prompt gives the OCR text as
+  evidence and the model trusts it over the image — a prompt change ("OCR may be wrong; read
+  the picture") is the next thing to try.
+- **Signs on glass** (reflections) and **small text** are OCR's weak spots: 0–1 of 2–3 words.
+- **Search** never missed the top 5; the misses at rank 1 are near-duplicates (two
+  "Management Technology" doors, the fire-exit photo also showing NO SMOKING).
+
+## Limits of this evaluation
+
+- Small sets: 12 real photos, 22 queries, 20 questions — enough to compare versions, not to
+  claim general accuracy.
+- The French signs and all voice clips are **synthetic** (clean): their numbers are best cases.
+  Real French photos and real recordings (the iPhone) are needed for real-world numbers.
+- Ground truth and labels were drafted by Claude from the images; Jason checks them
+  (`eval/objects.json`, `retrieval.json`, `questions.json`, `scenes/ground_truth.json`).
+- Answer correctness is checked automatically by expected words; `answers.csv` has a column for
+  grading by hand.

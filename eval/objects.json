@@ -1,0 +1,15 @@
+{
+  "_note": "Objects clearly visible in each real scene photo, as YOLO (COCO) class names. Drafted by Claude from the photos on Nov 25 - to be checked by Jason. Only clear, reasonably large objects; 'dining table' is COCO's name for a desk or table.",
+  "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg": [],
+  "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg": [],
+  "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg": [],
+  "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg": ["dining table"],
+  "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg": ["book", "teddy bear"],
+  "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg": ["bottle", "keyboard", "tv", "chair", "dining table"],
+  "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg": ["chair"],
+  "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg": ["chair", "tv", "potted plant"],
+  "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg": ["person", "chair", "tv", "keyboard"],
+  "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg": [],
+  "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg": ["potted plant", "book"],
+  "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg": ["chair", "tv"]
+}
