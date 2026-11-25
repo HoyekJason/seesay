@@ -83,8 +83,9 @@ What the misses show:
   On the 108 real iPhone frames of Nov 25 the re-check added 19 regions (scores 0.32–0.74),
   none larger than a quarter of the frame. Kept as it is: a false blur costs a few letters, a
   missed face would store a face. The narrowest possible change — a higher score (≥ 0.6) only
-  for re-check boxes larger than a quarter of the frame — is left to decide; it must pass the
-  11 face photos.
+  for re-check boxes larger than a quarter of the frame — was considered and **rejected by
+  Jason on Nov 25**: it could store a large, poorly detected real face (rule 3), the gain is
+  rare (no such box on the real iPhone frames), and the 11 face photos cannot prove it safe.
 - **Signs on glass** (reflections) and **small text** are OCR's weak spots: 0–1 of 2–3 words.
 - **Search** never missed the top 5; the misses at rank 1 are near-duplicates (two
   "Management Technology" doors, the fire-exit photo also showing NO SMOKING).
