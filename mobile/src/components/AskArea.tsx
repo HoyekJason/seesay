@@ -1,0 +1,309 @@
+// The Ask area: most of the main screen, one button. Tap to talk (0.8.0, replaces hold-to-talk):
+//   Ready / Problem  tap → Listening: VoiceOver says "Listening" first (it must not be
+//                    recorded), then the rising tone and the microphone opens.
+//   Listening        stops after the set silence once speech was heard, at the time limit, or
+//                    on a tap → falling tone → Thinking (the question is uploaded). No speech
+//                    in 5 s → "I didn't hear anything", nothing is sent.
+//   Thinking         tap ignored, VoiceOver says "Still thinking". The thinking tone starts
+//                    1.5 s after sending.
+//   Speaking         the answer is spoken; a tap stops it → Ready.
+// The audio steps are unchanged from 0.6–0.7 (see lib/voice.ts): the audio is appended as an
+// expo-file-system File, and before speaking the tone is stopped, cues silenced, recording
+// turned off and the audio mode set to speaker + silent mode (speakInOrder).
+// The states themselves (colour, icon, words, tap rules) are in lib/talk.ts.
+import Ionicons from '@expo/vector-icons/Ionicons'
+import {
+  requestRecordingPermissionsAsync,
+  setAudioModeAsync,
+  useAudioRecorder,
+} from 'expo-audio'
+import * as Speech from 'expo-speech'
+import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type Ref } from 'react'
+import { AccessibilityInfo, Pressable, Text } from 'react-native'
+import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
+import type { ServerUrls } from '../lib/server'
+import type { Settings } from '../lib/settings'
+import { createSilenceDetector, MIC_LEVEL_DB, METER_EVERY_MS } from '../lib/silence'
+import { INITIAL_TALK, talkLabel, talkLook, talkReducer, tapAction, type TalkPhase } from '../lib/talk'
+import { colors } from '../lib/theme'
+import {
+  appLanguage,
+  askByVoice,
+  clientTimings,
+  describeTimings,
+  MAX_RECORDING_MS,
+  message,
+  MIN_RECORDING_MS,
+  RECORDING_OPTIONS,
+  sendTimings,
+  speechLanguage,
+  speakInOrder,
+  startThinkingTone,
+  type Marks,
+} from '../lib/voice'
+
+/** VoiceOver's "Listening" must finish before the microphone opens; never wait longer. */
+const ANNOUNCE_WAIT_MS = 2000
+
+export interface AskAreaHandle {
+  /** Same as tapping the area (used by the VoiceOver magic tap). */
+  tap: () => void
+}
+
+interface Props {
+  ref?: Ref<AskAreaHandle>
+  /** Server URLs from the settings, or null when no address is set. */
+  getUrls: () => ServerUrls | null
+  /** The current stream's session, so the question is linked to it (may be null). */
+  getSessionId: () => string | null
+  settings: Settings
+  /** Shown as Problem while Ready (e.g. no server address); a tap repeats it. */
+  blocker: string | null
+  /** Each phase change, so the main screen can hold its own sounds while busy. */
+  onPhase?: (phase: TalkPhase) => void
+  /** Last question and its timings, for the Tests screen. */
+  onResult?: (line: string) => void
+}
+
+/** Wait for VoiceOver to finish an announcement (or give up after ANNOUNCE_WAIT_MS). */
+function announceAndWait(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ANNOUNCE_WAIT_MS)
+    const sub = AccessibilityInfo.addEventListener('announcementFinished', done)
+    function done() {
+      clearTimeout(timer)
+      sub.remove()
+      resolve()
+    }
+    announce(text)
+  })
+}
+
+export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase, onResult }: Props) {
+  const recorder = useAudioRecorder(RECORDING_OPTIONS)
+  const [talk, dispatch] = useReducer(talkReducer, INITIAL_TALK)
+  const [screenReader, setScreenReader] = useState(false)
+  const phaseRef = useRef<TalkPhase>('ready')
+  const startingRef = useRef(false)
+  const startedAt = useRef(0)
+  const meterTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
+  const lang = appLanguage(settings.questionLanguage)
+
+  // phaseRef is set by hand right before each step starts (not synced on render): it is the
+  // guard that keeps a second tap or a meter tick from running a step twice while the
+  // recorder stops. The reducer's state is what is shown.
+  useEffect(() => onPhase?.(talk.phase), [talk.phase, onPhase])
+
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader)
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader)
+    return () => sub.remove()
+  }, [])
+
+  const stopMeter = () => {
+    if (meterTimer.current) clearInterval(meterTimer.current)
+    meterTimer.current = null
+  }
+
+  const fail = useCallback((text: string) => {
+    stopMeter()
+    phaseRef.current = 'problem'
+    dispatch({ type: 'problem', reason: text })
+    cue('error')
+    announce(text)
+  }, [])
+
+  /** Listening ended without a question: nothing is sent. */
+  const nothingHeard = useCallback(async () => {
+    stopMeter()
+    phaseRef.current = 'thinking' // taps wait ("Still thinking") until the recorder stopped
+    try {
+      await recorder.stop()
+    } catch {
+      // already stopped
+    }
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
+    const text = message('nothingHeard', lang)
+    phaseRef.current = 'ready'
+    dispatch({ type: 'nothing-heard', text })
+    cue('stop')
+    Speech.speak(text, { language: speechLanguage(lang) })
+  }, [lang, recorder])
+
+  const stopAndSend = useCallback(async () => {
+    if (phaseRef.current !== 'listening') return
+    stopMeter()
+    const marks: Marks = { stopPressed: Date.now() }
+    const listenedMs = marks.stopPressed - startedAt.current
+    phaseRef.current = 'thinking'
+    try {
+      await recorder.stop()
+    } catch {
+      // stop failed: uri below decides
+    }
+    marks.fileReady = Date.now()
+    // Speaker, not earpiece, for the answer; still audible on silent.
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
+    const uri = recorder.uri
+    if (listenedMs < MIN_RECORDING_MS || !uri) return nothingHeard()
+    const urls = getUrls()
+    if (!urls) return fail(message('noServer', lang))
+    cue('sent') // falling tone
+    dispatch({ type: 'sent' })
+    const thinking = startThinkingTone(cuePlayer('thinking'), () => announce(message('thinking', lang)))
+    const { token, questionLanguage } = settingsRef.current
+    try {
+      marks.requestSent = Date.now()
+      const answer = await askByVoice(urls, token, { uri, sessionId: getSessionId(), language: questionLanguage })
+      marks.responseReceived = Date.now()
+      phaseRef.current = 'speaking'
+      dispatch({ type: 'answer', text: answer.answer })
+      let reported = false
+      const finish = () => {
+        // Timings are sent once, whether the answer ended or was stopped with a tap.
+        if (!reported) {
+          reported = true
+          const timings = clientTimings(marks)
+          onResult?.(`“${answer.question}” → ${describeTimings(timings)}`)
+          void sendTimings(urls, token, answer.answer_id, timings).catch(() => undefined)
+        }
+        if (phaseRef.current === 'speaking') {
+          phaseRef.current = 'ready'
+          dispatch({ type: 'done' })
+        }
+      }
+      // Nothing may touch the audio once the answer starts: tone off, recording off, audio
+      // mode set — each finished — and only then speak (see speakInOrder).
+      await speakInOrder({
+        stopTone: async () => {
+          await thinking.stop()
+          silenceCues()
+        },
+        stopRecording: async () => {
+          if (recorder.isRecording) await recorder.stop()
+        },
+        setAudioMode: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+        speak: () =>
+          Speech.speak(answer.answer, {
+            language: speechLanguage(answer.language),
+            onStart: () => {
+              marks.speechStarted = Date.now()
+            },
+            onDone: () => {
+              marks.speechDone = Date.now()
+              finish()
+            },
+            onStopped: finish,
+            onError: finish,
+          }),
+      })
+    } catch (err) {
+      await thinking.stop()
+      fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
+    }
+  }, [fail, getSessionId, getUrls, lang, nothingHeard, onResult, recorder])
+
+  const startListening = useCallback(async () => {
+    if (startingRef.current) return
+    if (!getUrls()) return fail(message('noServer', lang))
+    startingRef.current = true
+    try {
+      void Speech.stop() // a new question interrupts the previous answer
+      const permission = await requestRecordingPermissionsAsync()
+      if (!permission.granted) return fail(message('noMic', lang))
+      // VoiceOver first, so its voice is not recorded or taken for speech.
+      if (screenReader) await announceAndWait(message('listening', lang))
+      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
+      cue('listen') // rising tone; the detector ignores its first 300 ms
+      await recorder.prepareToRecordAsync()
+      recorder.record()
+    } catch (err) {
+      return fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
+    } finally {
+      startingRef.current = false
+    }
+    startedAt.current = Date.now()
+    phaseRef.current = 'listening'
+    dispatch({ type: 'listening' })
+    const { silenceMs, micLevel, maxQuestionMs } = settingsRef.current
+    const found = createSilenceDetector({
+      silenceMs,
+      levelDb: MIC_LEVEL_DB[micLevel],
+      maxMs: Math.min(maxQuestionMs, MAX_RECORDING_MS),
+    })
+    stopMeter()
+    meterTimer.current = setInterval(() => {
+      if (phaseRef.current !== 'listening') return stopMeter()
+      let level: number | undefined
+      try {
+        level = recorder.getStatus().metering
+      } catch {
+        level = undefined
+      }
+      const verdict = found.update(Date.now() - startedAt.current, level)
+      if (verdict === 'no-speech') void nothingHeard()
+      else if (verdict !== 'keep') void stopAndSend()
+    }, METER_EVERY_MS)
+  }, [fail, getUrls, lang, nothingHeard, recorder, screenReader, stopAndSend])
+
+  const tap = useCallback(() => {
+    if (phaseRef.current === 'ready' && blocker) {
+      cue('error')
+      announce(blocker)
+      return
+    }
+    switch (tapAction(phaseRef.current)) {
+      case 'listen':
+        void startListening()
+        break
+      case 'send':
+        void stopAndSend()
+        break
+      case 'stop-speech':
+        void Speech.stop() // onStopped → Ready, timings still sent
+        announce(message('stopped', lang))
+        break
+      case 'still-thinking':
+        announce(message('stillThinking', lang))
+        break
+    }
+  }, [blocker, lang, startListening, stopAndSend])
+
+  useImperativeHandle(ref, () => ({ tap }), [tap])
+
+  useEffect(() => () => stopMeter(), [])
+
+  // A blocker (no server address) shows as Problem while nothing else is happening.
+  const shown = talk.phase === 'ready' && blocker ? { phase: 'problem' as const, detail: blocker } : talk
+  const look = talkLook(shown.phase, lang)
+  const detail = shown.detail
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={talkLabel(shown, lang)}
+      accessibilityHint={look.hint}
+      accessibilityState={{ busy: shown.phase === 'thinking' }}
+      onPress={tap}
+      className="flex-1 items-center justify-center rounded-card px-5 py-6 gap-3"
+      style={({ pressed }) => ({ backgroundColor: look.color, opacity: pressed ? 0.85 : 1 })}
+    >
+      <Ionicons name={look.icon} size={96} color={colors.onState} accessible={false} />
+      <Text
+        className="text-state font-extrabold text-center text-onState"
+        maxFontSizeMultiplier={1.5}
+        numberOfLines={2}
+        adjustsFontSizeToFit
+      >
+        {look.word}
+      </Text>
+      {detail ? (
+        <Text className="text-lead font-semibold text-center text-onState" numberOfLines={8} adjustsFontSizeToFit>
+          {detail}
+        </Text>
+      ) : null}
+      <Text className="text-lead font-bold text-center text-onState">{look.line}</Text>
+    </Pressable>
+  )
+}

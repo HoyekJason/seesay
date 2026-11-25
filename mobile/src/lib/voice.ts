@@ -14,6 +14,8 @@ export const RECORDING_OPTIONS: RecordingOptions = {
   sampleRate: 16000,
   numberOfChannels: 1,
   bitRate: 32000,
+  // The level is read while listening to find the end of the question (lib/silence.ts).
+  isMeteringEnabled: true,
   android: { outputFormat: 'mpeg4', audioEncoder: 'aac' },
   ios: {
     outputFormat: IOSOutputFormat.MPEG4AAC,
@@ -25,13 +27,14 @@ export const RECORDING_OPTIONS: RecordingOptions = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 }
 
-/** Shorter than this: a slip of the finger, not a question. Nothing is sent. */
+/** Shorter than this: a double tap by mistake, not a question. Nothing is sent. */
 export const MIN_RECORDING_MS = 400
 /** No answer this long after sending: a soft "thinking" tone repeats until it arrives. */
 export const THINKING_AFTER_MS = 1500
 export const THINKING_EVERY_MS = 1200
 
-/** The server refuses longer audio (QUESTION_MAX_AUDIO_S). */
+/** The server refuses longer audio (QUESTION_MAX_AUDIO_S). The app's own limit is a setting
+ * (10–30 s, default 15 s) and never goes above this. */
 export const MAX_RECORDING_MS = 30_000
 
 export interface AnswerResponse {
@@ -58,7 +61,9 @@ export function appLanguage(setting: QuestionLanguage): 'en' | 'fr' {
 const MESSAGES = {
   en: {
     listening: 'Listening.',
-    tooShort: 'Hold the button while you speak.',
+    nothingHeard: "I didn't hear anything.",
+    stillThinking: 'Still thinking.',
+    stopped: 'Stopped.',
     sending: 'Sending your question.',
     failed: 'The question could not be sent.',
     noServer: 'Set the server address in Settings first.',
@@ -67,7 +72,9 @@ const MESSAGES = {
   },
   fr: {
     listening: 'Je vous écoute.',
-    tooShort: 'Gardez le bouton appuyé pendant que vous parlez.',
+    nothingHeard: 'Je n’ai rien entendu.',
+    stillThinking: 'Je réfléchis encore.',
+    stopped: 'Arrêté.',
     sending: 'J’envoie votre question.',
     failed: 'La question n’a pas pu être envoyée.',
     noServer: 'Indiquez d’abord l’adresse du serveur dans les réglages.',
@@ -149,7 +156,7 @@ export interface ClientTimings {
 const gap = (from?: number, to?: number): number | undefined =>
   from !== undefined && to !== undefined && to >= from ? to - from : undefined
 
-/** What the phone measured: from releasing the button to hearing the answer. */
+/** What the phone measured: from the end of the question (tap or silence) to hearing the answer. */
 export function clientTimings(marks: Marks): ClientTimings {
   const timings: ClientTimings = {
     stop_to_file_ms: gap(marks.stopPressed, marks.fileReady),
@@ -162,10 +169,10 @@ export function clientTimings(marks: Marks): ClientTimings {
   return Object.fromEntries(Object.entries(timings).filter(([, v]) => v !== undefined)) as ClientTimings
 }
 
-/** One line for the screen: "answer heard 3.4 s after release (upload + server 2.9 s)". */
+/** One line for the Tests screen: "answer heard 3.4 s after the question ended (…)". */
 export function describeTimings(timings: ClientTimings): string {
   const s = (ms?: number) => (ms === undefined ? '?' : (ms / 1000).toFixed(1))
-  return `answer heard ${s(timings.stop_to_speech_ms)} s after release (server round trip ${s(timings.upload_ms)} s)`
+  return `answer heard ${s(timings.stop_to_speech_ms)} s after the question ended (server round trip ${s(timings.upload_ms)} s)`
 }
 
 export async function sendTimings(

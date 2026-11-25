@@ -1,6 +1,7 @@
 // App settings, kept on the phone with expo-secure-store (included in Expo Go). The access token
 // is a secret, so everything goes into the secure store rather than plain storage.
 import * as SecureStore from 'expo-secure-store'
+import type { MicLevel } from './silence'
 
 export interface Settings {
   /** As typed: LAN IP, hotspot IP or tunnel URL. */
@@ -15,7 +16,17 @@ export interface Settings {
   skipProcessing: boolean
   /** Language of spoken questions: 'auto' lets the server detect it (Whisper). */
   questionLanguage: QuestionLanguage
+  /** Tap-to-talk: this much silence after speech ends the question (ms). */
+  silenceMs: number
+  /** Tap-to-talk: how loud the microphone must be to count as speech. */
+  micLevel: MicLevel
+  /** Tap-to-talk: the longest question (ms); it is sent when reached. */
+  maxQuestionMs: number
 }
+
+export const SILENCE_CHOICES_MS = [1000, 1500, 2000, 3000]
+export const MAX_QUESTION_CHOICES_MS = [10_000, 15_000, 20_000, 30_000]
+export const MIC_LEVELS: MicLevel[] = ['quiet', 'normal', 'noisy']
 
 export type QuestionLanguage = 'auto' | 'en' | 'fr'
 
@@ -26,9 +37,17 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 0.5,
   skipProcessing: false,
   questionLanguage: 'auto',
+  silenceMs: 1500,
+  micLevel: 'normal',
+  maxQuestionMs: 15_000,
 }
 
 const KEY = 'describe.settings.v1'
+
+/** A stored value is kept only if it is one of the choices Settings offers. */
+function oneOf<T>(value: unknown, choices: readonly T[], fallback: T): T {
+  return choices.includes(value as T) ? (value as T) : fallback
+}
 
 export function sanitize(value: unknown): Settings {
   const raw = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<keyof Settings, unknown>>
@@ -41,6 +60,9 @@ export function sanitize(value: unknown): Settings {
     skipProcessing: raw.skipProcessing === true,
     questionLanguage:
       raw.questionLanguage === 'en' || raw.questionLanguage === 'fr' ? raw.questionLanguage : 'auto',
+    silenceMs: oneOf(raw.silenceMs, SILENCE_CHOICES_MS, DEFAULT_SETTINGS.silenceMs),
+    micLevel: oneOf(raw.micLevel, MIC_LEVELS, DEFAULT_SETTINGS.micLevel),
+    maxQuestionMs: oneOf(raw.maxQuestionMs, MAX_QUESTION_CHOICES_MS, DEFAULT_SETTINGS.maxQuestionMs),
   }
 }
 

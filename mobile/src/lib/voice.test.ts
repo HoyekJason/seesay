@@ -54,6 +54,10 @@ describe('recording format', () => {
   it('records small mono AAC at 16 kHz in an .m4a file', () => {
     expect(RECORDING_OPTIONS).toMatchObject({ extension: '.m4a', sampleRate: 16000, numberOfChannels: 1, bitRate: 32000 })
   })
+
+  it('reports the microphone level, which ends a question on silence', () => {
+    expect(RECORDING_OPTIONS.isMeteringEnabled).toBe(true)
+  })
 })
 
 describe('languages', () => {
@@ -65,7 +69,7 @@ describe('languages', () => {
   it('uses English for the app messages unless French is chosen', () => {
     expect(appLanguage('auto')).toBe('en')
     expect(appLanguage('fr')).toBe('fr')
-    expect(message('tooShort', 'fr')).toMatch(/Gardez le bouton/)
+    expect(message('nothingHeard', 'fr')).toMatch(/rien entendu/)
   })
 
   it('keeps the question language setting, default Detect', () => {
@@ -124,7 +128,7 @@ describe('timings', () => {
       speech_ms: 2550,
       stop_to_speech_ms: 2450,
     })
-    expect(describeTimings(timings)).toBe('answer heard 2.5 s after release (server round trip 2.2 s)')
+    expect(describeTimings(timings)).toBe('answer heard 2.5 s after the question ended (server round trip 2.2 s)')
   })
 
   it('leaves out what was not measured', () => {

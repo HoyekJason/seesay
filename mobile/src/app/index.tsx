@@ -1,34 +1,43 @@
-// Main screen: the camera preview, a status line, the Start/Stop button and a large
-// "Ask a question" button (hold to talk; tap to start / tap to send with VoiceOver).
-//
-// Start = create a session and send still pictures to the server over a WebSocket (Expo Go
-// cannot load WebRTC). Stop = close the connection and let the screen sleep again.
-// Every state change is announced (VoiceOver), with a sound and a haptic tap, so the screen
-// does not have to be seen. The shutter sound and the capture animation are switched off.
+// Main screen (0.8.0), built for a blind user:
+//   - top strip: a small camera preview, the camera's state, and Stop / Start camera;
+//   - the Ask area: most of the screen, tap to talk (components/AskArea.tsx);
+//   - Settings and Tests.
+// Streaming starts by itself when the screen opens (and again when coming back from
+// Settings), unless the user pressed Stop. Technical numbers are on the Tests screen.
+// Every state change is announced (VoiceOver) with a sound; while a question is being asked
+// or answered the stream's sounds and announcements are held, so they are not recorded and
+// cannot cut the answer off. A two-finger double-tap (VoiceOver magic tap) = tap the Ask area.
+// The shutter sound and the capture animation are switched off.
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { AskArea, type AskAreaHandle } from '../components/AskArea'
 import { BigButton } from '../components/BigButton'
-import { TalkButton } from '../components/TalkButton'
 import { announce, cue } from '../lib/cues'
+import { setLiveStats } from '../lib/liveStats'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
 import { parseServerAddress } from '../lib/server'
 import { DEFAULT_SETTINGS, loadSettings, savePictureSizes, type Settings } from '../lib/settings'
+import { isBusy, type TalkPhase } from '../lib/talk'
 import { colors, sizes } from '../lib/theme'
+import { appLanguage, message } from '../lib/voice'
 
 const KEEP_AWAKE_TAG = 'streaming'
 
-function describeState(state: PublisherState): { message: string; tone: 'ok' | 'wait' | 'bad' } {
+type Tone = 'ok' | 'wait' | 'bad'
+
+function describeState(state: PublisherState): { message: string; tone: Tone } {
   switch (state.kind) {
     case 'starting':
       return { message: `${state.message}.`, tone: 'wait' }
     case 'connecting':
       return { message: state.attempt > 0 ? 'Reconnecting.' : 'Connecting to the server.', tone: 'wait' }
     case 'live':
-      return { message: 'Streaming. The camera is live.', tone: 'ok' }
+      return { message: 'Camera live.', tone: 'ok' }
     case 'reconnecting':
       return {
         message: `Connection lost. Trying again in ${Math.round(state.delayMs / 1000)} seconds.`,
@@ -36,54 +45,75 @@ function describeState(state: PublisherState): { message: string; tone: 'ok' | '
       }
     case 'stopped':
       return state.reason
-        ? { message: `Stopped. ${state.reason}`, tone: 'bad' }
-        : { message: 'Stopped. Press Start to stream again.', tone: 'wait' }
+        ? { message: `Camera stopped. ${state.reason}`, tone: 'bad' }
+        : { message: 'Camera stopped.', tone: 'wait' }
   }
 }
+
+const TONE_ICON: Record<Tone, 'videocam' | 'sync' | 'alert-circle'> = {
+  ok: 'videocam',
+  wait: 'sync',
+  bad: 'alert-circle',
+}
+const TONE_COLOR: Record<Tone, string> = { ok: colors.speaking, wait: colors.text, bad: colors.problem }
 
 export default function MainScreen() {
   const router = useRouter()
   const [permission, requestPermission] = useCameraPermissions()
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
+  const [loaded, setLoaded] = useState(false)
   const [running, setRunning] = useState(false)
-  const [status, setStatus] = useState<{ message: string; tone: 'ok' | 'wait' | 'bad' }>({
-    message: 'Ready. Press Start.',
-    tone: 'wait',
-  })
-  const [stats, setStats] = useState<PublisherStats | null>(null)
-  const [minutes, setMinutes] = useState<string[]>([])
-  const [lastQuestion, setLastQuestion] = useState<string | null>(null)
+  const [camera, setCamera] = useState<{ message: string; tone: Tone }>({ message: 'Camera starting.', tone: 'wait' })
   const [focused, setFocused] = useState(true)
+  const [toTests, setToTests] = useState(false)
+  const [cameraReadyState, setCameraReadyState] = useState(false)
 
   const cameraRef = useRef<CameraView>(null)
   const cameraReady = useRef(false)
+  const askRef = useRef<AskAreaHandle>(null)
   const publisherRef = useRef<StillPublisher | null>(null)
   const settingsRef = useRef(settings)
   const lastKind = useRef<PublisherState['kind'] | null>(null)
   const minuteMark = useRef({ minute: 0, acked: 0 })
+  const minutes = useRef<string[]>([])
+  /** Stop was pressed: no automatic start until Start is pressed. */
+  const userStopped = useRef(false)
+  const busy = useRef(false)
 
-  // Reload the settings whenever this screen comes back into view (after the Settings screen).
+  // Reload the settings whenever this screen comes back into view (after Settings).
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
-      void loadSettings().then((loaded) => {
-        settingsRef.current = loaded
-        setSettings(loaded)
+      setToTests(false)
+      void loadSettings().then((next) => {
+        settingsRef.current = next
+        setSettings(next)
+        setLoaded(true)
+        setLiveStats({
+          config: `Server: ${next.serverAddress || 'not set'} · picture ${next.pictureSize || 'default'} · quality ${next.quality}`,
+        })
       })
       return () => setFocused(false)
     }, []),
   )
 
-  const say = useCallback((message: string, tone: 'ok' | 'wait' | 'bad') => {
-    setStatus({ message, tone })
-    announce(message)
+  /** Camera line + (unless a question is busy) announcement and sound. */
+  const report = useCallback((text: string, tone: Tone, sound?: 'start' | 'stop' | 'error') => {
+    setCamera({ message: text, tone })
+    if (busy.current) return
+    announce(text)
+    if (sound) cue(sound)
+  }, [])
+
+  const onPhase = useCallback((phase: TalkPhase) => {
+    busy.current = isBusy(phase)
   }, [])
 
   const takePicture = useCallback(async (): Promise<Picture> => {
-    const camera = cameraRef.current
-    if (!camera || !cameraReady.current) throw new Error('camera not ready')
+    const view = cameraRef.current
+    if (!view || !cameraReady.current) throw new Error('camera not ready')
     const { quality, skipProcessing } = settingsRef.current
-    const picture = await camera.takePictureAsync({
+    const picture = await view.takePictureAsync({
       base64: true,
       quality,
       shutterSound: false, // no shutter sound
@@ -95,15 +125,22 @@ export default function MainScreen() {
 
   const onState = useCallback(
     (state: PublisherState) => {
-      const { message, tone } = describeState(state)
+      const { message: text, tone } = describeState(state)
       // Announce and cue once per change of state, not on every repeat.
       if (state.kind !== lastKind.current || state.kind === 'stopped') {
-        say(message, tone)
-        if (state.kind === 'live') cue('start')
-        else if (state.kind === 'reconnecting') cue('error')
-        else if (state.kind === 'stopped') cue(state.reason ? 'error' : 'stop')
+        const sound =
+          state.kind === 'live'
+            ? 'start'
+            : state.kind === 'reconnecting'
+              ? 'error'
+              : state.kind === 'stopped'
+                ? state.reason
+                  ? 'error'
+                  : 'stop'
+                : undefined
+        report(text, tone, sound)
       } else {
-        setStatus({ message, tone })
+        setCamera({ message: text, tone })
       }
       lastKind.current = state.kind
       if (state.kind === 'stopped') {
@@ -112,11 +149,10 @@ export default function MainScreen() {
         deactivateKeepAwake(KEEP_AWAKE_TAG)
       }
     },
-    [say],
+    [report],
   )
 
   const onStats = useCallback((next: PublisherStats) => {
-    setStats(next)
     // One line per finished minute: the rate in the first and in the last minute of a long run
     // shows whether the phone slows down.
     const minute = Math.floor(next.secondsRunning / 60)
@@ -124,21 +160,25 @@ export default function MainScreen() {
       const count = next.acked - minuteMark.current.acked
       const line = `Minute ${minute}: ${(count / 60).toFixed(2)} pictures per second, ${Math.round(next.meanBytes / 1024)} kB each`
       minuteMark.current = { minute, acked: next.acked }
-      setMinutes((lines) => [...lines, line].slice(-12))
+      minutes.current = [...minutes.current, line].slice(-12)
+      setLiveStats({ stats: next, minutes: minutes.current })
+    } else {
+      setLiveStats({ stats: next })
     }
   }, [])
 
   const start = useCallback(() => {
+    if (publisherRef.current) return
     const urls = parseServerAddress(settingsRef.current.serverAddress)
     if (!urls) {
-      say('Set the server address in Settings first.', 'bad')
-      cue('error')
-      return
+      setCamera({ message: 'Camera stopped. No server address.', tone: 'bad' })
+      return // the Ask area shows the Problem and says what to do
     }
+    userStopped.current = false
     lastKind.current = null
     minuteMark.current = { minute: 0, acked: 0 }
-    setMinutes([])
-    setStats(null)
+    minutes.current = []
+    setLiveStats({ stats: null, minutes: [] })
     setRunning(true)
     void activateKeepAwakeAsync(KEEP_AWAKE_TAG)
     const publisher = new StillPublisher({
@@ -150,34 +190,52 @@ export default function MainScreen() {
     })
     publisherRef.current = publisher
     void publisher.start()
-  }, [onState, onStats, say, takePicture])
+  }, [onState, onStats, takePicture])
 
   const stop = useCallback(() => {
+    userStopped.current = true
     publisherRef.current?.stop()
   }, [])
 
+  // Start by itself: camera allowed and ready, settings loaded, screen in view, not stopped.
+  useEffect(() => {
+    if (permission?.granted && loaded && focused && cameraReadyState && !userStopped.current) start()
+  }, [permission?.granted, loaded, focused, cameraReadyState, settings.serverAddress, start])
+
+  const openSettings = useCallback(() => {
+    // The address may change there: stop now, start again on return (unless Stop was pressed).
+    const wasStopped = userStopped.current
+    publisherRef.current?.stop()
+    userStopped.current = wasStopped
+    router.push('/settings')
+  }, [router])
+
+  const openTests = useCallback(() => {
+    setToTests(true) // the stream keeps running so the Tests screen shows live numbers
+    router.push('/tests')
+  }, [router])
+
   const getUrls = useCallback(() => parseServerAddress(settingsRef.current.serverAddress), [])
   const getSessionId = useCallback(() => publisherRef.current?.currentSessionId ?? null, [])
-  const showStatus = useCallback(
-    (message: string, tone: 'ok' | 'wait' | 'bad') => setStatus({ message, tone }),
-    [],
-  )
+  const onResult = useCallback((line: string) => setLiveStats({ lastQuestion: line }), [])
 
   // Leaving the app or this screen's component stops the stream.
   useEffect(() => () => publisherRef.current?.stop(), [])
 
-  if (!permission) return <View style={styles.screen} />
+  if (!permission) return <View className="flex-1 bg-background" />
 
   if (!permission.granted) {
     return (
-      <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
-        <View style={styles.center}>
-          <Text style={styles.status} accessibilityRole="header">
+      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, padding: 16 }} edges={['bottom', 'left', 'right']}>
+        <View className="flex-1 justify-center gap-6">
+          <Text className="text-title font-bold text-center text-text" accessibilityRole="header">
             The app needs the camera to describe what is in front of you.
           </Text>
           <BigButton
             label="Allow camera"
             hint="Opens the system question for camera access"
+            color={colors.ready}
+            textColor={colors.onState}
             height={sizes.mainButton}
             onPress={() => void requestPermission()}
           />
@@ -186,118 +244,90 @@ export default function MainScreen() {
     )
   }
 
-  const toneColor = status.tone === 'ok' ? colors.start : status.tone === 'bad' ? colors.warn : colors.text
+  const lang = appLanguage(settings.questionLanguage)
+  const blocker = loaded && !getUrls() ? message('noServer', lang) : null
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
-      <View style={styles.preview} accessible accessibilityLabel="Camera preview" accessibilityRole="image">
-        {/* The camera view keeps the sensor's 9:16 portrait shape and is clipped by this box:
-            expo-camera crops each picture to the camera view's own shape, so a short, wide
-            view would cut the picture down (1280x720 arrived as 720x570). */}
-        <CameraView
-          ref={cameraRef}
-          style={styles.camera}
-          facing="back"
-          active={focused}
-          animateShutter={false} // no capture animation
-          mute // pictures only: the camera never takes the microphone or the audio session
-          pictureSize={settings.pictureSize || undefined}
-          onCameraReady={() => {
-            cameraReady.current = true
-            // Remember which picture sizes this camera really offers, for the Settings screen.
-            void cameraRef.current
-              ?.getAvailablePictureSizesAsync()
-              .then(savePictureSizes)
-              .catch(() => undefined)
-          }}
-          onMountError={(event) => say(`The camera could not start: ${event.message}`, 'bad')}
+    // SafeAreaView is not a core component, so it takes a style rather than NativeWind classes.
+    <SafeAreaView
+      style={{ flex: 1, backgroundColor: colors.background, padding: 12, gap: 12 }}
+      edges={['bottom', 'left', 'right']}
+      onMagicTap={() => askRef.current?.tap()}
+    >
+      <View className="flex-row items-center gap-3">
+        <View
+          className="overflow-hidden rounded-xl bg-panel border-2 border-border"
+          style={{ width: 54, height: 96 }}
+          accessible
+          accessibilityLabel="Camera preview"
+          accessibilityRole="image"
+        >
+          {/* The camera view keeps the sensor's 9:16 portrait shape: expo-camera crops each
+              picture to the camera view's own shape (1280x720 once arrived as 720x570). */}
+          <CameraView
+            ref={cameraRef}
+            style={{ width: '100%', aspectRatio: 9 / 16 }}
+            facing="back"
+            active={focused || toTests}
+            animateShutter={false} // no capture animation
+            mute // pictures only: the camera never takes the microphone or the audio session
+            pictureSize={settings.pictureSize || undefined}
+            onCameraReady={() => {
+              cameraReady.current = true
+              setCameraReadyState(true)
+              // Remember which picture sizes this camera really offers, for the Settings screen.
+              void cameraRef.current
+                ?.getAvailablePictureSizesAsync()
+                .then(savePictureSizes)
+                .catch(() => undefined)
+            }}
+            onMountError={(event) => report(`The camera could not start: ${event.message}`, 'bad', 'error')}
+          />
+        </View>
+        <View
+          className="flex-1 flex-row items-center gap-2"
+          accessible
+          accessibilityLabel={camera.message}
+          accessibilityLiveRegion="polite"
+        >
+          <Ionicons name={TONE_ICON[camera.tone]} size={28} color={TONE_COLOR[camera.tone]} />
+          <Text className="flex-1 text-body font-bold" style={{ color: TONE_COLOR[camera.tone] }} numberOfLines={3}>
+            {camera.message}
+          </Text>
+        </View>
+        <BigButton
+          label={running ? 'Stop' : 'Start'}
+          hint={running ? 'Stops the camera and sending pictures' : 'Starts the camera and sending pictures'}
+          color={colors.panel}
+          height={sizes.target}
+          style={{ minWidth: 96 }}
+          onPress={running ? stop : start}
         />
       </View>
 
-      <Text style={[styles.status, { color: toneColor }]} accessibilityLiveRegion="polite" accessibilityRole="text">
-        {status.message}
-      </Text>
-
-      <BigButton
-        label={running ? 'Stop' : 'Start'}
-        hint={running ? 'Stops sending pictures to the server' : 'Starts sending pictures to the server'}
-        color={running ? colors.stop : colors.start}
-        height={sizes.streamButton}
-        onPress={running ? stop : start}
-      />
-
-      <TalkButton
+      <AskArea
+        ref={askRef}
         getUrls={getUrls}
-        token={settings.token}
         getSessionId={getSessionId}
-        language={settings.questionLanguage}
-        onStatus={showStatus}
-        onResult={setLastQuestion}
+        settings={settings}
+        blocker={blocker}
+        onPhase={onPhase}
+        onResult={onResult}
       />
 
-      <ScrollView style={styles.details} contentContainerStyle={styles.detailsContent}>
-        {lastQuestion && <Text style={styles.detail}>{lastQuestion}</Text>}
-        {stats && (
-          <Text style={styles.detail} accessibilityLabel={statsSpoken(stats)}>
-            {stats.fps.toFixed(1)} pictures per second · {Math.round(stats.meanBytes / 1024)} kB · {stats.width}×
-            {stats.height} · {stats.acked} sent{'\n'}
-            capture {stats.captureMs} ms · round trip {stats.roundTripMs} ms · skipped {stats.skippedBuffered} ·
-            reconnects {stats.reconnects} · errors {stats.serverErrors} · buffer check{' '}
-            {stats.bufferedAmountSupported ? 'available' : 'not available'}
-          </Text>
-        )}
-        {minutes.map((line) => (
-          <Text key={line} style={styles.detail}>
-            {line}
-          </Text>
-        ))}
-        <Text style={styles.detail}>
-          Server: {settings.serverAddress || 'not set'} · picture {settings.pictureSize || 'default'} · quality{' '}
-          {settings.quality}
-        </Text>
-      </ScrollView>
-
-      <View style={styles.row}>
+      <View className="flex-row gap-3">
         <BigButton
           label="Settings"
-          hint="Server address, access token and picture size"
-          onPress={() => router.push('/settings')}
-          disabled={running}
-          style={styles.half}
-          color={colors.panel}
+          hint="Server, asking and camera settings. The camera pauses while it is open."
+          onPress={openSettings}
+          style={{ flex: 1 }}
         />
         <BigButton
           label="Tests"
-          hint="Sound, haptic and speech tests"
-          onPress={() => router.push('/tests')}
-          disabled={running}
-          style={styles.half}
-          color={colors.panel}
+          hint="Live numbers, microphone level, sound and speech tests"
+          onPress={openTests}
+          style={{ flex: 1 }}
         />
       </View>
     </SafeAreaView>
   )
 }
-
-function statsSpoken(stats: PublisherStats): string {
-  return `${stats.fps.toFixed(1)} pictures per second, ${Math.round(stats.meanBytes / 1024)} kilobytes each, ${stats.acked} sent.`
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, padding: 12, gap: 12 },
-  center: { flex: 1, justifyContent: 'center', gap: 24 },
-  preview: {
-    flex: 1,
-    minHeight: 120,
-    borderRadius: sizes.radius,
-    overflow: 'hidden',
-    backgroundColor: colors.panel,
-    justifyContent: 'center',
-  },
-  camera: { width: '100%', aspectRatio: 9 / 16 },
-  status: { color: colors.text, fontSize: sizes.title, fontWeight: '700', textAlign: 'center' },
-  details: { maxHeight: 130 },
-  detailsContent: { gap: 4 },
-  detail: { color: colors.muted, fontSize: 15 },
-  row: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1, borderWidth: 1, borderColor: colors.border },
-})

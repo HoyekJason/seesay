@@ -1,0 +1,17 @@
+{
+  "background": "#000000",
+  "panel": "#161616",
+  "text": "#ffffff",
+  "muted": "#d6d6d6",
+  "border": "#5a5a5a",
+  "onState": "#000000",
+  "ready": "#FFD60A",
+  "listening": "#00E5FF",
+  "thinking": "#D0BCFF",
+  "speaking": "#00E676",
+  "problem": "#FF6B6B",
+  "start": "#00E676",
+  "stop": "#FF6B6B",
+  "accent": "#FFD60A",
+  "warn": "#FFD60A"
+}

@@ -9,8 +9,11 @@ WebSocket (`WS /ws/publish`). The backend turns them into a video track, so the 
 live view still works over WebRTC.
 
 Only modules included in Expo Go are used: `expo-camera`, `expo-audio`, `expo-speech`,
-`expo-haptics`, `expo-keep-awake`, `expo-secure-store`, plus Expo Router and its required
-packages.
+`expo-haptics`, `expo-keep-awake`, `expo-secure-store`, `react-native-reanimated`,
+`@expo/vector-icons`, plus Expo Router and its required packages. Styling uses NativeWind 4
+(Tailwind 3 classes compiled at build time: `babel.config.js`, `metro.config.js`,
+`tailwind.config.js`, `global.css`); it adds no native module. Colours live in
+`src/lib/palette.json`, read by both Tailwind and `src/lib/theme.ts`.
 
 ## Run
 
@@ -31,9 +34,25 @@ Checks without a phone: `npm.cmd run typecheck`, `npm.cmd test`, `npm.cmd run bu
 
 | Screen | What it does |
 |---|---|
-| Describe the World | Camera preview, status line, one large Start/Stop button, live numbers |
-| Settings | Server address, access token, picture size, quality, fast capture, Test connection |
-| Sound and speech tests | Speech with and without silent mode, cue sounds, haptic tap |
+| Describe the World | Top strip: small camera preview, camera state, Stop / Start. The Ask area (tap to talk) fills most of the screen. Settings and Tests at the bottom. Streaming starts by itself. |
+| Settings | Three groups: Server (address, token, Test connection), Asking (language, silence length, microphone level, longest question), Camera (picture size, quality, fast capture) |
+| Tests and numbers | Live numbers (rate, sizes, timings, minute lines, last question), microphone level meter, speech / audio mode / cue tests |
+
+### The Ask area (tap to talk)
+
+| State | Colour | Icon | Sound | VoiceOver | A tap… |
+|---|---|---|---|---|---|
+| Ready | yellow | microphone | — | "Ready. Tap to ask a question" | starts listening |
+| Listening | cyan | ear | rising tone | "Listening" (said before the microphone opens) | sends the question |
+| Thinking | lilac | hourglass | falling tone, then the thinking tick after 1.5 s | "Thinking" once | is ignored ("Still thinking") |
+| Speaking | green | speaker | — (a sound would cut the answer off) | the answer itself | stops the answer |
+| Problem | light red | warning | problem tone | the reason | starts listening again |
+
+Listening ends after the set silence (default 1.5 s) once speech was heard, at the longest
+question (default 15 s), or on a tap. Nothing said in 5 s → "I didn't hear anything", nothing
+is sent. Black text on every state colour has a contrast of at least 7:1 (WCAG AAA; checked in
+`src/lib/talk.test.ts`). The VoiceOver magic tap (two-finger double-tap) does the same as a
+tap on the Ask area.
 
 The server address accepts a LAN IP (`192.168.40.101:8000`), a hotspot IP, or a full URL
 (`https://…`). Without `http://` or `https://` in front, plain `http`/`ws` is used. The access
@@ -44,10 +63,13 @@ store.
 
 - Every control has a spoken label and, where useful, a hint; state (selected, disabled) is
   exposed to VoiceOver.
-- Targets are at least 64 pt high; Start/Stop is 180 pt.
+- Targets are at least 64 pt high; the Ask area takes most of the screen.
+- Text is 20 pt or larger and follows the iPhone's text size (Dynamic Type); only the state
+  word is capped at 1.5× so it still fits. Dark theme.
 - Every status change is announced, with a sound (rising = started, falling = stopped, low
   triple = problem) and a haptic tap. iOS does not fire haptics while the camera is active, so
-  the sound is the cue to rely on while streaming.
+  the sound is the cue to rely on while streaming. While a question is asked or answered the
+  camera's sounds and announcements are held (they would be recorded or cut the answer off).
 
 ## Stage 1 test guide (iPhone)
 
@@ -109,6 +131,9 @@ should arrive uncropped — this test confirms it.
 
 ## Voice questions test guide (iPhone, 0.6.0) — section H
 
+Since 0.8.0 the question is asked with a tap, not by holding the button: steps 2–10 below
+are replaced by section I; steps 1 and 11 still apply.
+
 Backend with `WHISPER_MODEL=base` (recommended on the office PC) and `VISION_PROVIDER=gemini`;
 the dashboard open on the Questions panel. Each spoken question is one Gemini request (it
 counts in `gemini_requests_today`; this guide uses about 12).
@@ -137,3 +162,59 @@ counts in `gemini_requests_today`; this guide uses about 12).
 
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
+
+## Redesign and tap-to-talk test guide (iPhone, 0.8.0) — section I
+
+Backend running with `VISION_PROVIDER=gemini` (about 10 Gemini requests). First reload the app
+in Expo Go (shake → Reload) so the new bundle is loaded.
+
+**I1. It loads (NativeWind in Expo Go).** The app opens without a red error screen; the Ask
+area is a large yellow block with a microphone icon and "Ready". Settings shows three framed
+groups. If the app fails to load, send the error text: the fallback is plain styles.
+
+**I2. Automatic start.** Open the app. Expected: "Camera live." with the rising sound within
+a few seconds, without pressing anything. Press Stop: "Camera stopped." and the falling sound;
+Start brings it back. Note on the dashboard that the picture is still 720 × 1280 (the
+preview is now small; it must keep its 9:16 shape).
+
+**I3. Tap to talk, silence.** Tap the Ask area once, say "What is in front of me?", then stay
+quiet. Expected: cyan "Listening" with the rising tone; about 1.5 s after you stop speaking
+the falling tone, lilac "Thinking", then green "Speaking" with the answer. Note the time on
+the Tests screen ("answer heard X s after the question ended").
+
+**I4. Tap to send.** Tap, speak, and tap again right away. Expected: sent at once.
+
+**I5. Nothing said.** Tap and say nothing. Expected: after 5 s, "I didn't hear anything"
+spoken, back to yellow "Ready", nothing on the dashboard's Questions panel.
+
+**I6. Stop an answer.** Ask a question whose answer is long; tap while it is spoken.
+Expected: the speech stops at once, "Ready". Tap again: a new question starts.
+
+**I7. Tap while thinking.** Tap during "Thinking". Expected: nothing changes (VoiceOver says
+"Still thinking"); the answer still comes.
+
+**I8. Microphone level.** Tests → Start microphone test: stay quiet 3 s, then speak. Note the
+quiet level and the speaking level (dB) in the office and, if possible, outside. If quiet is
+above the "speech counts from" value, choose Noisy place in Settings. Then repeat I3 with
+Settings → Stop listening after 3 s, and with Longest question 10 s (speak non-stop: sent at
+10 s).
+
+**I9. Silent switch and speaker.** Ring/silent switch on silent, repeat I3. Expected: the
+answer is heard from the speaker, not the earpiece.
+
+**I10. VoiceOver.** Turn VoiceOver on. Swipe through the main screen: Ask area first
+("Ready. Tap to ask a question"), then the camera state, Stop, Settings, Tests. Double-tap
+the Ask area: VoiceOver says "Listening", then the rising tone — check that "Listening" is
+not heard back in the dashboard's question text. Ask a question; then try the magic tap
+(two-finger double-tap anywhere) to start and to send. In Settings, use the rotor's Headings
+to jump between Server, Asking and Camera.
+
+**I11. Large text.** Settings app → Accessibility → Display & Text Size → Larger Text: the
+largest size. Back in the app: nothing is cut off on the main, Settings and Tests screens
+(text wraps; the state word may be smaller than the rest). Set it back afterwards.
+
+**I12. Settings pause.** While streaming, open Settings: the camera stops. Save: back on the
+main screen it starts again by itself. Press Stop, open and close Settings: it stays stopped.
+
+Report: I1 OK/error, the picture size from I2, X from I3, the dB levels from I8, and anything
+VoiceOver read in a confusing way.

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.8.0 — unreleased (phone app redesign, tap-to-talk)
+
+- feat(mobile): tap-to-talk replaces hold-to-talk. Most of the main screen is one Ask area:
+  a tap starts listening (VoiceOver says "Listening" first, then the rising tone); listening
+  ends after the set silence once speech was heard (expo-audio metering), at the time limit
+  (15 s) or on a second tap → falling tone, upload. No speech in 5 s → "I didn't hear
+  anything", nothing sent. A tap while the answer is spoken stops it; a tap while thinking is
+  ignored ("Still thinking"). VoiceOver magic tap (two-finger double-tap) = tap the Ask area.
+- feat(mobile): five states — Ready, Listening, Thinking, Speaking, Problem — each with a
+  colour (black text on it, contrast ≥ 7:1, WCAG AAA, checked by a test), an icon, a word, a
+  sound and a VoiceOver announcement. Text 20 pt and up; it follows the iPhone's text size.
+- feat(mobile): streaming starts by itself when the app opens (Stop / Start in the top
+  strip, next to a small 9:16 camera preview); the stream's sounds and announcements are held
+  while a question is asked or answered. Settings pauses the camera; it restarts on return.
+- feat(mobile): Settings in three groups (Server, Asking, Camera); new: silence length
+  (1–3 s), microphone level (quiet / normal / noisy) and longest question (10–30 s).
+- feat(mobile): the technical numbers moved to the Tests screen ("Tests and numbers"), with a
+  microphone level meter to tune the silence detection on the iPhone.
+- build(mobile): NativeWind 4.2.7 (Tailwind 3.4) for styling, with Reanimated 4.7.1 (in Expo
+  Go; no native module added) and @expo/vector-icons for the icons. Colours in one palette
+  (`src/lib/palette.json`) shared by Tailwind and the code.
+- docs(eval): decided — the face re-check stays exactly as it is; rare whole-picture blurs
+  are accepted as a known limit (privacy first).
+
 ## 0.7.1 — unreleased (prompt: OCR is a hint)
 
 - fix(assistant): the prompt tells the model that the OCR text is an automatic reading that

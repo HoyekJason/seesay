@@ -100,7 +100,7 @@ still pictures over a WebSocket instead of a video track.
 iPhone (React Native app in Expo Go, Expo SDK 58)
  ├─ expo-camera: one still picture at a time (no shutter sound, no animation), ~2 per second
  ├─ JPEG over WebSocket ──────────► WS /ws/publish ──► still-picture track (memory only)
- ├─ voice question (m4a/AAC) ─────► POST /api/questions ──► spoken answer (expo-speech)
+ ├─ tap to talk: voice question (m4a/AAC, ends on silence) ─► POST /api/questions ──► spoken answer
  └─ settings: server address (LAN IP, hotspot IP or tunnel URL) + access token
 
 backend (FastAPI)
@@ -207,7 +207,7 @@ multimedia-ai/
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.7.0).
+Names in parentheses are planned and do not exist yet (as of version 0.8.0).
 
 ---
 
@@ -234,7 +234,9 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - boto3 against the SeaweedFS S3 endpoint
 - Phone: Expo SDK 58 (React Native 0.88, React 19), Expo Router, TypeScript. Only modules
   included in Expo Go: expo-camera, expo-audio, expo-speech, expo-haptics, expo-keep-awake,
-  expo-secure-store. No native WebRTC module.
+  expo-secure-store, react-native-reanimated 4.7, @expo/vector-icons. No native WebRTC module.
+  Styling: NativeWind 4.2.7 (Tailwind 3.4, compiled at build time; no native module); colours
+  in `mobile/src/lib/palette.json`.
 - Dashboard: React 19, Vite 8, TypeScript 6 strict, Vitest
 - Docker Compose: `pgvector/pgvector:0.8.7-pg17`, `chrislusf/seaweedfs:4.51`
 
@@ -429,11 +431,21 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   playback in silent mode (to be confirmed on the device).
 - Waiting for an answer: no answer 1.5 s after sending → a soft "thinking" tone repeats
   until it arrives or fails; VoiceOver says "Thinking" once.
-- Voice questions: hold-to-talk (tap to start / tap to send with VoiceOver), AAC .m4a mono
-  16 kHz 32 kbit/s, rising / falling tone, `allowsRecording` switched off before the answer
-  is spoken (else iOS uses the earpiece), `playsInSilentMode` on. The server decodes the
-  audio in memory and never stores it. Empty or unsure transcript → "I didn't catch that"
-  in the app's language, no model call. Goal: answer heard within ~5 s of release.
+- Voice questions (0.8.0): tap to talk. One tap starts listening (VoiceOver says
+  "Listening" first, then the rising tone); listening ends after the set silence once speech
+  was heard (expo-audio metering, default 1.5 s at -40 dBFS), at the longest question
+  (default 15 s) or on a second tap → falling tone, upload. No speech in 5 s → "I didn't hear
+  anything", nothing sent. A tap while the answer is spoken stops it; a tap while thinking is
+  ignored ("Still thinking"). Silence length, microphone level and longest question are in
+  Settings; the Tests screen has a level meter. AAC .m4a mono 16 kHz 32 kbit/s,
+  `allowsRecording` switched off before the answer is spoken (else iOS uses the earpiece),
+  `playsInSilentMode` on. The server decodes the audio in memory and never stores it. Empty
+  or unsure transcript → "I didn't catch that" in the app's language, no model call. Goal:
+  answer heard within ~5 s of the end of the question.
+- Main screen (0.8.0): small 9:16 camera preview + camera state + Stop/Start in a top strip;
+  the Ask area fills the rest. Streaming starts by itself (not after Stop); Settings pauses
+  it. Technical numbers are on the Tests screen. While a question is asked or answered, the
+  stream's sounds and announcements are held.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -444,9 +456,13 @@ The phone app must be usable without looking at the screen.
 
 - Every control is labelled for VoiceOver (`accessibilityLabel`, plus a hint where useful); no
   icon-only buttons.
-- Large touch targets: at least 64 pt high; the main Start/Stop button is much larger.
-- Sound and haptic cues for started, stopped and problem — and later for listening and answering.
-- Status changes (connecting, live, reconnecting, listening, answering, errors) are announced
+- Large touch targets: at least 64 pt high; the Ask area takes most of the main screen.
+- Five states — Ready, Listening, Thinking, Speaking, Problem — each with a colour (black
+  text on it, contrast ≥ 7:1, WCAG AAA, tested), an icon, a word, a sound and a VoiceOver
+  announcement. The VoiceOver magic tap (two-finger double-tap) = tap the Ask area.
+- Text 20 pt and up, following the iPhone's text size (Dynamic Type). Dark theme only.
+- Sound and haptic cues for started, stopped, problem, listening and sent.
+- Status changes (connecting, live, reconnecting, listening, thinking, errors) are announced
   (`AccessibilityInfo.announceForAccessibility`), in short sentences.
 
 ---
@@ -466,7 +482,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.7.1 (evaluation; the prompt treats OCR text as a hint); pushed to
+Version 0.8.0 (phone app redesign, tap-to-talk); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -508,4 +524,8 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   not measured (no French voice on this PC).
 - **Known limit (Nov 25):** the face re-check at 0.3 sometimes takes text or pictograms for a
   face; once it blurred a whole scene photo, hiding its text from Gemini
-  (`docs/technical/evaluation.md`). Kept: privacy first.
+  (`docs/technical/evaluation.md`). Decided: the re-check stays exactly as it is; rare
+  whole-picture blurs are accepted as a known limit (privacy first).
+- **Built, not yet verified on the iPhone (0.8.0):** the redesigned screens (NativeWind in
+  Expo Go), tap to talk with silence detection (metering levels unknown on the device), the
+  automatic start, the magic tap and the largest text size (`mobile/README.md`, section I).

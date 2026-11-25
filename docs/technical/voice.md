@@ -3,7 +3,9 @@
 Diagrams: [../diagrams/voice.md](../diagrams/voice.md) · questions, search, Gemini and the
 safety filter: [assistant.md](assistant.md)
 
-The user holds the big "Ask a question" button, speaks, releases. The phone sends the recording
+Since 0.8.0 the user taps the Ask area, speaks, and the question ends on silence or a second tap
+(see `mobile/README.md`, "The Ask area"; the hold-to-talk notes below are the 0.6 history).
+The phone sends the recording
 to the server, which transcribes it with faster-whisper and answers it like a text question;
 the phone speaks the answer. **Goal: the answer is heard within about 5 s of releasing the
 button.**
@@ -17,7 +19,7 @@ button.**
 | backend | `app/api/questions.py` | multipart `POST /api/questions`; `POST /api/questions/{id}/timings` |
 | backend | migration `0005` | `questions.stt`, `answers.client_latency`, intent `none` |
 | backend | `scripts/ask_voice.py` | Whisper timing (`stt`), the server chain (`ask`) |
-| phone | `src/components/TalkButton.tsx` | hold-to-talk (tap-tap with VoiceOver), cues, speech |
+| phone | `src/components/AskArea.tsx`, `src/lib/talk.ts`, `src/lib/silence.ts` | tap to talk, silence detection, cues, speech |
 | phone | `src/lib/voice.ts` | recording format, upload, phone timings |
 | dashboard | `src/history/` | "voice · Whisper base · en given · 2.4 s of audio", phone timings |
 

@@ -1,9 +1,12 @@
-// Settings: where the server is (LAN IP, hotspot IP or tunnel URL), the access token, and the
-// picture size / quality used for the stream. "Test connection" checks HTTP, the token and a
-// WebSocket, and says which scheme (http/ws or https/wss) was used.
+// Settings, in three groups with VoiceOver headings (the rotor can jump between them):
+//   Server — address (LAN IP, hotspot IP or tunnel URL), access token, Test connection (checks
+//            HTTP, the token and a WebSocket, and says which scheme was used);
+//   Asking — question language, the silence that ends a question, microphone level, longest
+//            question;
+//   Camera — picture size, quality, fast capture.
 import { useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
-import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { useCallback, useState, type ReactNode } from 'react'
+import { ScrollView, Switch, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BigButton } from '../components/BigButton'
 import { announce, cue } from '../lib/cues'
@@ -12,17 +15,27 @@ import {
   DEFAULT_SETTINGS,
   loadPictureSizes,
   loadSettings,
+  MAX_QUESTION_CHOICES_MS,
+  MIC_LEVELS,
   saveSettings,
+  SILENCE_CHOICES_MS,
   type QuestionLanguage,
   type Settings,
 } from '../lib/settings'
+import type { MicLevel } from '../lib/silence'
+import { colors } from '../lib/theme'
 
 const LANGUAGES: [QuestionLanguage, string][] = [
   ['auto', 'Detect'],
   ['en', 'English'],
   ['fr', 'Français'],
 ]
-import { colors, sizes } from '../lib/theme'
+const MIC_LABELS: Record<MicLevel, [string, string]> = {
+  quiet: ['Quiet place', 'Soft speech counts. For a quiet room.'],
+  normal: ['Normal', 'For most places.'],
+  noisy: ['Noisy place', 'Only clear, loud speech counts. For the street.'],
+}
+const seconds = (ms: number) => `${ms / 1000} s`
 
 // Used only until the camera has reported its own sizes (after the main screen opened once).
 const FALLBACK_SIZES = ['640x480', '1280x720', '1920x1080', '3840x2160']
@@ -113,144 +126,170 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label} nativeID="server-label">
-          Server address
-        </Text>
-        <TextInput
-          style={styles.input}
-          value={settings.serverAddress}
-          onChangeText={(serverAddress) => update({ serverAddress })}
-          placeholder="192.168.40.101:8000"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          accessibilityLabel="Server address"
-          accessibilityHint="Network address, hotspot address or tunnel address of the server"
-        />
-        <Text style={styles.help}>
-          An IP address with port 8000, or a full address starting with https. Without http or https in front, plain
-          http is used.
-        </Text>
-
-        <Text style={styles.label}>Access token</Text>
-        <TextInput
-          style={styles.input}
-          value={settings.token}
-          onChangeText={(token) => update({ token })}
-          placeholder="Leave empty if the server has none"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          secureTextEntry
-          accessibilityLabel="Access token"
-          accessibilityHint="The shared token from the server's configuration, if it has one"
-        />
-
-        <BigButton label={busy ? 'Testing…' : 'Test connection'} onPress={() => void test()} disabled={busy} />
-        {result && (
-          <Text style={styles.result} accessibilityLiveRegion="polite">
-            {result}
-          </Text>
-        )}
-
-        <Text style={styles.label} accessibilityRole="header">
-          Picture size
-        </Text>
-        <Text style={styles.help}>
-          {cameraSizes.length > 0
-            ? 'These are the sizes this camera reports.'
-            : 'The camera has not reported its sizes yet; these are common names and may be ignored.'}
-        </Text>
-        <View style={styles.options}>
-          {pictureSizes.map((size) => (
-            <BigButton
-              key={size}
-              label={/^\d+x\d+$/.test(size) ? size.replace('x', ' × ') : size}
-              selected={settings.pictureSize === size}
-              color={colors.panel}
-              style={styles.option}
-              onPress={() => update({ pictureSize: size })}
-            />
-          ))}
-          <BigButton
-            label="Camera default"
-            selected={settings.pictureSize === ''}
-            color={colors.panel}
-            style={styles.option}
-            onPress={() => update({ pictureSize: '' })}
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom', 'left', 'right']}>
+      <ScrollView contentContainerClassName="p-4 gap-4" keyboardShouldPersistTaps="handled">
+        <Group title="Server">
+          <Label>Server address</Label>
+          <TextInput
+            className="min-h-target rounded-card border-2 border-border bg-panel text-text text-body px-4"
+            value={settings.serverAddress}
+            onChangeText={(serverAddress) => update({ serverAddress })}
+            placeholder="192.168.40.101:8000"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            accessibilityLabel="Server address"
+            accessibilityHint="Network address, hotspot address or tunnel address of the server"
           />
-        </View>
+          <Help>
+            An IP address with port 8000, or a full address starting with https. Without http or https in front, plain
+            http is used.
+          </Help>
 
-        <Text style={styles.label} accessibilityRole="header">
-          Picture quality
-        </Text>
-        <View style={styles.options}>
-          {QUALITIES.map((quality) => (
-            <BigButton
-              key={quality}
-              label={`${Math.round(quality * 100)} percent`}
-              selected={settings.quality === quality}
-              color={colors.panel}
-              style={styles.option}
-              onPress={() => update({ quality })}
-            />
-          ))}
-        </View>
-
-        <Text style={styles.label} accessibilityRole="header">
-          Question language
-        </Text>
-        <View style={styles.options}>
-          {LANGUAGES.map(([value, label]) => (
-            <BigButton
-              key={value}
-              label={label}
-              hint={value === 'auto' ? 'The server recognises English or French' : undefined}
-              selected={settings.questionLanguage === value}
-              color={colors.panel}
-              style={styles.option}
-              onPress={() => update({ questionLanguage: value })}
-            />
-          ))}
-        </View>
-
-        <View style={styles.switchRow}>
-          <Text style={[styles.label, styles.switchLabel]}>Fast capture (skip processing)</Text>
-          <Switch
-            value={settings.skipProcessing}
-            onValueChange={(skipProcessing) => update({ skipProcessing })}
-            accessibilityLabel="Fast capture, skip processing"
-            accessibilityHint="Faster pictures; the server turns them the right way up"
+          <Label>Access token</Label>
+          <TextInput
+            className="min-h-target rounded-card border-2 border-border bg-panel text-text text-body px-4"
+            value={settings.token}
+            onChangeText={(token) => update({ token })}
+            placeholder="Leave empty if the server has none"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            accessibilityLabel="Access token"
+            accessibilityHint="The shared token from the server's configuration, if it has one"
           />
-        </View>
 
-        <BigButton label="Save" color={colors.start} height={96} onPress={() => void save()} />
+          <BigButton label={busy ? 'Testing…' : 'Test connection'} onPress={() => void test()} disabled={busy} />
+          {result && (
+            <Text className="text-body text-warn" accessibilityLiveRegion="polite">
+              {result}
+            </Text>
+          )}
+        </Group>
+
+        <Group title="Asking">
+          <Label>Question language</Label>
+          <Options>
+            {LANGUAGES.map(([value, label]) => (
+              <Option
+                key={value}
+                label={label}
+                hint={value === 'auto' ? 'The server recognises English or French' : undefined}
+                selected={settings.questionLanguage === value}
+                onPress={() => update({ questionLanguage: value })}
+              />
+            ))}
+          </Options>
+
+          <Label>Stop listening after a silence of</Label>
+          <Help>Once you stop speaking, the question is sent after this much silence.</Help>
+          <Options>
+            {SILENCE_CHOICES_MS.map((ms) => (
+              <Option key={ms} label={seconds(ms)} selected={settings.silenceMs === ms} onPress={() => update({ silenceMs: ms })} />
+            ))}
+          </Options>
+
+          <Label>Microphone level</Label>
+          <Help>How loud speech must be to count. The Tests screen shows what the microphone hears.</Help>
+          <Options>
+            {MIC_LEVELS.map((level) => (
+              <Option
+                key={level}
+                label={MIC_LABELS[level][0]}
+                hint={MIC_LABELS[level][1]}
+                selected={settings.micLevel === level}
+                onPress={() => update({ micLevel: level })}
+              />
+            ))}
+          </Options>
+
+          <Label>Longest question</Label>
+          <Options>
+            {MAX_QUESTION_CHOICES_MS.map((ms) => (
+              <Option
+                key={ms}
+                label={seconds(ms)}
+                selected={settings.maxQuestionMs === ms}
+                onPress={() => update({ maxQuestionMs: ms })}
+              />
+            ))}
+          </Options>
+        </Group>
+
+        <Group title="Camera">
+          <Label>Picture size</Label>
+          <Help>
+            {cameraSizes.length > 0
+              ? 'These are the sizes this camera reports.'
+              : 'The camera has not reported its sizes yet; these are common names and may be ignored.'}
+          </Help>
+          <Options>
+            {pictureSizes.map((size) => (
+              <Option
+                key={size}
+                label={/^\d+x\d+$/.test(size) ? size.replace('x', ' × ') : size}
+                selected={settings.pictureSize === size}
+                onPress={() => update({ pictureSize: size })}
+              />
+            ))}
+            <Option label="Camera default" selected={settings.pictureSize === ''} onPress={() => update({ pictureSize: '' })} />
+          </Options>
+
+          <Label>Picture quality</Label>
+          <Options>
+            {QUALITIES.map((quality) => (
+              <Option
+                key={quality}
+                label={`${Math.round(quality * 100)} percent`}
+                selected={settings.quality === quality}
+                onPress={() => update({ quality })}
+              />
+            ))}
+          </Options>
+
+          <View className="flex-row items-center min-h-target gap-3">
+            <Text className="flex-1 text-lead font-bold text-text">Fast capture (skip processing)</Text>
+            <Switch
+              value={settings.skipProcessing}
+              onValueChange={(skipProcessing) => update({ skipProcessing })}
+              accessibilityLabel="Fast capture, skip processing"
+              accessibilityHint="Faster pictures; the server turns them the right way up"
+            />
+          </View>
+        </Group>
+
+        <BigButton label="Save" color={colors.ready} textColor={colors.onState} height={96} onPress={() => void save()} />
       </ScrollView>
     </SafeAreaView>
   )
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 16, gap: 12 },
-  label: { color: colors.text, fontSize: sizes.text, fontWeight: '700', marginTop: 8 },
-  help: { color: colors.muted, fontSize: 15 },
-  input: {
-    minHeight: sizes.target,
-    borderRadius: sizes.radius,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.panel,
-    color: colors.text,
-    fontSize: sizes.text,
-    paddingHorizontal: 16,
-  },
-  result: { color: colors.warn, fontSize: 17 },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  option: { flexGrow: 1, flexBasis: '45%', borderWidth: 1, borderColor: colors.border },
-  switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: sizes.target, gap: 12 },
-  switchLabel: { flex: 1, marginTop: 0 },
-})
+/** A titled group; the title is a VoiceOver heading. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View className="gap-3 rounded-card border-2 border-border p-4">
+      <Text className="text-title font-extrabold text-text" accessibilityRole="header">
+        {title}
+      </Text>
+      {children}
+    </View>
+  )
+}
+
+function Label({ children }: { children: ReactNode }) {
+  return <Text className="text-lead font-bold text-text mt-2">{children}</Text>
+}
+
+function Help({ children }: { children: ReactNode }) {
+  return <Text className="text-body text-muted">{children}</Text>
+}
+
+function Options({ children }: { children: ReactNode }) {
+  return <View className="flex-row flex-wrap gap-2.5">{children}</View>
+}
+
+function Option(props: { label: string; hint?: string; selected: boolean; onPress: () => void }) {
+  return <BigButton {...props} style={{ flexGrow: 1, flexBasis: '45%' }} />
+}
