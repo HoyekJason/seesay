@@ -120,7 +120,7 @@ function Dashboard({ dark, onDark, large, onLarge }: DashboardProps) {
           </Suspense>
         </main>
       ) : (
-        <main className="grid gap-4 p-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)_minmax(16rem,20rem)]">
+        <main className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)_minmax(16rem,20rem)]">
           <LiveView
             stalled={stream?.live === true && stream.stalled === true}
             lastFrameAgeS={stream?.last_frame_age_s ?? null}

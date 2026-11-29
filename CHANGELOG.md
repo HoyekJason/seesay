@@ -10,6 +10,8 @@
   refused token, or a server that no longer knows the session — then sent without it).
 - test(mobile): countdown, cancel, sending, number cleaning, messages (en/fr), keeper never in
   the dashboard report.
+- fix(dashboard): below 1280 px (or a 150 % screen scale) the page no longer grows sideways to
+  the width of the filmstrip; the one-column layout keeps its column to the window width.
 
 ## 0.9.1 — unreleased (ElevenLabs voice)
 
