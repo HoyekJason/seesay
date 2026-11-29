@@ -35,7 +35,7 @@ Below 1280 px the three columns stack (live view, questions, side panels).
 ```
  dashboard                    server                               phone (Expo Go)
     │ PUT /api/phone/settings    │                                       │
-    │ {"changes": {...}} ───────►│ API_TOKEN set? no → 403               │
+    │ {"changes": {...}} ───────►│ token set and missing → 401            │
     │                            │ phone connected? no → 409             │
     │                            │ settings.set {id, changes} ──────────►│ applyChanges()
     │                            │      (on the /ws/publish socket)      │ save, use at once

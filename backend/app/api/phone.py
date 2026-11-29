@@ -3,8 +3,8 @@
 GET  /api/phone/settings       what the phone reported last, and whether it is connected
 PUT  /api/phone/settings       {"changes": {...}} -> sent to the phone, which applies them at
                                once and confirms; answers with the settings it now uses.
-                               Token required: refused (403) when API_TOKEN is not set, so
-                               nobody can change the phone from an open dashboard.
+                               Like every endpoint: needs the token only when API_TOKEN is
+                               set (on a trusted LAN it is open, decided by Jason Nov 29).
 POST /api/sos                  raise an SOS alert (the phone's trigger comes in 0.9.2)
 GET  /api/sos                  alerts not seen yet, newest first
 POST /api/sos/{id}/seen        mark an alert as seen (every dashboard hides it)
@@ -82,10 +82,7 @@ async def put_phone_settings(
     hub: Annotated[PhoneSettingsHub, Depends(_hub)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> PhoneSettingsOut:
-    # The middleware already refused a request without the token when one is set; with no
-    # token configured, changing the phone remotely is not allowed at all.
-    if not settings.api_token.get_secret_value():
-        raise HTTPException(403, "Set API_TOKEN on the server to change the phone's settings")
+    # The token middleware already refused a request without the token when one is set.
     changes = body.changes.model_dump(exclude_none=True)
     if not changes:
         raise HTTPException(422, "No change given")

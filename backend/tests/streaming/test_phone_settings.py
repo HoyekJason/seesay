@@ -114,11 +114,11 @@ def test_no_phone_no_confirmation_and_bad_values_are_refused(
         assert put({"silenceMs": 1500}).status_code == 504  # the phone never answers
 
 
-def test_without_api_token_nobody_may_change_the_phone() -> None:
+def test_without_api_token_the_dashboard_may_change_the_phone() -> None:
+    # Trusted LAN, no token configured: open like every other endpoint (no phone here: 409).
     with make_client("") as open_client:
         response = open_client.put("/api/phone/settings", json={"changes": {"silenceMs": 1500}})
-        assert response.status_code == 403
-        assert "API_TOKEN" in response.json()["detail"]
+        assert response.status_code == 409
 
 
 def test_settings_need_the_token_when_one_is_set(client: TestClient) -> None:

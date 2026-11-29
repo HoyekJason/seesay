@@ -1,7 +1,7 @@
 // The phone's settings as the app reports them over the stream (0.9.0), with controls to change
 // them. A change is sent to the phone, which applies it at once and confirms; the panel then
 // shows the confirmed values (from the `phone.settings` event every dashboard receives).
-// Changing needs the access token on the server (API_TOKEN); the server says so otherwise.
+// Changing needs the access token only when the server has one (API_TOKEN).
 import { useEffect, useState, type ReactNode } from 'react'
 import { Smartphone } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'

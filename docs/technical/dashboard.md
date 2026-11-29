@@ -32,7 +32,7 @@ The app reports its settings over `WS /ws/publish` when it connects and after ev
 sends `settings.set` to the phone, which applies the change at once, saves it and answers
 `settings.applied` (or an error); the PUT returns the confirmed values (504 after 5 s without
 an answer, 409 with no phone, 422 for a value the app does not offer). **Token required:** the
-PUT is refused (403) when `API_TOKEN` is not set on the server. Changeable: language, picture
+PUT needs the token only when `API_TOKEN` is set (open on a trusted LAN, like every endpoint). Changeable: language, picture
 quality, silence length, microphone level, longest question, voice on/off, speech rate, volume
 (picture size is shown, changed on the phone). Kept in memory (`streaming/phone_settings.py`).
 
@@ -73,7 +73,7 @@ timing segments, evaluation summaries, SOS events, phone settings requests, them
 2. Stream from the phone: header "Phone live", live view portrait; switch Wi-Fi off on the
    phone: amber "Stalled" banner within 3 s.
 3. Click a filmstrip frame (or ← → and Enter): the drawer shows the text and objects.
-4. With `API_TOKEN` set on the server and in the app: change "Silence ends a question" in
+4. Change "Silence ends a question" in
    Phone settings: "Applied on the phone." and the app's Settings shows the new value.
 5. SOS without the phone trigger:
    `curl.exe -k -X POST https://localhost:8000/api/sos -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d "{}"`

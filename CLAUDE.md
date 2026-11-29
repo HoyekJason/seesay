@@ -391,7 +391,7 @@ GET  /api/questions/history        answers with their source frames and step tim
 GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depths, enrichment skipped
 GET  /api/system/config            sampling rate, thresholds, publish limits
 GET  /api/phone/settings           the phone's reported settings (0.9.0)
-PUT  /api/phone/settings           {changes} → sent to the phone, applied, confirmed; needs API_TOKEN
+PUT  /api/phone/settings           {changes} → sent to the phone, applied, confirmed (token only when API_TOKEN is set)
 POST /api/sos                      raise an SOS alert (in memory)   GET /api/sos   active alerts
 POST /api/sos/{id}/seen            mark an alert as seen
 GET  /api/metrics                  aggregates from pipeline_events                       [later]

@@ -202,8 +202,7 @@ Speak the answers: on.
 
 ## Settings from the dashboard (iPhone, 0.9.0) — section J
 
-Needs `API_TOKEN` set in the backend's `.env` (restart it) and the same token in the app's
-Settings → Access token and on the dashboard's sign-in.
+No token needed on a trusted LAN (if `API_TOKEN` is set, use the same token in the app and on the dashboard).
 
 1. Reload the app (shake → Reload): the yellow Ready area and 64 pt buttons are visible.
 2. Settings → Voice: Speak the answers on, Speech rate Normal, Volume 100 %. Save. The
