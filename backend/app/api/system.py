@@ -3,6 +3,7 @@
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Annotated, Literal
 
 import psutil
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from app import __version__
 from app.core.config import IceServer, Settings, Thresholds, get_settings
+from app.database.repositories.frames import regions_blurred_since
 from app.database.session import ping as ping_database
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -47,6 +49,9 @@ class SystemStatus(BaseModel):
     # Counted for every provider so the number is visible; only Gemini is limited by it.
     gemini_requests_today: int | None
     gemini_daily_limit: int
+    # Face and head-area regions blurred since local midnight (pipeline_events: blur +
+    # re-check), including frames retention has deleted since. None when the database is down.
+    faces_blurred_today: int | None = None
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -95,6 +100,11 @@ async def system_status(
         gemini_today: int | None = await state.quota.requests_today()
     except Exception:  # database down: the checks below say so
         gemini_today = None
+    try:
+        midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        faces_today: int | None = await regions_blurred_since(state.session_factory, midnight)
+    except Exception:
+        faces_today = None
     return SystemStatus(
         status="ok" if all(c.ok for c in checks.values()) else "degraded",
         version=__version__,
@@ -107,6 +117,7 @@ async def system_status(
         enrichment_skipped=state.enrichment.skipped,
         gemini_requests_today=gemini_today,
         gemini_daily_limit=settings.gemini_daily_limit,
+        faces_blurred_today=faces_today,
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

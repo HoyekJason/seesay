@@ -29,6 +29,7 @@ from app.database.models import (
     Frame,
     FrameEmbedding,
     OcrResult,
+    PipelineEvent,
     Question,
     Session,
 )
@@ -658,3 +659,24 @@ def test_repeat_with_nothing_said_yet_in_this_session(app_world) -> None:
         assert provider.calls == []
     finally:
         client.portal.call(_drop_session, client.app, session_id)
+
+
+# ------------------------------------------------------------------ faces blurred today (0.9.0)
+
+
+async def _add_blur_events(app, session_id: uuid.UUID, at: datetime) -> None:
+    async with app.state.session_factory() as db, db.begin():
+        for step, detail in (("blur", {"regions": 2}), ("recheck", {"regions_added": 1})):
+            db.add(PipelineEvent(session_id=session_id, step=step, strategy="server_only",
+                                 kept=True, detail=detail, created_at=at))  # fmt: skip
+
+
+def test_status_counts_the_regions_blurred_today_even_after_retention(app_world) -> None:
+    client, world = app_world
+    before = client.get("/api/system/status").json()["faces_blurred_today"]
+    yesterday = datetime.now(UTC) - timedelta(days=2)
+    client.portal.call(_add_blur_events, client.app, world.session_id, yesterday)
+    assert client.get("/api/system/status").json()["faces_blurred_today"] == before
+    client.portal.call(_add_blur_events, client.app, world.session_id, datetime.now(UTC))
+    # blur regions + re-check regions; no frame row is needed (frame_id is NULL after retention)
+    assert client.get("/api/system/status").json()["faces_blurred_today"] == before + 3

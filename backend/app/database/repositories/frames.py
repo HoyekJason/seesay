@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import Integer, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.models import DetectedObject, Frame, FrameEmbedding, OcrResult, PipelineEvent
@@ -214,3 +214,18 @@ async def deleted_frames(db: AsyncSession, limit: int) -> list[Frame]:
 
 async def delete_frame_rows(db: AsyncSession, frame_ids: list[UUID]) -> None:
     await db.execute(delete(Frame).where(Frame.id.in_(frame_ids)))
+
+
+async def regions_blurred_since(session_factory: async_sessionmaker, since: datetime) -> int:
+    """Face and head-area regions blurred by the pipeline since `since`: each "blur" step's
+    regions plus the regions the re-check added. From `pipeline_events`, which survive
+    retention, so the count covers frames already deleted."""
+    regions = func.coalesce(PipelineEvent.detail["regions"].astext.cast(Integer), 0)
+    added = func.coalesce(PipelineEvent.detail["regions_added"].astext.cast(Integer), 0)
+    async with session_factory() as db:
+        total = await db.scalar(
+            select(func.coalesce(func.sum(regions + added), 0)).where(
+                PipelineEvent.created_at >= since, PipelineEvent.step.in_(("blur", "recheck"))
+            )
+        )
+    return int(total or 0)
