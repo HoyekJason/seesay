@@ -83,6 +83,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const recorder = useAudioRecorder(RECORDING_OPTIONS)
   const [talk, dispatch] = useReducer(talkReducer, INITIAL_TALK)
   const [screenReader, setScreenReader] = useState(false)
+  const [pressed, setPressed] = useState(false)
   const phaseRef = useRef<TalkPhase>('ready')
   const startingRef = useRef(false)
   const startedAt = useRef(0)
@@ -279,6 +280,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const shown = talk.phase === 'ready' && blocker ? { phase: 'problem' as const, detail: blocker } : talk
   const look = talkLook(shown.phase, lang)
   const detail = shown.detail
+  // A plain style object (never a function of `pressed`): NativeWind drops function styles on
+  // components with a className, which left this area black on the iPhone (0.8.0).
   return (
     <Pressable
       accessibilityRole="button"
@@ -286,8 +289,10 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
       accessibilityHint={look.hint}
       accessibilityState={{ busy: shown.phase === 'thinking' }}
       onPress={tap}
-      className="flex-1 items-center justify-center rounded-card px-5 py-6 gap-3"
-      style={({ pressed }) => ({ backgroundColor: look.color, opacity: pressed ? 0.85 : 1 })}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      className="items-center justify-center rounded-card px-5 py-6 gap-3"
+      style={{ flex: 1, backgroundColor: look.color, opacity: pressed ? 0.85 : 1 }}
     >
       <Ionicons name={look.icon} size={96} color={colors.onState} accessible={false} />
       <Text

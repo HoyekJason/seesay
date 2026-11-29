@@ -211,3 +211,31 @@ describe('live numbers for the Tests screen', () => {
     expect(getLiveStats().config).toBe('Server: x')
   })
 })
+
+declare const __dirname: string
+
+describe('NativeWind styles', () => {
+  // NativeWind drops a style written as a function of `pressed` when the component also has a
+  // className: on the iPhone (0.8.0) the Ask area lost its colour and height and looked empty.
+  it('no component uses a function style', () => {
+    // Node's fs and path, typed by hand (the app has no Node types).
+    const fs = require('fs') as {
+      readdirSync: (dir: string, options: { withFileTypes: true }) => { name: string; isDirectory: () => boolean }[]
+      readFileSync: (file: string, encoding: 'utf8') => string
+    }
+    const path = require('path') as { join: (...parts: string[]) => string }
+    const root = path.join(__dirname, '..')
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (full.endsWith('.tsx')) files.push(full)
+      }
+    }
+    walk(root)
+    expect(files.length).toBeGreaterThan(3)
+    const offenders = files.filter((file) => /style=\{\s*\(\s*\{/.test(fs.readFileSync(file, 'utf8')))
+    expect(offenders).toEqual([])
+  })
+})
