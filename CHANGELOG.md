@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0 — unreleased (dashboard "control room", phone settings, SOS)
+
+- fix(mobile): the Ask area and the buttons were invisible on the iPhone (NativeWind drops a
+  style written as a function of `pressed`); plain styles and a test that forbids them.
+- feat(dashboard): SeeSay "control room" with Tailwind CSS v4 and shadcn/ui — header with the
+  phone, privacy filter, Gemini today, strategy and version; portrait live view with a stall
+  banner; question history with a step-time bar and source score parts; privacy panel;
+  system panel; filmstrip with badges, keyboard navigation and a frame drawer; collapsible
+  events; evaluation page (eval/results/*.json at build time); dark by default, light and
+  large-text switches; theme contrast checked (AA). `docs/technical/dashboard.md`.
+- feat(system): `faces_blurred_today` on `/api/system/status` (from pipeline_events, counts
+  frames already deleted).
+- feat(phone): the app reports its settings over `/ws/publish`; the dashboard changes them
+  (`PUT /api/phone/settings`, needs `API_TOKEN`), the app applies them at once and confirms.
+  New phone settings: voice on/off, speech rate, volume.
+- feat(sos): `POST /api/sos`, `GET /api/sos`, `POST /api/sos/{id}/seen` (in memory); a red
+  banner with the time and the newest stored (blurred) picture and an alarm until "Seen".
+- docs(eval): minimal thinking — 18/20 correct as before, model p95 7.7 → 3.0 s.
+
 ## 0.8.1 — unreleased (from the iPhone questions of Nov 26)
 
 - feat(assistant): "repeat" — "repeat", "say it again", "I didn't hear", "répète", "redis",

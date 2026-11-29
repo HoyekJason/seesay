@@ -108,6 +108,19 @@ two OCR-trust cases still miss, for the reason above (the text is blurred in the
 but the DevOps answer now comes from the picture ("DEV.PS", the blurred "O") instead of
 repeating the OCR's "DEVGPS". No regression in any other answer.
 
+## Thinking level (0.8.1)
+
+Same data and questions, `GEMINI_THINKING_LEVEL=minimal` (`eval/results/2026-11-29-thinking-minimal.md`,
+run by Jason on Nov 29):
+
+| | 0.7.1 (model's default thinking) | 0.8.1 (minimal) |
+|---|---|---|
+| Correct | 18/20 | **18/20** |
+| Right language / ≤ 2 sentences / safety claims / errors | 20 / 20 / 0 / 0 | 20 / 20 / 0 / 0 |
+| Model time, median / p95 | 1.1 / 7.7 s | 1.2 / **3.0 s** |
+
+Same correctness; the slow outliers are gone (p95 7.7 → 3.0 s).
+
 ## Limits of this evaluation
 
 - Small sets: 12 real photos, 22 queries, 20 questions — enough to compare versions, not to

@@ -180,8 +180,8 @@ multimedia-ai/
 ├── .env.example
 ├── mobile/                Expo SDK 58 app (Expo Go, Expo Router, TypeScript)
 │   └── src/{app,components,lib}/     screens: index, settings, tests
-├── dashboard/             React + Vite + TypeScript
-│   └── src/{api,live,timeline,search,history,status}/
+├── dashboard/             React + Vite + TypeScript + Tailwind v4 + shadcn/ui
+│   └── src/{api,live,timeline,history,status,shell,phone,evaluation,lib,components/ui}/
 ├── backend/
 │   ├── requirements.txt   shared, no torch — install requirements-cpu.txt or requirements-gpu.txt
 │   ├── app/
@@ -212,7 +212,7 @@ multimedia-ai/
 └── notes/                 session summaries
 ```
 
-Names in parentheses are planned and do not exist yet (as of version 0.8.0).
+Names in parentheses are planned and do not exist yet (as of version 0.9.0).
 
 ---
 
@@ -242,12 +242,11 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
   expo-secure-store, react-native-reanimated 4.7, @expo/vector-icons. No native WebRTC module.
   Styling: NativeWind 4.2.7 (Tailwind 3.4, compiled at build time; no native module); colours
   in `mobile/src/lib/palette.json`.
-- Dashboard: React 19, Vite 8, TypeScript 6 strict, Vitest
+- Dashboard: React 19, Vite 8, TypeScript 6 strict, Vitest, Tailwind CSS v4
+  (`@tailwindcss/vite`), shadcn/ui components (Radix, in `src/components/ui/`), lucide-react
 - Docker Compose: `pgvector/pgvector:0.8.7-pg17`, `chrislusf/seaweedfs:4.51`
 
-Planned, not installed yet:
-
-- Tailwind + a component library for the dashboard (after the assistant module)
+Planned, not installed yet: nothing (ElevenLabs voice is 0.9.1).
 
 Gemini model name is NOT hard-coded — read `GEMINI_MODEL` from env (pick a free-tier Flash model
 in Google AI Studio).
@@ -369,7 +368,8 @@ The API hides a frame as soon as `expires_at` passes, even before the job runs.
 GET  /api/auth/check               is a token required / is this request authorized
 POST /api/auth/login               dashboard sign-in with the token (sets an HttpOnly cookie)
 POST /api/sessions                 start session (returns id, device_id)
-WS   /ws/publish?session_id=       phone: one JPEG per message (8-byte capture time + JPEG), acked
+WS   /ws/publish?session_id=       phone: one JPEG per message (8-byte capture time + JPEG), acked;
+                                   also its settings and the dashboard's changes (0.9.0)
 POST /api/stream/watch             dashboard SDP offer → answer (blurred live view over WebRTC)
 GET  /api/stream/state             current stream snapshot
 WS   /ws/events                    stream, privacy, frame and (later) question events → dashboard
@@ -384,6 +384,10 @@ POST /api/questions/{id}/timings   the phone's own timings for that answer
 GET  /api/questions/history        answers with their source frames and step timings
 GET  /api/system/status            models loaded, GPU/CPU/RAM, queue depths, enrichment skipped
 GET  /api/system/config            sampling rate, thresholds, publish limits
+GET  /api/phone/settings           the phone's reported settings (0.9.0)
+PUT  /api/phone/settings           {changes} → sent to the phone, applied, confirmed; needs API_TOKEN
+POST /api/sos                      raise an SOS alert (in memory)   GET /api/sos   active alerts
+POST /api/sos/{id}/seen            mark an alert as seen
 GET  /api/metrics                  aggregates from pipeline_events                       [later]
 ```
 
@@ -453,6 +457,11 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   the Ask area fills the rest. Streaming starts by itself (not after Stop); Settings pauses
   it. Technical numbers are on the Tests screen. While a question is asked or answered, the
   stream's sounds and announcements are held.
+- Phone settings from the dashboard (0.9.0): the app reports its settings on the publish
+  socket (never the address or the token) and applies `settings.set` at once, then confirms.
+  Voice on/off (off: VoiceOver reads the answer), speech rate and volume are phone settings.
+- NativeWind: never write a style as a function of `pressed` on a component with a className
+  (it is dropped: the Ask area was invisible on the iPhone); a test enforces it.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -489,7 +498,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.8.1 (repeat, Gemini thinking level, Whisper hints); pushed to
+Version 0.9.0 (dashboard "control room", phone settings, SOS alerts); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -536,7 +545,10 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Built, not yet verified on the iPhone (0.8.0):** the redesigned screens (NativeWind in
   Expo Go), tap to talk with silence detection (metering levels unknown on the device), the
   automatic start, the magic tap and the largest text size (`mobile/README.md`, section I).
-- **Built, not yet verified on the iPhone (0.8.1):** "repeat" without a Gemini call; Gemini
-  with the minimal thinking level (speed and correctness to be measured with
-  `scripts.evaluate --gemini`); Whisper hint phrases (no harm on the synthetic clips; "pass"
-  vs "press" to be checked by voice).
+- **Verified (Nov 29):** on the iPhone, "repeat" without a Gemini call and "pass" heard
+  right with the Whisper hints; Gemini with minimal thinking 18/20 correct, model p95 3.0 s
+  (was 7.7 s). The 0.8.0 Ask area was invisible on the iPhone (fixed in 0.9.0, to re-check).
+  Stored frames arrived at 360×640: the phone's picture size is probably set to 640×480.
+- **Built, checked on the PC only (0.9.0):** the dashboard (screenshots at 1366×768 and
+  1920×1080, dark and light); phone settings from the dashboard and SOS, end to end with a
+  simulated phone; not yet with the iPhone (`mobile/README.md`, section J).

@@ -163,6 +163,25 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## Settings from the dashboard (iPhone, 0.9.0) — section J
+
+Needs `API_TOKEN` set in the backend's `.env` (restart it) and the same token in the app's
+Settings → Access token and on the dashboard's sign-in.
+
+1. Reload the app (shake → Reload): the yellow Ready area and 64 pt buttons are visible.
+2. Settings → Voice: Speak the answers on, Speech rate Normal, Volume 100 %. Save. The
+   dashboard's Phone settings panel shows "connected" and the same values.
+3. On the dashboard change "Silence ends a question" to 3 s. Expected: "Applied on the phone."
+   (VoiceOver on the phone says "Settings changed from the dashboard."); the app's Settings
+   shows 3 s; a question now waits 3 s of silence.
+4. Dashboard: Speak the answers off. Ask a question: the answer is not spoken by the app
+   (VoiceOver reads it if it is on); the text is shown. Turn it back on.
+5. Dashboard: Speech rate Fast, Volume 50 %: the next answer is faster and quieter.
+6. Check Settings → Picture size: choose 1280 × 720 (frames arrived at 360 × 640 on Nov 29).
+7. SOS (no phone trigger yet, 0.9.2): from the PC
+   `curl.exe -k -X POST https://localhost:8000/api/sos -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d "{}"`
+   → a red banner with an alarm on the dashboard until **Seen**.
+
 ## Redesign and tap-to-talk test guide (iPhone, 0.8.0) — section I
 
 Backend running with `VISION_PROVIDER=gemini` (about 10 Gemini requests). First reload the app
