@@ -116,6 +116,19 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     announce(text)
   }, [])
 
+  /** Speak with the voice settings (rate, volume). Voice off: VoiceOver reads the text instead
+   * (the text is on screen too) and the speech counts as finished at once. */
+  const speakText = useCallback((text: string, options: Speech.SpeechOptions) => {
+    const { voiceEnabled, speechRate, speechVolume } = settingsRef.current
+    if (!voiceEnabled) {
+      announce(text)
+      options.onStart?.()
+      setTimeout(() => options.onDone?.(), 0)
+      return
+    }
+    Speech.speak(text, { ...options, rate: speechRate, volume: speechVolume })
+  }, [])
+
   /** Listening ended without a question: nothing is sent. */
   const nothingHeard = useCallback(async () => {
     stopMeter()
@@ -130,8 +143,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     phaseRef.current = 'ready'
     dispatch({ type: 'nothing-heard', text })
     cue('stop')
-    Speech.speak(text, { language: speechLanguage(lang) })
-  }, [lang, recorder])
+    speakText(text, { language: speechLanguage(lang) })
+  }, [lang, recorder, speakText])
 
   const stopAndSend = useCallback(async () => {
     if (phaseRef.current !== 'listening') return
@@ -187,7 +200,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         },
         setAudioMode: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
         speak: () =>
-          Speech.speak(answer.answer, {
+          speakText(answer.answer, {
             language: speechLanguage(answer.language),
             onStart: () => {
               marks.speechStarted = Date.now()
@@ -204,7 +217,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
       await thinking.stop()
       fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
     }
-  }, [fail, getSessionId, getUrls, lang, nothingHeard, onResult, recorder])
+  }, [fail, getSessionId, getUrls, lang, nothingHeard, onResult, recorder, speakText])
 
   const startListening = useCallback(async () => {
     if (startingRef.current) return

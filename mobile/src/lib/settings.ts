@@ -22,11 +22,19 @@ export interface Settings {
   micLevel: MicLevel
   /** Tap-to-talk: the longest question (ms); it is sent when reached. */
   maxQuestionMs: number
+  /** Speak the answers (off: VoiceOver reads them, the text is shown). */
+  voiceEnabled: boolean
+  /** expo-speech rate, 1 = normal (0.5 – 2). */
+  speechRate: number
+  /** expo-speech volume, 0 – 1. */
+  speechVolume: number
 }
 
 export const SILENCE_CHOICES_MS = [1000, 1500, 2000, 3000]
 export const MAX_QUESTION_CHOICES_MS = [10_000, 15_000, 20_000, 30_000]
 export const MIC_LEVELS: MicLevel[] = ['quiet', 'normal', 'noisy']
+export const SPEECH_RATE_CHOICES = [0.75, 1, 1.25, 1.5]
+export const SPEECH_VOLUME_CHOICES = [0.5, 0.75, 1]
 
 export type QuestionLanguage = 'auto' | 'en' | 'fr'
 
@@ -40,6 +48,9 @@ export const DEFAULT_SETTINGS: Settings = {
   silenceMs: 1500,
   micLevel: 'normal',
   maxQuestionMs: 15_000,
+  voiceEnabled: true,
+  speechRate: 1,
+  speechVolume: 1,
 }
 
 const KEY = 'describe.settings.v1'
@@ -47,6 +58,11 @@ const KEY = 'describe.settings.v1'
 /** A stored value is kept only if it is one of the choices Settings offers. */
 function oneOf<T>(value: unknown, choices: readonly T[], fallback: T): T {
   return choices.includes(value as T) ? (value as T) : fallback
+}
+
+/** A number clamped to [min, max]; anything else gives the fallback. */
+function within(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback
 }
 
 export function sanitize(value: unknown): Settings {
@@ -63,6 +79,9 @@ export function sanitize(value: unknown): Settings {
     silenceMs: oneOf(raw.silenceMs, SILENCE_CHOICES_MS, DEFAULT_SETTINGS.silenceMs),
     micLevel: oneOf(raw.micLevel, MIC_LEVELS, DEFAULT_SETTINGS.micLevel),
     maxQuestionMs: oneOf(raw.maxQuestionMs, MAX_QUESTION_CHOICES_MS, DEFAULT_SETTINGS.maxQuestionMs),
+    voiceEnabled: raw.voiceEnabled !== false,
+    speechRate: within(raw.speechRate, 0.5, 2, DEFAULT_SETTINGS.speechRate),
+    speechVolume: within(raw.speechVolume, 0, 1, DEFAULT_SETTINGS.speechVolume),
   }
 }
 

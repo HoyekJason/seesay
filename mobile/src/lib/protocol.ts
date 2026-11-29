@@ -47,12 +47,18 @@ export type ServerMessage =
   | { type: 'hello'; max_frame_bytes: number; max_side: number; offset_ms: number }
   | { type: 'ack'; seq: number; bytes: number; width: number; height: number }
   | { type: 'error'; seq: number; reason: string }
+  /** The dashboard changed settings (0.9.0): apply them and answer with settings.applied. */
+  | { type: 'settings.set'; id: string; changes: Record<string, unknown> }
 
 export function parseServerMessage(text: unknown): ServerMessage | null {
   if (typeof text !== 'string') return null
   try {
     const value = JSON.parse(text) as { type?: unknown }
     if (value.type === 'hello' || value.type === 'ack' || value.type === 'error') return value as ServerMessage
+    const set = value as { type?: unknown; id?: unknown; changes?: unknown }
+    if (set.type === 'settings.set' && typeof set.id === 'string' && typeof set.changes === 'object' && set.changes !== null) {
+      return value as ServerMessage
+    }
   } catch {
     // not JSON: ignore
   }

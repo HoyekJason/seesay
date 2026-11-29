@@ -680,3 +680,20 @@ def test_status_counts_the_regions_blurred_today_even_after_retention(app_world)
     client.portal.call(_add_blur_events, client.app, world.session_id, datetime.now(UTC))
     # blur regions + re-check regions; no frame row is needed (frame_id is NULL after retention)
     assert client.get("/api/system/status").json()["faces_blurred_today"] == before + 3
+
+
+# ------------------------------------------------------------------ SOS alerts (0.9.0)
+
+
+def test_sos_names_the_newest_stored_frame_and_stays_until_seen(app_world) -> None:
+    client, world = app_world
+    raised = client.post("/api/sos", json={"session_id": str(world.session_id)})
+    assert raised.status_code == 201
+    alert = raised.json()
+    # the newest visible stored frame (already face-blurred) is the plain one, 10 s old
+    assert alert["frame_id"] == str(world.plain_frame) and alert["frame_age_s"] >= 10
+    assert alert["id"] in [a["id"] for a in client.get("/api/sos").json()["items"]]
+    assert client.post(f"/api/sos/{alert['id']}/seen").json()["seen_at"] is not None
+    assert alert["id"] not in [a["id"] for a in client.get("/api/sos").json()["items"]]
+    assert client.post("/api/sos/unknown/seen").status_code == 404
+    assert client.post("/api/sos", json={"session_id": str(uuid.uuid4())}).status_code == 404

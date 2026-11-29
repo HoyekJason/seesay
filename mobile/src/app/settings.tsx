@@ -3,6 +3,8 @@
 //            HTTP, the token and a WebSocket, and says which scheme was used);
 //   Asking — question language, the silence that ends a question, microphone level, longest
 //            question;
+//   Voice  — speak answers on or off, speech rate, volume (0.9.0; also changeable from the
+//            dashboard, which needs the access token);
 //   Camera — picture size, quality, fast capture.
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState, type ReactNode } from 'react'
@@ -19,6 +21,8 @@ import {
   MIC_LEVELS,
   saveSettings,
   SILENCE_CHOICES_MS,
+  SPEECH_RATE_CHOICES,
+  SPEECH_VOLUME_CHOICES,
   type QuestionLanguage,
   type Settings,
 } from '../lib/settings'
@@ -36,6 +40,7 @@ const MIC_LABELS: Record<MicLevel, [string, string]> = {
   noisy: ['Noisy place', 'Only clear, loud speech counts. For the street.'],
 }
 const seconds = (ms: number) => `${ms / 1000} s`
+const RATE_LABELS: Record<number, string> = { 0.75: 'Slow', 1: 'Normal', 1.25: 'Fast', 1.5: 'Faster' }
 
 // Used only until the camera has reported its own sizes (after the main screen opened once).
 const FALLBACK_SIZES = ['640x480', '1280x720', '1920x1080', '3840x2160']
@@ -213,6 +218,42 @@ export default function SettingsScreen() {
                 label={seconds(ms)}
                 selected={settings.maxQuestionMs === ms}
                 onPress={() => update({ maxQuestionMs: ms })}
+              />
+            ))}
+          </Options>
+        </Group>
+
+        <Group title="Voice">
+          <View className="flex-row items-center min-h-target gap-3">
+            <Text className="flex-1 text-lead font-bold text-text">Speak the answers</Text>
+            <Switch
+              value={settings.voiceEnabled}
+              onValueChange={(voiceEnabled) => update({ voiceEnabled })}
+              accessibilityLabel="Speak the answers"
+              accessibilityHint="When off, VoiceOver reads the answers instead"
+            />
+          </View>
+
+          <Label>Speech rate</Label>
+          <Options>
+            {SPEECH_RATE_CHOICES.map((rate) => (
+              <Option
+                key={rate}
+                label={RATE_LABELS[rate] ?? `${rate}×`}
+                selected={settings.speechRate === rate}
+                onPress={() => update({ speechRate: rate })}
+              />
+            ))}
+          </Options>
+
+          <Label>Volume</Label>
+          <Options>
+            {SPEECH_VOLUME_CHOICES.map((volume) => (
+              <Option
+                key={volume}
+                label={`${Math.round(volume * 100)} percent`}
+                selected={settings.speechVolume === volume}
+                onPress={() => update({ speechVolume: volume })}
               />
             ))}
           </Options>

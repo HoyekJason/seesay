@@ -140,11 +140,12 @@ const flush = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve()
 }
 
-function setup(overrides: { fetchStatus?: number } = {}) {
+function setup(overrides: { fetchStatus?: number; settings?: boolean } = {}) {
   FakeSocket.instances = []
   const states: PublisherState[] = []
   const stats: PublisherStats[] = []
   let pictures = 0
+  const settingsChanges: { id: string; changes: Record<string, unknown> }[] = []
   const fetchImpl = jest.fn(async () =>
     overrides.fetchStatus && overrides.fetchStatus !== 201
       ? new Response('', { status: overrides.fetchStatus })
@@ -159,10 +160,16 @@ function setup(overrides: { fetchStatus?: number } = {}) {
     },
     onState: (state) => states.push(state),
     onStats: (value) => stats.push(value),
+    ...(overrides.settings
+      ? {
+          getSettingsReport: () => ({ silenceMs: 1500 }),
+          onSettingsChange: (id: string, changes: Record<string, unknown>) => settingsChanges.push({ id, changes }),
+        }
+      : {}),
     createSocket: (url, headers) => new FakeSocket(url, headers) as unknown as WebSocket,
     fetchImpl: fetchImpl as unknown as typeof fetch,
   })
-  return { publisher, states, stats, fetchImpl, pictureCount: () => pictures }
+  return { publisher, states, stats, fetchImpl, settingsChanges, pictureCount: () => pictures }
 }
 
 describe('StillPublisher', () => {
@@ -181,6 +188,23 @@ describe('StillPublisher', () => {
     expect(socket.headers).toEqual({ Authorization: 'Bearer tok' })
     expect(states.map((s) => s.kind)).toEqual(['starting', 'connecting'])
     publisher.stop()
+  })
+
+  it('reports its settings on connect and passes the dashboard changes on (0.9.0)', async () => {
+    const { publisher, settingsChanges } = setup({ settings: true })
+    await publisher.start()
+    const socket = FakeSocket.instances[0]!
+    socket.open()
+    await flush()
+    const texts = socket.sent.filter((item): item is string => typeof item === 'string').map((t) => JSON.parse(t))
+    expect(texts.map((t) => t.type)).toEqual(['hello', 'settings'])
+    expect(texts[1].settings).toEqual({ silenceMs: 1500 })
+    socket.onmessage?.({ data: JSON.stringify({ type: 'settings.set', id: 'r1', changes: { silenceMs: 3000 } }) })
+    expect(settingsChanges).toEqual([{ id: 'r1', changes: { silenceMs: 3000 } }])
+    expect(publisher.sendJson({ type: 'settings.applied', id: 'r1', settings: { silenceMs: 3000 } })).toBe(true)
+    expect(JSON.parse(socket.sent.at(-1) as string).type).toBe('settings.applied')
+    publisher.stop()
+    expect(publisher.sendJson({ type: 'x' })).toBe(false) // no connection: nothing sent
   })
 
   it('sends one picture at a time: the next only after the ack', async () => {

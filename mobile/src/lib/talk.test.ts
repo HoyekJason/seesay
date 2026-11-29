@@ -239,3 +239,39 @@ describe('NativeWind styles', () => {
     expect(offenders).toEqual([])
   })
 })
+
+describe('settings from the dashboard (0.9.0)', () => {
+  const { applyChanges, reportOf } = require('./remoteSettings') as typeof import('./remoteSettings')
+  const { DEFAULT_SETTINGS } = require('./settings') as typeof import('./settings')
+  const current = { ...DEFAULT_SETTINGS, serverAddress: '192.168.1.66:8000', token: 'secret' }
+
+  it('reports the settings without the server address or the token', () => {
+    const report = reportOf(current) as Record<string, unknown>
+    expect(report.token).toBeUndefined()
+    expect(report.serverAddress).toBeUndefined()
+    expect(report).toMatchObject({ silenceMs: 1500, voiceEnabled: true, speechRate: 1, speechVolume: 1 })
+  })
+
+  it('applies accepted changes and keeps the rest', () => {
+    const result = applyChanges(current, { silenceMs: 3000, voiceEnabled: false, speechRate: 1.25 })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.settings).toMatchObject({ silenceMs: 3000, voiceEnabled: false, speechRate: 1.25, token: 'secret' })
+    }
+  })
+
+  it('refuses the token, the address, unknown keys and values the app would not keep', () => {
+    expect(applyChanges(current, { token: 'x' })).toEqual({ ok: false, error: 'token cannot be changed remotely' })
+    expect(applyChanges(current, { serverAddress: 'evil' }).ok).toBe(false)
+    expect(applyChanges(current, { silenceMs: 1234 }).ok).toBe(false)
+    expect(applyChanges(current, { speechVolume: 3 }).ok).toBe(false)
+    expect(applyChanges(current, {}).ok).toBe(false)
+    expect(applyChanges(current, null).ok).toBe(false)
+  })
+
+  it('old saved settings get the voice defaults', () => {
+    const { sanitize } = require('./settings') as typeof import('./settings')
+    expect(sanitize({ serverAddress: 'x' })).toMatchObject({ voiceEnabled: true, speechRate: 1, speechVolume: 1 })
+    expect(sanitize({ speechRate: 9, speechVolume: -1 })).toMatchObject({ speechRate: 2, speechVolume: 0 })
+  })
+})

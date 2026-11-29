@@ -14,7 +14,7 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import auth, events, frames, publish, questions, sessions, stream, system
+from app.api import auth, events, frames, phone, publish, questions, sessions, stream, system
 from app.assistant.llm import build_provider
 from app.assistant.quota import GeminiQuota
 from app.assistant.service import QuestionService
@@ -33,7 +33,9 @@ from app.processing.loader import (
 )
 from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
+from app.streaming.alerts import AlertBook
 from app.streaming.manager import StreamManager
+from app.streaming.phone_settings import PhoneSettingsHub
 from app.workers.analysis import AnalysisQueue
 from app.workers.enrichment import EnrichmentQueue, OcrPolicy
 from app.workers.retention import RetentionJob
@@ -100,6 +102,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         state.retention.start()
         state.streams = StreamManager(settings, state.bus, detectors)
+        # The phone's settings (relayed over /ws/publish) and SOS alerts, in memory (0.9.0).
+        state.phone = PhoneSettingsHub(state.bus)
+        state.alerts = AlertBook(state.bus)
         state.streams.start()
         # All processing is on the server: it samples the live stream into the pipeline.
         state.sampler = ServerSampler(state.streams, state.pipeline, settings.server_sample_fps)
@@ -157,6 +162,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(frames.router)
     app.include_router(events.router)
     app.include_router(questions.router)
+    app.include_router(phone.router)
     return app
 
 

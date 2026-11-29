@@ -30,6 +30,12 @@ function describe(e: ServerEvent): string {
       return `Viewer ${String(e.viewer_id)} joined — ${String(e.viewers)} watching`
     case 'viewer.left':
       return `Viewer ${String(e.viewer_id)} left (${String(e.reason)}) — ${String(e.viewers)} watching`
+    case 'sos.raised':
+      return 'SOS raised'
+    case 'sos.seen':
+      return 'SOS marked as seen'
+    case 'phone.settings':
+      return e.connected === false ? 'Phone settings: phone disconnected' : 'Phone reported its settings'
     default:
       return e.type
   }

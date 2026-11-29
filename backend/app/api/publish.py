@@ -11,6 +11,11 @@ Protocol
   server -> text    {"type": "ack", "seq": n, "bytes": n, "width": w, "height": h}
                  or {"type": "error", "seq": n, "reason": "too_large" | "not_jpeg" | "bad_frame"}
 
+Settings (0.9.0, streaming/phone_settings.py)
+  phone  -> text    {"type": "settings", "settings": {...}}         its current settings
+  server -> text    {"type": "settings.set", "id": "...", "changes": {...}}   from the dashboard
+  phone  -> text    {"type": "settings.applied", "id": "...", "settings": {...} | "error": "..."}
+
 The phone sends the next picture only after the ack for the previous one (one at a time), so a
 slow network lowers the frame rate instead of building a backlog. A new connection for the same
 or another session replaces the current publisher; reconnecting with the same session id
@@ -35,6 +40,7 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from app.core.config import Settings, get_settings
 from app.database.repositories import sessions as sessions_repo
 from app.streaming.manager import StreamManager
+from app.streaming.phone_settings import PhoneSettingsHub
 from app.streaming.stills import StillDecodeError, decode_still
 
 router = APIRouter(tags=["publish"])
@@ -88,23 +94,33 @@ async def publish(
                 await ws.close(code=4409, reason="replaced by a newer connection")
 
     watcher = asyncio.create_task(close_when_replaced())
+    # The dashboard's settings changes are sent on this socket too: one sender at a time.
+    send_lock = asyncio.Lock()
+
+    async def send(message: dict) -> None:
+        async with send_lock:
+            await ws.send_json(message)
+
+    hub: PhoneSettingsHub | None = getattr(ws.app.state, "phone", None)
+    if hub is not None:
+        hub.attach(publisher, send)
     try:
         while not publisher.closed:
             message = await ws.receive()
             if message["type"] == "websocket.disconnect":
                 break
             if message.get("text") is not None:
-                offset = await _on_text(ws, message["text"], settings, offset)
+                offset = await _on_text(send, message["text"], settings, offset, hub)
                 continue
             data = message.get("bytes")
             if data is None:
                 continue
             seq += 1
             if len(data) > settings.publish_max_frame_bytes + HEADER.size:
-                await ws.send_json({"type": "error", "seq": seq, "reason": "too_large"})
+                await send({"type": "error", "seq": seq, "reason": "too_large"})
                 continue
             if len(data) <= HEADER.size:
-                await ws.send_json({"type": "error", "seq": seq, "reason": "bad_frame"})
+                await send({"type": "error", "seq": seq, "reason": "bad_frame"})
                 continue
             received_at = datetime.now(UTC)
             (captured_ms,) = HEADER.unpack_from(data)
@@ -113,11 +129,11 @@ async def publish(
             try:
                 frame = await asyncio.to_thread(decode_still, jpeg, settings.publish_max_side)
             except StillDecodeError:
-                await ws.send_json({"type": "error", "seq": seq, "reason": "not_jpeg"})
+                await send({"type": "error", "seq": seq, "reason": "not_jpeg"})
                 continue
             captured_at = _capture_time(captured_ms, offset, received_at)
             streams.push_still(publisher, frame, len(jpeg), captured_at)
-            await ws.send_json(
+            await send(
                 {
                     "type": "ack",
                     "seq": seq,
@@ -130,17 +146,34 @@ async def publish(
     except (WebSocketDisconnect, RuntimeError):
         pass  # the phone went away
     finally:
+        if hub is not None:
+            hub.detach(publisher)
         await streams.close_publisher(publisher, "closed")
         with contextlib.suppress(asyncio.CancelledError):
             await watcher  # `done` is set now, so it finishes by itself
 
 
-async def _on_text(ws: WebSocket, text: str, settings: Settings, offset: timedelta) -> timedelta:
+async def _on_text(
+    send: Callable[[dict], Awaitable[None]],
+    text: str,
+    settings: Settings,
+    offset: timedelta,
+    hub: PhoneSettingsHub | None,
+) -> timedelta:
     try:
         message = json.loads(text)
     except json.JSONDecodeError:
         return offset
-    if not isinstance(message, dict) or message.get("type") != "hello":
+    if not isinstance(message, dict):
+        return offset
+    kind = message.get("type")
+    if kind == "settings" and hub is not None:
+        hub.report(message.get("settings"))
+        return offset
+    if kind == "settings.applied" and hub is not None:
+        hub.applied(message.get("id"), message.get("settings"), message.get("error"))
+        return offset
+    if kind != "hello":
         return offset
     now_ms = message.get("now_ms")
     if isinstance(now_ms, int | float):
@@ -148,7 +181,7 @@ async def _on_text(ws: WebSocket, text: str, settings: Settings, offset: timedel
         candidate = datetime.now(UTC) - phone_now
         if abs(candidate) < MAX_CLOCK_SKEW:
             offset = candidate
-    await ws.send_json(
+    await send(
         {
             "type": "hello",
             "max_frame_bytes": settings.publish_max_frame_bytes,

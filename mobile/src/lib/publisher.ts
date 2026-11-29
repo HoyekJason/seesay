@@ -54,6 +54,10 @@ export interface PublisherOptions {
   takePicture: () => Promise<Picture>
   onState: (state: PublisherState) => void
   onStats: (stats: PublisherStats) => void
+  /** The settings to report to the dashboard when the connection opens (0.9.0). */
+  getSettingsReport?: () => Record<string, unknown>
+  /** The dashboard asked to change settings; answer with `sendJson` (settings.applied). */
+  onSettingsChange?: (id: string, changes: Record<string, unknown>) => void
   /** Injected for tests. */
   createSocket?: (url: string, headers: Record<string, string>) => WebSocket
   fetchImpl?: typeof fetch
@@ -141,6 +145,19 @@ export class StillPublisher {
     this.options.onState({ kind: 'stopped', reason })
   }
 
+  /** Send a JSON message on the stream's socket (settings report or confirmation); false when
+   * there is no open connection. */
+  sendJson(message: Record<string, unknown>): boolean {
+    const socket = this.socket
+    if (!socket || socket.readyState !== 1) return false
+    try {
+      socket.send(JSON.stringify(message))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   private async createSession(): Promise<string> {
     const { urls, token } = this.options
     const controller = new AbortController()
@@ -178,13 +195,16 @@ export class StillPublisher {
       this.attempt = 0
       this.stats.bufferedAmountSupported = typeof socket.bufferedAmount === 'number'
       socket.send(JSON.stringify({ type: 'hello', now_ms: this.now() }))
+      const report = this.options.getSettingsReport?.()
+      if (report) socket.send(JSON.stringify({ type: 'settings', settings: report }))
       this.options.onState({ kind: 'live' })
       void this.captureLoop(socket, ++this.loopToken)
     }
     socket.onmessage = (event: MessageEvent) => {
       if (socket !== this.socket) return
       const message = parseServerMessage(event.data)
-      if (message && message.type !== 'hello') this.resolveAck(message)
+      if (message?.type === 'settings.set') this.options.onSettingsChange?.(message.id, message.changes)
+      else if (message && message.type !== 'hello') this.resolveAck(message)
     }
     socket.onerror = () => {
       // Details arrive in onclose; nothing to do here.

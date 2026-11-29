@@ -19,9 +19,10 @@ import { AskArea, type AskAreaHandle } from '../components/AskArea'
 import { BigButton } from '../components/BigButton'
 import { announce, cue } from '../lib/cues'
 import { setLiveStats } from '../lib/liveStats'
+import { applyChanges, reportOf } from '../lib/remoteSettings'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
 import { parseServerAddress } from '../lib/server'
-import { DEFAULT_SETTINGS, loadSettings, savePictureSizes, type Settings } from '../lib/settings'
+import { DEFAULT_SETTINGS, loadSettings, savePictureSizes, saveSettings, type Settings } from '../lib/settings'
 import { isBusy, type TalkPhase } from '../lib/talk'
 import { colors, sizes } from '../lib/theme'
 import { appLanguage, message } from '../lib/voice'
@@ -89,6 +90,8 @@ export default function MainScreen() {
         settingsRef.current = next
         setSettings(next)
         setLoaded(true)
+        // Changed in the Settings screen: the dashboard shows the new values.
+        publisherRef.current?.sendJson({ type: 'settings', settings: reportOf(next) })
         setLiveStats({
           config: `Server: ${next.serverAddress || 'not set'} · picture ${next.pictureSize || 'default'} · quality ${next.quality}`,
         })
@@ -167,6 +170,21 @@ export default function MainScreen() {
     }
   }, [])
 
+  /** The dashboard changed settings: apply at once, save, confirm with the values now used. */
+  const onSettingsChange = useCallback((id: string, changes: Record<string, unknown>) => {
+    const result = applyChanges(settingsRef.current, changes)
+    if (!result.ok) {
+      publisherRef.current?.sendJson({ type: 'settings.applied', id, error: result.error })
+      return
+    }
+    const next = result.settings
+    settingsRef.current = next
+    setSettings(next)
+    void saveSettings(next).catch(() => undefined)
+    publisherRef.current?.sendJson({ type: 'settings.applied', id, settings: reportOf(next) })
+    if (!busy.current) announce('Settings changed from the dashboard.')
+  }, [])
+
   const start = useCallback(() => {
     if (publisherRef.current) return
     const urls = parseServerAddress(settingsRef.current.serverAddress)
@@ -187,10 +205,12 @@ export default function MainScreen() {
       takePicture,
       onState,
       onStats,
+      getSettingsReport: () => reportOf(settingsRef.current),
+      onSettingsChange,
     })
     publisherRef.current = publisher
     void publisher.start()
-  }, [onState, onStats, takePicture])
+  }, [onSettingsChange, onState, onStats, takePicture])
 
   const stop = useCallback(() => {
     userStopped.current = true

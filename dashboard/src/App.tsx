@@ -7,6 +7,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { checkAuth } from './api/auth.ts'
 import { QuestionHistory } from './history/index.ts'
 import { LiveView } from './live/LiveView.tsx'
+import { PhoneSettingsPanel } from './phone/PhoneSettingsPanel.tsx'
+import { SosBanner } from './phone/SosBanner.tsx'
 import { Header, type Page } from './shell/Header.tsx'
 import { pageFromHash } from './shell/state.ts'
 import { EventLog } from './status/EventLog.tsx'
@@ -100,6 +102,7 @@ function Dashboard({ dark, onDark, large, onLarge }: DashboardProps) {
       >
         Skip to the live view
       </a>
+      <SosBanner events={events} />
       <Header
         page={page}
         status={system.status}
@@ -126,6 +129,7 @@ function Dashboard({ dark, onDark, large, onLarge }: DashboardProps) {
           <QuestionHistory events={events} />
           <div className="flex flex-col gap-4">
             <PrivacyPanel status={system.status} config={system.config} frames={frames.frames} stream={stream} />
+            <PhoneSettingsPanel events={events} />
             <StatusPanel state={system} />
           </div>
           <div className="xl:col-span-3">

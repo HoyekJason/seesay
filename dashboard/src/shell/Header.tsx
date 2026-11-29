@@ -99,12 +99,12 @@ export function Header({ page, status, stream, eventsConnected, dark, onDark, la
           <label className="flex items-center gap-2 text-sm">
             {dark ? <Moon className="size-4" aria-hidden /> : <Sun className="size-4" aria-hidden />}
             Dark theme
-            <Switch checked={dark} onCheckedChange={onDark} />
+            <Switch checked={dark} onCheckedChange={onDark} aria-label="Dark theme" />
           </label>
           <label className="flex items-center gap-2 text-sm">
             <Type className="size-4" aria-hidden />
             Large text
-            <Switch checked={large} onCheckedChange={onLarge} />
+            <Switch checked={large} onCheckedChange={onLarge} aria-label="Large text" />
           </label>
         </div>
       </div>
