@@ -2,6 +2,7 @@
 // is a secret, so everything goes into the secure store rather than plain storage.
 import * as SecureStore from 'expo-secure-store'
 import type { MicLevel } from './silence'
+import { cleanPhoneNumber } from './sos'
 
 export interface Settings {
   /** As typed: LAN IP, hotspot IP or tunnel URL. */
@@ -28,6 +29,9 @@ export interface Settings {
   speechRate: number
   /** expo-speech volume, 0 – 1. */
   speechVolume: number
+  /** SOS (0.9.2): who to call after an alert, and their number (never sent to the server). */
+  keeperName: string
+  keeperPhone: string
 }
 
 export const SILENCE_CHOICES_MS = [1000, 1500, 2000, 3000]
@@ -51,6 +55,8 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceEnabled: true,
   speechRate: 1,
   speechVolume: 1,
+  keeperName: '',
+  keeperPhone: '',
 }
 
 const KEY = 'describe.settings.v1'
@@ -82,6 +88,8 @@ export function sanitize(value: unknown): Settings {
     voiceEnabled: raw.voiceEnabled !== false,
     speechRate: within(raw.speechRate, 0.5, 2, DEFAULT_SETTINGS.speechRate),
     speechVolume: within(raw.speechVolume, 0, 1, DEFAULT_SETTINGS.speechVolume),
+    keeperName: typeof raw.keeperName === 'string' ? raw.keeperName.slice(0, 40) : '',
+    keeperPhone: cleanPhoneNumber(raw.keeperPhone),
   }
 }
 

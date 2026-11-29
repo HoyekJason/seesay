@@ -7,6 +7,9 @@
 //   Thinking         tap ignored, VoiceOver says "Still thinking". The thinking tone starts
 //                    1.5 s after sending.
 //   Speaking         the answer is spoken; a tap stops it → Ready.
+//   Long press (1.2 s, or the VoiceOver action "Send SOS"), in any state: SOS (0.9.2) — whatever
+//                    was going on stops, a spoken 3-2-1 countdown that a tap cancels, then the
+//                    alert goes to the dashboard and the app offers to call the keeper.
 // The audio steps are unchanged from 0.6–0.7 (see lib/voice.ts): the audio is appended as an
 // expo-file-system File, and before speaking the tone is stopped, cues silenced, recording
 // turned off and the audio mode set to speaker + silent mode (speakInOrder).
@@ -21,12 +24,14 @@ import {
 import { File, Paths } from 'expo-file-system'
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type Ref } from 'react'
-import { AccessibilityInfo, Pressable, Text } from 'react-native'
+import { AccessibilityInfo, Linking, Pressable, Text, View } from 'react-native'
+import { BigButton } from './BigButton'
 import { playAnswerAudio, type AnswerPlayback } from '../lib/answerAudio'
 import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
 import type { Settings } from '../lib/settings'
 import { createSilenceDetector, MIC_LEVEL_DB, METER_EVERY_MS } from '../lib/silence'
+import { sendSos, SOS_LONG_PRESS_MS, sosMessage, startCountdown, telUrl, type Countdown } from '../lib/sos'
 import { INITIAL_TALK, talkLabel, talkLook, talkReducer, tapAction, type TalkPhase } from '../lib/talk'
 import { colors } from '../lib/theme'
 import {
@@ -92,6 +97,12 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const startedAt = useRef(0)
   const meterTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const playback = useRef<AnswerPlayback | null>(null)
+  // SOS (0.9.2): the countdown, then the result with the call offer. While it is shown, an
+  // answer that arrives is not spoken (it stays on the dashboard).
+  type SosView = { kind: 'countdown'; left: number } | { kind: 'sending' } | { kind: 'sent'; text: string; call: string | null }
+  const [sos, setSos] = useState<SosView | null>(null)
+  const sosActive = useRef(false)
+  const countdown = useRef<Countdown | null>(null)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const lang = appLanguage(settings.questionLanguage)
@@ -224,6 +235,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
               onError: finish,
             })
           const { voiceEnabled, speechRate, speechVolume } = settingsRef.current
+          if (sosActive.current) return finish() // an SOS is under way: not spoken
           if (!answer.audio_base64 || !voiceEnabled) return speakOwnVoice()
           // ElevenLabs (0.9.1): play the MP3; no sound in 3 s or any error -> own voice.
           playback.current = playAnswerAudio({
@@ -324,9 +336,129 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     }
   }, [blocker, lang, startListening, stopAndSend])
 
-  useImperativeHandle(ref, () => ({ tap }), [tap])
+  const sosText = (fr: string, en: string) => (lang === 'fr' ? fr : en)
 
-  useEffect(() => () => stopMeter(), [])
+  /** Long press: stop whatever is going on and start the 3-2-1 countdown. */
+  const startSos = useCallback(async () => {
+    if (sosActive.current) return
+    sosActive.current = true
+    stopMeter()
+    if (phaseRef.current === 'listening') {
+      phaseRef.current = 'ready'
+      try {
+        await recorder.stop() // the question being recorded is dropped
+      } catch {
+        // already stopped
+      }
+      dispatch({ type: 'nothing-heard', text: '' })
+    }
+    playback.current?.stop()
+    void Speech.stop()
+    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
+    cue('error')
+    countdown.current = startCountdown(
+      (left) => {
+        setSos({ kind: 'countdown', left })
+        const line =
+          left === 3
+            ? sosText(`SOS dans ${left}. Touchez pour annuler.`, `SOS in ${left}. Tap to cancel.`)
+            : String(left)
+        void Speech.stop()
+        speakText(line, { language: speechLanguage(lang) })
+      },
+      () => {
+        countdown.current = null
+        setSos({ kind: 'sending' })
+        const { token, keeperName, keeperPhone } = settingsRef.current
+        void sendSos(getUrls(), token, getSessionId()).then((result) => {
+          const call = telUrl(keeperPhone)
+          const text = sosMessage(result, keeperName, call !== null, lang)
+          setSos({ kind: 'sent', text, call })
+          if (!result.sent) cue('error')
+          void Speech.stop()
+          speakText(text, { language: speechLanguage(lang) })
+        })
+      },
+    )
+  }, [getSessionId, getUrls, lang, recorder, speakText]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const endSos = useCallback(() => {
+    countdown.current?.cancel()
+    countdown.current = null
+    sosActive.current = false
+    setSos(null)
+  }, [])
+
+  const cancelSos = useCallback(() => {
+    endSos()
+    void Speech.stop()
+    const text = sosText('SOS annulé.', 'SOS cancelled.')
+    announce(text)
+    speakText(text, { language: speechLanguage(lang) })
+  }, [endSos, lang, speakText]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const callKeeper = useCallback((url: string) => {
+    void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.')))
+  }, [lang]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useImperativeHandle(ref, () => ({ tap: sosActive.current ? cancelSos : tap }), [tap, cancelSos])
+
+  useEffect(
+    () => () => {
+      stopMeter()
+      countdown.current?.cancel()
+    },
+    [],
+  )
+
+  // SOS sent: the result and the call offer as two real buttons (reachable with VoiceOver).
+  if (sos?.kind === 'sent') {
+    const who = settings.keeperName.trim() || sosText('le contact', 'contact')
+    return (
+      <View className="items-stretch justify-center rounded-card px-5 py-6 gap-4" style={{ flex: 1, backgroundColor: colors.problem }}>
+        <Text className="text-state font-extrabold text-center text-onState" accessibilityRole="header" maxFontSizeMultiplier={1.5}>
+          SOS
+        </Text>
+        <Text className="text-lead font-bold text-center text-onState" accessibilityLiveRegion="assertive">
+          {sos.text}
+        </Text>
+        {sos.call && (
+          <BigButton
+            label={sosText(`Appeler ${who}`, `Call ${who}`)}
+            hint={sosText('Ouvre l’appel téléphonique', 'Opens the phone call')}
+            color={colors.background}
+            height={120}
+            onPress={() => callKeeper(sos.call as string)}
+          />
+        )}
+        <BigButton label={sosText('Terminé', 'Done')} color={colors.panel} onPress={endSos} />
+      </View>
+    )
+  }
+
+  // SOS countdown or sending: the whole area is the cancel button (a tap cancels).
+  if (sos) {
+    const counting = sos.kind === 'countdown'
+    const line = counting
+      ? sosText(`SOS dans ${sos.left}. Touchez pour annuler.`, `SOS in ${sos.left}. Tap to cancel.`)
+      : sosText('Envoi de l’alerte…', 'Sending the alert…')
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={line}
+        accessibilityHint={counting ? sosText('Annule le SOS', 'Cancels the SOS') : undefined}
+        onPress={counting ? cancelSos : undefined}
+        className="items-center justify-center rounded-card px-5 py-6 gap-3"
+        style={{ flex: 1, backgroundColor: colors.problem }}
+      >
+        <Ionicons name="alert-circle" size={96} color={colors.onState} accessible={false} />
+        <Text className="text-state font-extrabold text-center text-onState" maxFontSizeMultiplier={1.5}>
+          {counting ? `SOS ${sos.left}` : 'SOS'}
+        </Text>
+        <Text className="text-lead font-bold text-center text-onState">{line}</Text>
+      </Pressable>
+    )
+  }
 
   // A blocker (no server address) shows as Problem while nothing else is happening.
   const shown = talk.phase === 'ready' && blocker ? { phase: 'problem' as const, detail: blocker } : talk
@@ -338,9 +470,15 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={talkLabel(shown, lang)}
-      accessibilityHint={look.hint}
+      accessibilityHint={`${look.hint}. ${sosText('Appui long : SOS', 'Long press: SOS')}`}
       accessibilityState={{ busy: shown.phase === 'thinking' }}
+      accessibilityActions={[{ name: 'sos', label: sosText('Envoyer un SOS', 'Send SOS') }]}
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'sos') void startSos()
+      }}
       onPress={tap}
+      onLongPress={() => void startSos()}
+      delayLongPress={SOS_LONG_PRESS_MS}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       className="items-center justify-center rounded-card px-5 py-6 gap-3"

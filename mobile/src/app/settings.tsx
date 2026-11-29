@@ -4,8 +4,10 @@
 //   Asking — question language, the silence that ends a question, microphone level, longest
 //            question;
 //   Voice  — speak answers on or off, speech rate, volume (0.9.0; also changeable from the
-//            dashboard, which needs the access token);
-//   Camera — picture size, quality, fast capture.
+//            dashboard);
+//   Camera — picture size, quality, fast capture;
+//   Emergency — the keeper's name and number, offered as a call after an SOS (0.9.2; kept on
+//            the phone only, never reported to the server or the dashboard).
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState, type ReactNode } from 'react'
 import { ScrollView, Switch, Text, TextInput, View } from 'react-native'
@@ -299,6 +301,35 @@ export default function SettingsScreen() {
               accessibilityHint="Faster pictures; the server turns them the right way up"
             />
           </View>
+        </Group>
+
+        <Group title="Emergency">
+          <Help>
+            Long-press the Ask area for 1 second: the app counts down 3, 2, 1 (a tap cancels), alerts the dashboard,
+            then offers to call this person.
+          </Help>
+          <Label>Contact name</Label>
+          <TextInput
+            className="min-h-target rounded-card border-2 border-border bg-panel text-text text-body px-4"
+            value={settings.keeperName}
+            onChangeText={(keeperName) => update({ keeperName })}
+            placeholder="For example Maya"
+            placeholderTextColor={colors.muted}
+            maxLength={40}
+            accessibilityLabel="Emergency contact name"
+          />
+          <Label>Contact number</Label>
+          <TextInput
+            className="min-h-target rounded-card border-2 border-border bg-panel text-text text-body px-4"
+            value={settings.keeperPhone}
+            onChangeText={(keeperPhone) => update({ keeperPhone })}
+            placeholder="+961 70 123 456"
+            placeholderTextColor={colors.muted}
+            keyboardType="phone-pad"
+            maxLength={24}
+            accessibilityLabel="Emergency contact phone number"
+            accessibilityHint="Offered as a call after an SOS. Kept on this phone only."
+          />
         </Group>
 
         <BigButton label="Save" color={colors.ready} textColor={colors.onState} height={96} onPress={() => void save()} />

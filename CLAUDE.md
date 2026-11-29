@@ -471,6 +471,8 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
 - ElevenLabs voice (0.9.1): the app asks for it (`tts=1`) only when its voice is on; it plays
   the MP3 from the answer with expo-audio and falls back to expo-speech when there is no
   audio, the player fails or nothing plays within 3 s. Never put the ElevenLabs key in the app.
+- SOS (0.9.2): a long press on the Ask area in any state; the keeper's name and number stay
+  on the phone (never in the settings report). The call uses a `tel:` link: iOS asks first.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -507,7 +509,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.9.1 (ElevenLabs voice with the phone's voice as fallback); pushed to
+Version 0.9.2 (SOS from the phone: long press, countdown, call offer); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -564,3 +566,6 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Built, checked on the PC only (0.9.1):** the ElevenLabs voice — the free key works (one
   real call and a 10-answer benchmark: delay median 270 ms, p95 569 ms, 32 credits per answer);
   playback and the 3 s fallback on the iPhone not yet heard (`mobile/README.md`, section K).
+- **Built, checked on the PC only (0.9.2):** SOS from the phone — long press (1.2 s) or the
+  VoiceOver action, spoken 3-2-1 countdown a tap cancels, `POST /api/sos`, call offer to the
+  keeper (Settings → Emergency, phone only); not yet on the iPhone (section L).

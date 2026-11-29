@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.2 — unreleased (SOS from the phone)
+
+- feat(mobile): SOS — a 1.2 s long press on the Ask area (or the VoiceOver action "Send SOS"),
+  in any state, stops what is going on and starts a spoken 3-2-1 countdown that a tap cancels;
+  then `POST /api/sos` (the dashboard's red banner and alarm) and the app offers to call the
+  keeper (Settings → Emergency: name and number, kept on the phone only, never reported to
+  the server or the dashboard). Sending never blocks the call offer (no server, no network, a
+  refused token, or a server that no longer knows the session — then sent without it).
+- test(mobile): countdown, cancel, sending, number cleaning, messages (en/fr), keeper never in
+  the dashboard report.
+
 ## 0.9.1 — unreleased (ElevenLabs voice)
 
 - feat(assistant): the answer is spoken by ElevenLabs (`eleven_flash_v2_5`, voice "Sarah",

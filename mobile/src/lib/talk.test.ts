@@ -275,3 +275,16 @@ describe('settings from the dashboard (0.9.0)', () => {
     expect(sanitize({ speechRate: 9, speechVolume: -1 })).toMatchObject({ speechRate: 2, speechVolume: 0 })
   })
 })
+
+describe('emergency contact (0.9.2)', () => {
+  it('keeps the keeper on the phone only: never in the dashboard report', () => {
+    const { reportOf } = require('./remoteSettings') as typeof import('./remoteSettings')
+    const { sanitize } = require('./settings') as typeof import('./settings')
+    const settings = sanitize({ keeperName: 'Maya', keeperPhone: '+961 70 123 456' })
+    expect(settings).toMatchObject({ keeperName: 'Maya', keeperPhone: '+96170123456' })
+    const report = reportOf(settings) as Record<string, unknown>
+    expect(report.keeperName).toBeUndefined()
+    expect(report.keeperPhone).toBeUndefined()
+    expect(sanitize({ keeperPhone: 'abc' }).keeperPhone).toBe('')
+  })
+})

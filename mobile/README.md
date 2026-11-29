@@ -163,6 +163,25 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## SOS from the phone (iPhone, 0.9.2) — section L
+
+1. Settings → Emergency: a contact name and a number you can call for the test. Save.
+2. Long-press the Ask area for about 1 second. Expected: the area turns red, the error tone,
+   then "SOS in 3. Tap to cancel." … "2" … "1".
+3. Tap during the countdown. Expected: "SOS cancelled.", back to Ready; no banner on the
+   dashboard.
+4. Long-press again and let it count down. Expected: the dashboard shows the red SOS banner
+   with the alarm and the newest picture; the phone says "SOS alert sent. Tap Call to call …"
+   and shows **Call …** and **Done**. Tap Call: iOS asks to call the number (cancel it if it is
+   a real person). Done returns to Ready. On the dashboard click **Seen**.
+5. Long-press while an answer is being spoken, and while listening. Expected: both stop at
+   once and the countdown starts; nothing is sent for the interrupted question.
+6. VoiceOver on: on the Ask area swipe up/down to the action "Send SOS" and double-tap (or
+   double-tap and hold). Expected: the same countdown; the Call and Done buttons are read.
+7. No number in Settings: after the countdown "SOS alert sent. No emergency number in
+   Settings." and only Done.
+8. Server stopped: after the countdown "The SOS alert could not be sent. Tap Call to call …".
+
 ## ElevenLabs voice (iPhone, 0.9.1) — section K
 
 The backend's `.env` has `ELEVENLABS_API_KEY` (restart after setting it). Settings → Voice →
