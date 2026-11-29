@@ -41,7 +41,7 @@ export interface AnswerResponse {
   answer_id: string
   question: string
   language: string
-  intent: 'now' | 'past' | 'none'
+  intent: 'now' | 'past' | 'repeat' | 'none'
   answer: string
   uncertain: boolean
   status: string

@@ -198,7 +198,7 @@ class Question(Base):
 
     __tablename__ = "questions"
     __table_args__ = (
-        CheckConstraint("intent IN ('now', 'past', 'none')", name="ck_questions_intent"),
+        CheckConstraint("intent IN ('now', 'past', 'repeat', 'none')", name="ck_questions_intent"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)

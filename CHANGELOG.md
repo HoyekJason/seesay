@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.1 — unreleased (from the iPhone questions of Nov 26)
+
+- feat(assistant): "repeat" — "repeat", "say it again", "I didn't hear", "répète", "redis",
+  "je n'ai pas entendu" → the session's last answer is said again word for word, in its own
+  language, with no model call and no quota (`status = repeated`, `nothing_to_repeat` when
+  there is none). Migration `0007` allows `questions.intent = 'repeat'`. Before, "I couldn't
+  hear the answer, can you repeat it?" went to Gemini as a new question.
+- perf(assistant): `GEMINI_THINKING_LEVEL` (default `minimal`) — 3 of 7 short questions spent
+  7–10 s in the model step with the model's own thinking default. Not yet measured with
+  Gemini.
+- feat(voice): Whisper hint phrases (`STT_HINTS_EN` / `STT_HINTS_FR`, faster-whisper
+  `hotwords`), in the question's language only; with Detect the language is found first.
+  Whisper base had heard "press" for "pass" and "in" for "is". Synthetic clips: no change in
+  errors (0) or time with the language given; Detect about 0.3 s slower.
+- fix(dashboard): the phone timing reads "after the question ended"; the history shows
+  "repeated the last answer" and "nothing to repeat".
+
 ## 0.8.0 — unreleased (phone app redesign, tap-to-talk)
 
 - feat(mobile): tap-to-talk replaces hold-to-talk. Most of the main screen is one Ask area:

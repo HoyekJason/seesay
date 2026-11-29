@@ -102,6 +102,42 @@ def test_gemini_is_configured_for_one_request_and_no_retries() -> None:
     assert options.retry_options.attempts == 1 and options.timeout == 10_000
 
 
+def test_gemini_thinks_as_little_as_configured() -> None:
+    from app.assistant.llm.gemini import GeminiProvider
+
+    sent: dict = {}
+
+    async def capture(**kwargs):  # no network: records the request
+        sent.update(kwargs)
+        raise RuntimeError("not sent")
+
+    provider = GeminiProvider(
+        "test-key-not-real", "test-model", timeout_s=5, thinking_level="minimal"
+    )
+    provider._client.aio.models.generate_content = capture
+    asyncio.run(
+        provider.answer("q", "en", [evidence(BlurredJpeg.from_stored(b"x"))], Context("now", False))
+    )
+    assert str(sent["config"].thinking_config.thinking_level.value) == "MINIMAL"
+
+    default = GeminiProvider("test-key-not-real", "test-model", timeout_s=5)
+    default._client.aio.models.generate_content = capture
+    asyncio.run(
+        default.answer("q", "en", [evidence(BlurredJpeg.from_stored(b"x"))], Context("now", False))
+    )
+    assert sent["config"].thinking_config is None  # the model's own default
+
+
+def test_thinking_level_defaults_to_minimal_and_reaches_the_provider() -> None:
+    assert Settings(_env_file=None).gemini_thinking_level == "minimal"
+    settings = Settings(
+        _env_file=None, vision_provider="gemini", gemini_api_key="test-key-not-real",
+        gemini_model="test-model", gemini_thinking_level="low",
+    )  # fmt: skip
+    provider = build_provider(settings)
+    assert provider._thinking.thinking_level.value == "LOW"
+
+
 def test_gemini_without_key_answers_honestly_instead_of_failing_to_start() -> None:
     provider = build_provider(Settings(_env_file=None, vision_provider="gemini"))
     assert isinstance(provider, UnavailableProvider) and provider.reason == "not_configured"

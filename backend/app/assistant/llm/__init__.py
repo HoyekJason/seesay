@@ -44,6 +44,7 @@ def build_provider(settings: Settings):  # -> VisionLLM
                 settings.gemini_api_key.get_secret_value(),
                 settings.gemini_model,
                 settings.gemini_timeout_s,
+                settings.gemini_thinking_level,
             )
         except Exception as exc:
             logger.error("Gemini provider not available: %s", exc)

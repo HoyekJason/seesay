@@ -221,6 +221,7 @@ def load_transcriber(settings: Settings):  # -> tuple[Transcriber | None, str | 
             settings.stt_threads,
             settings.stt_beam_size,
             settings.question_max_audio_s,
+            hints={"en": settings.stt_hints_en, "fr": settings.stt_hints_fr},
         )
         _warm_up_transcriber(transcriber)
     except Exception as exc:

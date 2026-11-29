@@ -74,7 +74,18 @@ frame exists) and `latency_ms`.
    earlier, before, I passed, previous / previously, tout à l'heure, avant, précédent /
    précédente / précédemment, que j'ai passé(e). Anything else — including an ambiguous
    question — is **now**. ("devant" does not match "avant": whole words only.)
+   **repeat** (0.8.1) when there is no "past" keyword and the question is about hearing the
+   answer: repeat, say it / that again, what did you say, I didn't / couldn't / can't hear,
+   again please, one more time, répète / répéter / répétez, tu peux / peux-tu /
+   pouvez-vous répéter, redis / redire, je n'ai pas entendu, pas bien entendu, encore une
+   fois. "Repeat what was written earlier" stays **past**.
 3. **Evidence**
+   - **repeat:** no evidence, no model call, no quota. The newest answer of the same session
+     (of all questions when no session is given) is said again word for word, in its own
+     language (`status = repeated`, its `uncertain` flag kept, no sources). Nothing answered
+     yet → `nothing_to_repeat`. It still passes the safety filter. Found on the iPhone (Nov
+     26): "I couldn't hear the answer, can you repeat it?" had been sent to Gemini as a new
+     question.
    - **now:** the newest blurred live picture (`StreamManager.latest_blurred_frame()`) if it is
      at most `NOW_MAX_AGE_S` (2 s) old; otherwise the newest stored keyframe if it is that
      recent; otherwise the fixed "I don't have a current view from the camera right now." —
@@ -107,6 +118,7 @@ something is safe. Reply as JSON `{"answer", "uncertain"}`.
 |---|---|---|
 | `no_live_frame` | I don't have a current view from the camera right now. | Je n'ai pas d'image actuelle de la caméra pour le moment. |
 | `no_evidence` | I'm not sure: I haven't seen anything matching that in the last 30 minutes. | Je ne suis pas sûr : je n'ai rien vu de tel dans les 30 dernières minutes. |
+| `nothing_to_repeat` | I haven't answered anything yet. Please ask your question. | Je n'ai encore rien répondu. Posez votre question. |
 | `provider_error` | I can't answer right now. | Je ne peux pas répondre pour le moment. |
 | `rate_limited` | I can't answer right now: too many questions in the last minute. Please ask again in a moment. | Je ne peux pas répondre pour le moment : trop de questions dans la dernière minute. Redemandez dans un instant. |
 | `daily_limit` | I can't answer any more questions today: the daily limit has been reached. | Je ne peux plus répondre aujourd'hui : la limite quotidienne est atteinte. |
@@ -141,6 +153,17 @@ any request). Never after a 429, a timeout or any other error; never a third req
 `GEMINI_RETRY_ON_503=false` turns it off. `answers.provider_requests` (migration `0006`)
 is 2 for a retried answer; the daily and per-minute counts sum it. Latency steps
 `retry_wait` and `model_retry`; the dashboard shows "retried after 503".
+
+### Thinking level (0.8.1)
+
+`GEMINI_THINKING_LEVEL` (default `minimal`; `low`, `medium`, `high`, or empty for the
+model's own default) is sent as `thinking_config.thinking_level`. On Nov 26 the model step of
+3 of 7 short "now" questions took 7.0, 9.4 and 10.4 s (the last one failed), against 1.1–1.9 s
+for the others; the thinking level was never set, so the model chose for itself. To be
+measured: `python -m scripts.evaluate --gemini --tag thinking-minimal` (about 20 requests),
+compared with the Nov 25 run — the correct answers must not drop. If the model refuses the
+setting, every answer is "I can't answer right now" with an `http_400` error: set
+`GEMINI_THINKING_LEVEL=` (empty) in `.env` and restart.
 
 ### Gemini quota (`quota.py`)
 

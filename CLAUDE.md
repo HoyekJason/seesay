@@ -142,6 +142,10 @@ the boolean `frames.informative`.
   picture (`latest_blurred_frame()`), or the newest keyframe if it is < 2 s old.
 - **past** — "earlier", "before", "I passed", "previous", "tout à l'heure", "avant", "précédent",
   "que j'ai passé" → retrieval over stored frames (time + OCR text + CLIP), top-k frames.
+- **repeat** (0.8.1) — "repeat", "say it again", "I didn't hear", "répète", "redis", "je n'ai
+  pas entendu" (and no "past" keyword) → the session's last answer is said again word for
+  word: no evidence, no model call, no quota (`status = repeated`; `nothing_to_repeat`
+  when nothing was answered yet). Migration `0007` allows `intent = repeat`.
 - Keyword rules ONLY — no model call for routing. A question without a "past" keyword
   (including an ambiguous one) is "now". A "now" question without a live picture at most
   2 s old (or a stored keyframe that recent) gets "I don't have a current view".
@@ -155,7 +159,8 @@ tests). Chosen by `VISION_PROVIDER`. Ollama is out of scope for now. Providers a
 free tier 15 per minute / 500 per day); **one request per question; one more ONLY after a 503
 (Google overloaded), never on a 429 or any other error, never a third** — the retry waits
 0.5 s, needs at least 3 s of the 12 s timeout left and passes the quota checks like any
-request (`GEMINI_RETRY_*`). A 429, timeout or any other error → an honest "I can't answer
+request (`GEMINI_RETRY_*`). Thinking level: `GEMINI_THINKING_LEVEL` (default minimal since
+0.8.1; unset, some short questions took 7–10 s). A 429, timeout or any other error → an honest "I can't answer
 right now" in the question's language. `answers.provider_requests` counts the requests. The server refuses BEFORE calling Gemini at
 `GEMINI_RATE_PER_MINUTE` (15) requests in 60 s and at `GEMINI_DAILY_LIMIT` (500) requests
 since midnight Pacific time (Google's quota day); `/api/system/status` shows
@@ -272,6 +277,8 @@ OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
 OCR_MAX_SIDE=960             OCR_SCENE_MIN_HAMMING=16  OCR_MAX_INTERVAL_S=10
 GEMINI_TIMEOUT_S=12          GEMINI_RATE_PER_MINUTE=15 GEMINI_DAILY_LIMIT=500
 GEMINI_RETRY_ON_503=true     GEMINI_RETRY_DELAY_S=0.5  GEMINI_RETRY_MIN_TIME_S=3
+GEMINI_THINKING_LEVEL=minimal                          # empty = the model's own default
+STT_HINTS_EN=...             STT_HINTS_FR=...          # Whisper hint phrases; empty = none
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
@@ -330,7 +337,7 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`–`0004`):
+Exist today (migrations `0001`–`0007`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
@@ -345,7 +352,7 @@ Exist today (migrations `0001`–`0004`):
   kept bool, detail jsonb, created_at) — `frame_id` becomes NULL when the frame is deleted, so
   the timings survive retention
 
-- `questions` (session_id SET NULL, text, language, intent now|past, route_keyword,
+- `questions` (session_id SET NULL, text, language, intent now|past|repeat|none, route_keyword,
   input text|voice, asked_at) — kept for the evaluation, they do not expire
 - `answers` (question_id, text spoken, model_text before the filter, uncertain, status,
   error, provider, model, provider_requested_at, safety_rewritten, latency jsonb per step)
@@ -482,7 +489,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.8.0 (phone app redesign, tap-to-talk); pushed to
+Version 0.8.1 (repeat, Gemini thinking level, Whisper hints); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -529,3 +536,7 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Built, not yet verified on the iPhone (0.8.0):** the redesigned screens (NativeWind in
   Expo Go), tap to talk with silence detection (metering levels unknown on the device), the
   automatic start, the magic tap and the largest text size (`mobile/README.md`, section I).
+- **Built, not yet verified on the iPhone (0.8.1):** "repeat" without a Gemini call; Gemini
+  with the minimal thinking level (speed and correctness to be measured with
+  `scripts.evaluate --gemini`); Whisper hint phrases (no harm on the synthetic clips; "pass"
+  vs "press" to be checked by voice).

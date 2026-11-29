@@ -23,7 +23,9 @@ class GeminiProvider:
     name = "gemini"
     quota_limited = True
 
-    def __init__(self, api_key: str, model: str, timeout_s: float) -> None:
+    def __init__(
+        self, api_key: str, model: str, timeout_s: float, thinking_level: str = ""
+    ) -> None:
         if not api_key or not model:
             raise ValueError("GEMINI_API_KEY and GEMINI_MODEL must both be set")
         from google import genai
@@ -32,6 +34,12 @@ class GeminiProvider:
         self._types = types
         self.model = model
         self._timeout_s = timeout_s
+        # GEMINI_THINKING_LEVEL: how long the model may think first ("" = the model decides).
+        self._thinking = (
+            types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
+            if thinking_level
+            else None
+        )
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
@@ -58,6 +66,7 @@ class GeminiProvider:
             system_instruction=system_instruction(language),
             response_mime_type="application/json",
             temperature=0.2,
+            thinking_config=self._thinking,
         )
         try:
             async with asyncio.timeout(min(timeout_s or self._timeout_s, self._timeout_s)):

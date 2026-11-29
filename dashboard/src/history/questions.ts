@@ -28,11 +28,11 @@ export interface AnswerItem {
   question: string
   language: string
   /** none: a voice question that was not understood (nothing routed, no model call) */
-  intent: 'now' | 'past' | 'none'
+  intent: 'now' | 'past' | 'repeat' | 'none'
   route_keyword: string | null
   answer: string
   uncertain: boolean
-  /** ok | no_live_frame | no_evidence | rate_limited | daily_limit | provider_error | not_understood */
+  /** ok | no_live_frame | no_evidence | rate_limited | daily_limit | provider_error | not_understood | repeated | nothing_to_repeat */
   status: string
   provider: string
   model: string | null
@@ -111,6 +111,10 @@ export function statusLabel(status: string): string | null {
       return 'model error'
     case 'not_understood':
       return 'not understood'
+    case 'repeated':
+      return 'repeated the last answer'
+    case 'nothing_to_repeat':
+      return 'nothing to repeat'
     default:
       return status
   }

@@ -48,6 +48,10 @@ FIXED = {
         "en": "I didn't catch that. Please ask again.",
         "fr": "Je n'ai pas compris. Pouvez-vous répéter ?",
     },
+    "nothing_to_repeat": {
+        "en": "I haven't answered anything yet. Please ask your question.",
+        "fr": "Je n'ai encore rien répondu. Posez votre question.",
+    },
     "provider_error": {
         "en": "I can't answer right now.",
         "fr": "Je ne peux pas répondre pour le moment.",

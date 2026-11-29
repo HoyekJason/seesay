@@ -85,6 +85,11 @@ class Settings(BaseSettings):
     gemini_retry_on_503: bool = True
     gemini_retry_delay_s: float = Field(default=0.5, ge=0)
     gemini_retry_min_time_s: float = Field(default=3.0, ge=0)
+    # How long Gemini may "think" before answering (0.8.1): minimal | low | medium | high, or
+    # empty for the model's default. Unset, a 3.x model chose for itself and took 7-10 s on
+    # some short "now" questions (Nov 26). Minimal keeps answers fast; measure with
+    # `scripts.evaluate --gemini` (correct answers must not drop).
+    gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = "minimal"
 
     # questions (assistant)
     # "now" questions use the newest blurred live picture only if it is at most this old.
@@ -102,6 +107,19 @@ class Settings(BaseSettings):
     # below this, or Whisper's no-speech probability is above STT_MAX_NO_SPEECH_PROB.
     stt_min_avg_logprob: float = -1.0
     stt_max_no_speech_prob: float = Field(default=0.6, ge=0, le=1)
+    # Hint phrases given to Whisper before the audio (faster-whisper "hotwords"): they make the
+    # words this app hears often more likely ("pass" was heard as "press", "is" as "in", Nov
+    # 26). Questions in that language only; both when Whisper detects the language. Empty =
+    # no hint. "press" and "button" are in the list on purpose, so they are not lost either.
+    stt_hints_en: str = (
+        "What is in front of me? What is written on the sign? Can I pass, is the door open or "
+        "closed? Which button do I press? What key is this? Can you repeat that?"
+    )
+    stt_hints_fr: str = (
+        "Qu'est-ce qu'il y a devant moi ? Qu'est-ce qui est écrit sur le panneau ? Est-ce que "
+        "je peux passer, la porte est-elle ouverte ou fermée ? Sur quel bouton j'appuie ? "
+        "Tu peux répéter ?"
+    )
 
     # search (retrieval/search.py): total = w_text*text + w_vector*vector + w_recency*recency.
     # A frame without OCR text has text = 0 and still ranks by meaning and time.

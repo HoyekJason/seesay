@@ -596,3 +596,65 @@ def test_the_retry_can_be_switched_off(app_world) -> None:
     service._settings = service._settings.model_copy(update={"gemini_retry_on_503": False})
     assert ask(client, world, "What did I pass earlier?")["status"] == "provider_error"
     assert len(provider.calls) == 1
+
+
+# ------------------------------------------------------------------ repeat the last answer (0.8.1)
+
+
+def test_repeat_says_the_last_answer_again_without_a_model_call(app_world) -> None:
+    client, world = app_world
+    use_service(client, world, MockProvider(reply="There is a closed wooden door."))
+    first = ask(client, world, "What did I pass earlier?")
+    provider = QuotaProvider()
+    counter = Counter()
+    use_service(client, world, provider, quota=GeminiQuota(15, 500, counter))
+    before = client.get("/api/system/status").json()["gemini_requests_today"]
+    body = ask(client, world, "I couldn't hear the answer, can you repeat it?")
+    assert body["intent"] == "repeat" and body["route_keyword"] == "couldn't hear"
+    assert body["status"] == "repeated" and body["answer"] == first["answer"]
+    assert body["sources"] == [] and body["provider_requests"] == 0
+    assert provider.calls == []  # no Gemini request
+    assert client.get("/api/system/status").json()["gemini_requests_today"] == before
+    history = client.get("/api/questions/history", params={"limit": 50}).json()["items"]
+    stored = next(i for i in history if i["question_id"] == body["question_id"])
+    assert stored["intent"] == "repeat" and stored["answer"] == first["answer"]
+
+
+def test_repeat_keeps_the_language_of_the_answer_it_repeats(app_world) -> None:
+    client, world = app_world
+    use_service(client, world, MockProvider(fail="timeout"))
+    first = ask(client, world, "Qu'est-ce qui était écrit tout à l'heure ?")
+    assert first["answer"] == "Je ne peux pas répondre pour le moment."
+    use_service(client, world, QuotaProvider())
+    body = ask(client, world, "Say it again")
+    assert body["answer"] == first["answer"] and body["language"] == "fr"
+
+
+async def _new_session(app) -> uuid.UUID:
+    async with app.state.session_factory() as db, db.begin():
+        session = Session(id=uuid.uuid4(), strategy="server_only")
+        db.add(session)
+    return session.id
+
+
+async def _drop_session(app, session_id: uuid.UUID) -> None:
+    async with app.state.session_factory() as db, db.begin():
+        await db.execute(delete(Question).where(Question.session_id == session_id))
+        await db.execute(delete(Session).where(Session.id == session_id))
+
+
+def test_repeat_with_nothing_said_yet_in_this_session(app_world) -> None:
+    client, world = app_world
+    provider = QuotaProvider()
+    use_service(client, world, provider)
+    session_id = client.portal.call(_new_session, client.app)
+    try:
+        response = client.post(
+            "/api/questions", json={"text": "Répète s'il te plaît", "session_id": str(session_id)}
+        )
+        body = response.json()
+        assert body["status"] == "nothing_to_repeat" and body["intent"] == "repeat"
+        assert body["answer"] == "Je n'ai encore rien répondu. Posez votre question."
+        assert provider.calls == []
+    finally:
+        client.portal.call(_drop_session, client.app, session_id)

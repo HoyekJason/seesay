@@ -11,7 +11,11 @@ Technical notes: [../technical/assistant.md](../technical/assistant.md)
  language   en / fr from the words ───────────────────────────────────────────┐
  route      keyword rules only                                                 │
     │                                                                          │
-    ├── "now"  (no past keyword: also every ambiguous question)                │
+    ├── "repeat" (0.8.1: repeat, say it again, I didn't hear, répète, redis…)  │
+    │     the session's last answer, word for word, its own language          │
+    │     (no evidence, no model call, no quota) ──► safety filter ──► store  │
+    │                                                                          │
+    ├── "now"  (no past and no repeat keyword: also every ambiguous question)  │
     │     latest_blurred_frame() ≤ 2 s old ── yes ──► 1 live picture (blurred) │
     │        │ no                                                              │
     │     newest stored frame ≤ 2 s old ─── yes ──► 1 stored picture          │

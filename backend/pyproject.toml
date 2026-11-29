@@ -1,6 +1,6 @@
 [project]
 name = "mmai-backend"
-version = "0.8.0"
+version = "0.8.1"
 description = "An AI That Describes the World Out Loud — backend"
 requires-python = ">=3.11,<3.12"
 

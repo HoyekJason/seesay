@@ -14,6 +14,12 @@
   no-speech probability is above STT_MAX_NO_SPEECH_PROB. The assistant then says
   "I didn't catch that" without calling the vision model.
 
+- Hints (0.8.1): a few typical questions are given to Whisper as context before the audio
+  (faster-whisper `hotwords`, STT_HINTS_EN / STT_HINTS_FR), only in the question's language.
+  When the language is not given, it is detected first (`detect_language`) and the audio is
+  then transcribed in that language with its hints. They make "pass" / "is" likelier than
+  "press" / "in".
+
 Blocking, CPU/GPU-bound code: call it from a worker thread. One transcription at a time.
 """
 
@@ -89,6 +95,7 @@ class WhisperTranscriber:
         threads: int,
         beam_size: int,
         max_audio_s: float,
+        hints: dict[str, str] | None = None,
     ) -> None:
         missing = [name for name in REQUIRED_FILES if not (model_dir / name).is_file()]
         if missing:
@@ -105,6 +112,7 @@ class WhisperTranscriber:
         self.model_name = model_name
         self._beam_size = beam_size
         self._max_audio_s = max_audio_s
+        self._hints = {lang: text.strip() for lang, text in (hints or {}).items() if text.strip()}
         self._lock = threading.Lock()  # one transcription at a time
 
     def transcribe(self, audio: bytes, language: str | None) -> Transcript:
@@ -114,8 +122,21 @@ class WhisperTranscriber:
         given = language in SUPPORTED
         with self._lock:
             start = time.perf_counter()
-            text, info, avg, no_speech = self._run(samples, language if given else None)
-            detected, probability = info.language, info.language_probability
+            if not given and self._hints:
+                # Hints are in one language: detect first, then transcribe in that language
+                # with its own hints. Mixed English + French hints made Whisper write some
+                # English questions in French (Nov 26).
+                detected, probability, all_probs = self._model.detect_language(
+                    samples, vad_filter=True
+                )
+                if detected not in SUPPORTED:
+                    probs = dict(all_probs or [])
+                    detected = max(SUPPORTED, key=lambda code: probs.get(code, 0.0))
+                    probability = probs.get(detected)
+                text, info, avg, no_speech = self._run(samples, detected)
+            else:
+                text, info, avg, no_speech = self._run(samples, language if given else None)
+                detected, probability = info.language, info.language_probability
             if not given and detected not in SUPPORTED:
                 # Out of scope language detected: use the more likely of English and French.
                 probs = dict(info.all_language_probs or [])
@@ -135,10 +156,15 @@ class WhisperTranscriber:
             transcribe_ms=round(transcribe_ms, 1),
         )
 
+    def hints_for(self, language: str | None) -> str | None:
+        """The hint text for that language; none while the language is unknown."""
+        return None if language is None else self._hints.get(language)
+
     def _run(self, samples: np.ndarray, language: str | None):
         segments, info = self._model.transcribe(
             samples,
             language=language,
+            hotwords=self.hints_for(language),
             beam_size=self._beam_size,
             vad_filter=True,  # drops silence before and after the question
             condition_on_previous_text=False,

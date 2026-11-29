@@ -77,7 +77,7 @@ class AnswerOut(BaseModel):
     answer_id: UUID
     question: str
     language: str
-    intent: Literal["now", "past", "none"]  # none: not understood
+    intent: Literal["now", "past", "repeat", "none"]  # none: not understood
     route_keyword: str | None
     answer: str
     uncertain: bool

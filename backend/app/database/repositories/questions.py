@@ -107,6 +107,16 @@ async def save(
             )
 
 
+async def last_answer(db: AsyncSession, session_id: UUID | None) -> tuple[Question, Answer] | None:
+    """The newest question and its answer: in that session when one is given, else the newest
+    of all (a question asked without a stream). For "repeat that"."""
+    query = select(Question, Answer).join(Answer, Answer.question_id == Question.id)
+    if session_id is not None:
+        query = query.where(Question.session_id == session_id)
+    row = (await db.execute(query.order_by(Question.asked_at.desc()).limit(1))).first()
+    return None if row is None else (row[0], row[1])
+
+
 async def history(
     db: AsyncSession, *, limit: int, offset: int
 ) -> tuple[list[tuple[Question, Answer, list[AnswerSource]]], int]:

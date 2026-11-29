@@ -500,8 +500,9 @@ def voice_part(settings, folder: Path):
         if not (model_dir / "model.bin").is_file():
             continue
         transcriber = WhisperTranscriber(
-            model_dir, model, settings.device, settings.stt_threads, 1, 30
-        )
+            model_dir, model, settings.device, settings.stt_threads, 1, 30,
+            hints={"en": settings.stt_hints_en, "fr": settings.stt_hints_fr},  # as the server
+        )  # fmt: skip
         for lang, path, said in clips:
             data = path.read_bytes()
             if path.suffix.lower() == ".wav":

@@ -6,6 +6,10 @@
     past  search over stored frames (text + meaning + recency); the top hits, at most
           ASSISTANT_MAX_IMAGES images. No hit -> "I haven't seen anything like that" (no call).
 
+    repeat  "repeat that", "I didn't hear", "répète": the last answer (of the session) is said
+          again word for word, in its own language — no evidence, no model call, no quota.
+          Nothing answered yet -> "I haven't answered anything yet".
+
 Voice questions (`ask_voice`) are transcribed first (faster-whisper, assistant/stt.py). An
 empty or too unsure transcript gets "I didn't catch that" in the app's language — no routing,
 no model call. Otherwise the transcript is asked like a text question, in Whisper's language.
@@ -162,6 +166,11 @@ class QuestionService:
         decided = route(text)
         timer.lap("route")
 
+        if decided.intent == "repeat":
+            return await self._repeat(
+                text, lang, decided, session_id, input_kind, asked_at, timer, extra_latency, stt
+            )
+
         if decided.intent == "now":
             evidence, status = await self._now_evidence(lang, timer)
             weak = False
@@ -274,6 +283,14 @@ class QuestionService:
             "no_speech_prob": transcript.no_speech_prob,
             "audio_s": transcript.audio_s,
             "transcribe_ms": transcript.transcribe_ms,
+            # Whisper was given hint phrases for this language (STT_HINTS_EN / _FR).
+            "hints": bool(
+                (
+                    self._settings.stt_hints_fr
+                    if transcript.language == "fr"
+                    else self._settings.stt_hints_en
+                ).strip()
+            ),
         }
         settings = self._settings
         if transcript.understood(settings.stt_min_avg_logprob, settings.stt_max_no_speech_prob):
@@ -307,6 +324,54 @@ class QuestionService:
             evidence=[],
             timer=timer,
             extra_latency={},
+            stt=stt,
+        )
+        self._publish(result)
+        return result
+
+    async def _repeat(
+        self,
+        text: str,
+        lang: Language,
+        decided: Route,
+        session_id: UUID | None,
+        input_kind: str,
+        asked_at: datetime,
+        timer: Timer,
+        extra_latency: dict[str, float] | None,
+        stt: dict | None,
+    ) -> AskResult:
+        """Say the last answer again. It is spoken in the language it was given in (the phone
+        picks the voice from the result's language)."""
+        async with self._sessions() as db:
+            last = await repo.last_answer(db, session_id)
+        timer.lap("frames")
+        if last is None:
+            status = "nothing_to_repeat"
+            spoken_source, uncertain = fixed(status, lang), True
+        else:
+            previous_question, previous = last
+            lang = previous_question.language  # type: ignore[assignment]
+            spoken_source, status, uncertain = previous.text, "repeated", previous.uncertain
+        safe = filter_answer(spoken_source, lang)  # already filtered once; every answer passes
+        timer.lap("safety")
+        result = await self._store(
+            text=text,
+            lang=lang,
+            decided=decided,
+            session_id=session_id,
+            input_kind=input_kind,
+            asked_at=asked_at,
+            spoken=safe.text,
+            model_text=None,
+            uncertain=uncertain,
+            status=status,
+            llm=None,
+            requested_at=None,
+            safety_rewritten=safe.rewritten,
+            evidence=[],
+            timer=timer,
+            extra_latency=extra_latency or {},
             stt=stt,
         )
         self._publish(result)

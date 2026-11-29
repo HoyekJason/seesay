@@ -82,6 +82,8 @@ describe('statusLabel', () => {
     expect(statusLabel('ok')).toBeNull()
     expect(statusLabel('rate_limited')).toBe('refused: per-minute limit')
     expect(statusLabel('daily_limit')).toBe('refused: daily limit')
+    expect(statusLabel('repeated')).toBe('repeated the last answer')
+    expect(statusLabel('nothing_to_repeat')).toBe('nothing to repeat')
   })
 })
 

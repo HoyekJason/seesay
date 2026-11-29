@@ -36,6 +36,17 @@ button.**
   Whisper. Otherwise Whisper detects it; if it detects a language other than English or French,
   the more likely of the two is chosen and the audio is transcribed again in it. The language
   used (given or detected) chooses the answer's language.
+- **Hints (0.8.1):** a few typical questions are given to Whisper as context before the audio
+  (faster-whisper `hotwords`; `STT_HINTS_EN`, `STT_HINTS_FR`; empty = none), only in the
+  question's language. When the language is not given it is detected first
+  (`detect_language`), then the audio is transcribed in that language with its hints: mixed
+  English + French hints made Whisper write 2 of 12 English clips in French. On the 12
+  synthetic English clips: no word wrong with or without hints (given and detected); with the
+  language given the time is the same (1.26 s vs 1.23 s median), in Detect mode about 0.3 s
+  longer (2.66 s vs 2.36 s, PC busy). Why: on the iPhone (Nov 26) Whisper base heard "press"
+  for "pass" and "in" for "is"; whether it now hears them right is to be checked on the
+  iPhone (the synthetic clips are clean). "press" and "button" are in the hints so they are
+  not lost. `questions.stt.hints` says whether hints were used.
 - **"I didn't catch that":** when the transcript is empty, its mean token log-probability is
   below `STT_MIN_AVG_LOGPROB` (−1.0) or Whisper's no-speech probability is above
   `STT_MAX_NO_SPEECH_PROB` (0.6), the answer is "I didn't catch that. Please ask again." /
