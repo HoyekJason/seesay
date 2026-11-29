@@ -42,7 +42,10 @@ export function talkReducer(state: TalkState, event: TalkEvent): TalkState {
     case 'done':
       return state.phase === 'speaking' ? { phase: 'ready', detail: null } : state
     case 'nothing-heard':
-      return state.phase === 'listening' ? { phase: 'ready', detail: event.text } : state
+      // Also while thinking: a quick tap-tap was sent and the server could not read it (0.9.3).
+      return state.phase === 'listening' || state.phase === 'thinking'
+        ? { phase: 'ready', detail: event.text }
+        : state
     case 'problem':
       return { phase: 'problem', detail: event.reason }
   }

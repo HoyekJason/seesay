@@ -27,7 +27,9 @@ export const RECORDING_OPTIONS: RecordingOptions = {
   web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
 }
 
-/** Shorter than this: a double tap by mistake, not a question. Nothing is sent. */
+/** Shorter than this: probably a quick tap-tap. Still sent (since 0.9.3), so the answer
+ * ("I didn't catch that") comes in the same voice as every answer; if the server cannot read
+ * so short a recording, the phone says "I didn't hear anything" itself. */
 export const MIN_RECORDING_MS = 400
 /** No answer this long after sending: a soft "thinking" tone repeats until it arrives. */
 export const THINKING_AFTER_MS = 1500

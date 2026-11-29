@@ -2,8 +2,9 @@
 //   Ready / Problem  tap → Listening: VoiceOver says "Listening" first (it must not be
 //                    recorded), then the rising tone and the microphone opens.
 //   Listening        stops after the set silence once speech was heard, at the time limit, or
-//                    on a tap → falling tone → Thinking (the question is uploaded). No speech
-//                    in 5 s → "I didn't hear anything", nothing is sent.
+//                    on a tap → falling tone → Thinking (the question is uploaded, even after
+//                    a quick tap-tap: the server's "I didn't catch that" comes in the answer
+//                    voice, 0.9.3). No speech in 5 s → "I didn't hear anything", nothing is sent.
 //   Thinking         tap ignored, VoiceOver says "Still thinking". The thinking tone starts
 //                    1.5 s after sending.
 //   Speaking         the answer is spoken; a tap stops it → Ready.
@@ -176,7 +177,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     // Speaker, not earpiece, for the answer; still audible on silent.
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
     const uri = recorder.uri
-    if (listenedMs < MIN_RECORDING_MS || !uri) return nothingHeard()
+    if (!uri) return nothingHeard()
+    const quickTap = listenedMs < MIN_RECORDING_MS
     const urls = getUrls()
     if (!urls) return fail(message('noServer', lang))
     cue('sent') // falling tone
@@ -266,6 +268,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
       })
     } catch (err) {
       await thinking.stop()
+      // A quick tap-tap the server could not read (too short to decode): not a failure.
+      if (quickTap) return nothingHeard()
       fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
     }
   }, [fail, getSessionId, getUrls, lang, nothingHeard, onResult, recorder, speakText])

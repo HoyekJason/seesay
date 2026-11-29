@@ -473,6 +473,8 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   audio, the player fails or nothing plays within 3 s. Never put the ElevenLabs key in the app.
 - SOS (0.9.2): a long press on the Ask area in any state; the keeper's name and number stay
   on the phone (never in the settings report). The call uses a `tel:` link: iOS asks first.
+  The SOS speaks with the iPhone voice on purpose (works offline, keeps the countdown timing;
+  decided Nov 30).
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---

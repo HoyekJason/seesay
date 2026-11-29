@@ -111,6 +111,13 @@ describe('tap-to-talk states', () => {
     expect(state).toEqual({ phase: 'ready', detail: "I didn't hear anything." })
   })
 
+  it('a quick tap-tap the server could not read: back to Ready from Thinking (0.9.3)', () => {
+    const state = step(INITIAL_TALK, { type: 'listening' }, { type: 'sent' }, { type: 'nothing-heard', text: "I didn't hear anything." })
+    expect(state).toEqual({ phase: 'ready', detail: "I didn't hear anything." })
+    const speaking = step(INITIAL_TALK, { type: 'listening' }, { type: 'sent' }, { type: 'answer', text: 'x' })
+    expect(step(speaking, { type: 'nothing-heard', text: 'late' })).toBe(speaking)
+  })
+
   it('any failure is a Problem with its reason, and a tap tries again', () => {
     const state = step(INITIAL_TALK, { type: 'listening' }, { type: 'sent' }, { type: 'problem', reason: 'No answer.' })
     expect(state).toEqual({ phase: 'problem', detail: 'No answer.' })

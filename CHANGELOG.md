@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.3 — unreleased (quick tap answered in the answer voice)
+
+- fix(mobile): a quick tap-tap (under 0.4 s of recording) is now sent like any question, so the
+  server's "I didn't catch that" comes in the ElevenLabs voice after the thinking tone, instead
+  of the iPhone voice at once. If the server cannot read so short a recording, the phone says
+  "I didn't hear anything" itself and returns to Ready (not a Problem). No speech for 5 s still
+  sends nothing.
+
 ## 0.9.2 — unreleased (SOS from the phone)
 
 - feat(mobile): SOS — a 1.2 s long press on the Ask area (or the VoiceOver action "Send SOS"),
