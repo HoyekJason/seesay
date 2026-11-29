@@ -14,6 +14,13 @@ export interface SystemStatus {
   device: string
   models_loaded: Record<string, boolean>
   queue_depth: number
+  enrichment_queue_depth?: number
+  enrichment_skipped?: number
+  /** Gemini requests since midnight Pacific time (Google's quota day). */
+  gemini_requests_today?: number | null
+  gemini_daily_limit?: number
+  /** Face and head-area regions blurred since local midnight (0.9.0). */
+  faces_blurred_today?: number | null
   resources: {
     cpu_percent: number
     process_cpu_percent: number
@@ -39,4 +46,22 @@ export function formatUptime(seconds: number): string {
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   return h > 0 ? `${h}h ${m}m` : m > 0 ? `${m}m ${s % 60}s` : `${s}s`
+}
+
+/** GET /api/system/config: what the dashboard needs from it. */
+export interface SystemConfig {
+  server_sample_fps: number
+  frame_retention_minutes: number
+}
+
+export async function fetchSystemConfig(fetchImpl: typeof fetch = fetch): Promise<SystemConfig> {
+  const res = await fetchImpl('/api/system/config', { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`Server answered ${res.status}`)
+  return (await res.json()) as SystemConfig
+}
+
+/** "37 / 500" — Gemini requests today against the daily limit, or null when unknown. */
+export function geminiUsage(status: Pick<SystemStatus, 'gemini_requests_today' | 'gemini_daily_limit'> | null): string | null {
+  if (!status || status.gemini_requests_today == null) return null
+  return `${status.gemini_requests_today} / ${status.gemini_daily_limit ?? '?'}`
 }

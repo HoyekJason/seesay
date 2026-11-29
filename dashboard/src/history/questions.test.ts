@@ -9,6 +9,7 @@ import {
   mergeAnswers,
   retryLabel,
   statusLabel,
+  timingSegments,
   type AnswerItem,
   type AnswerSource,
 } from './questions.ts'
@@ -131,5 +132,18 @@ describe('retryLabel', () => {
     expect(retryLabel({ provider_requests: 2 })).toBe('retried after 503')
     expect(retryLabel({ provider_requests: 1 })).toBeNull()
     expect(retryLabel({})).toBeNull()
+  })
+})
+
+describe('timingSegments', () => {
+  it('orders the steps like the pipeline, drops tiny ones and gives each its share', () => {
+    const segments = timingSegments({ model: 750, stt: 200, route: 0.2, frames: 50, total: 1010 })
+    expect(segments.map((s) => s.step)).toEqual(['stt', 'frames', 'model'])
+    expect(segments.map((s) => Math.round(s.percent))).toEqual([20, 5, 75])
+  })
+
+  it('puts the 503 retry after the first model call', () => {
+    const segments = timingSegments({ model_retry: 900, retry_wait: 500, model: 300 })
+    expect(segments.map((s) => s.step)).toEqual(['model', 'retry_wait', 'model_retry'])
   })
 })

@@ -1,2 +1,3 @@
-// Frame timeline (GET /api/frames + live events).
-export { Timeline } from './Timeline.tsx'
+// Frame filmstrip (GET /api/frames + live events) and the frame detail drawer.
+export { Filmstrip } from './Filmstrip.tsx'
+export { useFrames } from './useFrames.ts'

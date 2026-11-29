@@ -1,70 +1,69 @@
-// System status panel: backend health, external services and resources. Polls every 5 s.
-import { useEffect, useState } from 'react'
-import { fetchSystemStatus, formatUptime, type SystemStatus } from '../api/system.ts'
+// System panel: backend health, models, queues, resources and external services. The data comes
+// from the page's single status poll (useSystemStatus).
+import { Server } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { formatUptime } from '../api/system.ts'
+import type { SystemState } from './useSystemStatus.ts'
 
-const POLL_MS = 5000
-
-export function StatusPanel() {
-  const [status, setStatus] = useState<SystemStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let cancelled = false
-    const load = () =>
-      fetchSystemStatus()
-        .then((s) => {
-          if (!cancelled) {
-            setStatus(s)
-            setError(null)
-          }
-        })
-        .catch((err: unknown) => {
-          if (!cancelled) setError(err instanceof Error ? err.message : String(err))
-        })
-    void load()
-    const id = window.setInterval(() => void load(), POLL_MS)
-    return () => {
-      cancelled = true
-      window.clearInterval(id)
-    }
-  }, [])
-
-  if (error) return <section className="panel bad">Backend not reachable: {error}</section>
-  if (!status) return <section className="panel">Loading status…</section>
-
-  const r = status.resources
+export function StatusPanel({ state }: { state: SystemState }) {
+  const { status, error } = state
   return (
-    <section className="panel">
-      <h2>
-        System <span className={`badge ${status.status}`}>{status.status}</span>
-      </h2>
-      <dl>
-        <dt>Version</dt>
-        <dd>{status.version}</dd>
-        <dt>Uptime</dt>
-        <dd>{formatUptime(status.uptime_s)}</dd>
-        <dt>Vision provider</dt>
-        <dd>{status.vision_provider}</dd>
-        <dt>Device</dt>
-        <dd>{status.device}</dd>
-        <dt>Backend CPU</dt>
-        <dd>{r.process_cpu_percent.toFixed(1)}% of all cores</dd>
-        <dt>CPU / RAM</dt>
-        <dd>
-          {r.cpu_percent.toFixed(0)}% · {(r.ram_used_mb / 1024).toFixed(1)} /{' '}
-          {(r.ram_total_mb / 1024).toFixed(1)} GB
-        </dd>
-        <dt>Queue</dt>
-        <dd>{status.queue_depth}</dd>
-      </dl>
-      <h3>Services</h3>
-      <ul>
-        {Object.entries(status.checks).map(([name, c]) => (
-          <li key={name} className={c.ok ? 'ok' : 'bad'}>
-            {name}: {c.ok ? `ok (${c.latency_ms ?? '?'} ms)` : c.detail}
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Card className="gap-3 py-4" aria-labelledby="system-title">
+      <CardHeader className="px-4">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Server className="size-5" aria-hidden />
+          <h2 id="system-title">System</h2>
+          {status && (
+            <Badge variant="outline" className={status.status === 'ok' ? 'text-ok' : 'text-warn'}>
+              {status.status}
+            </Badge>
+          )}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-4 text-sm">
+        {error && (
+          <p role="alert" className="text-bad">
+            Backend not reachable: {error}
+          </p>
+        )}
+        {!error && !status && <p>Loading status…</p>}
+        {status && (
+          <>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt className="text-muted-foreground">Uptime</dt>
+              <dd>{formatUptime(status.uptime_s)}</dd>
+              <dt className="text-muted-foreground">Vision</dt>
+              <dd>
+                {status.vision_provider} · {status.device}
+              </dd>
+              <dt className="text-muted-foreground">CPU / RAM</dt>
+              <dd>
+                {status.resources.cpu_percent.toFixed(0)}% · {(status.resources.ram_used_mb / 1024).toFixed(1)} /{' '}
+                {(status.resources.ram_total_mb / 1024).toFixed(1)} GB
+              </dd>
+              <dt className="text-muted-foreground">Queues</dt>
+              <dd>
+                analysis {status.queue_depth} · enrichment {status.enrichment_queue_depth ?? '?'} · skipped{' '}
+                {status.enrichment_skipped ?? '?'}
+              </dd>
+              <dt className="text-muted-foreground">Models</dt>
+              <dd>
+                {Object.entries(status.models_loaded)
+                  .map(([name, ok]) => `${name} ${ok ? '✓' : '✗'}`)
+                  .join(' · ')}
+              </dd>
+            </dl>
+            <ul className="mt-2 space-y-0.5">
+              {Object.entries(status.checks).map(([name, c]) => (
+                <li key={name} className={c.ok ? 'text-ok' : 'text-bad'}>
+                  {name}: {c.ok ? `ok (${c.latency_ms ?? '?'} ms)` : c.detail}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }

@@ -1,4 +1,6 @@
-// Stream summary (as measured by the server) and the latest stream events.
+// Stream summary (as measured by the server) and the latest stream events, in a collapsible
+// section (closed by default: the header already shows the state).
+import { Card, CardContent } from '@/components/ui/card'
 import { describeStream, privacyMessage, type EventStream, type ServerEvent } from './events.ts'
 
 function describe(e: ServerEvent): string {
@@ -36,28 +38,29 @@ function describe(e: ServerEvent): string {
 export function EventLog({ events }: { events: EventStream }) {
   const { connected, log, stream } = events
   return (
-    <section className="panel">
-      <h2>
-        Stream events <span className={`badge ${connected ? 'ok' : 'bad'}`}>{connected ? 'connected' : 'offline'}</span>
-      </h2>
-      <p className="server-stream">{describeStream(stream)}</p>
-      {privacyMessage(stream) && (
-        <p role="alert" className="stream-stalled">
-          {privacyMessage(stream)}
-        </p>
-      )}
-      {stream?.live && stream.stalled && (
-        <p role="alert" className="stream-stalled">
-          Stream stalled: the phone is connected but no frame has arrived for a few seconds.
-        </p>
-      )}
-      <ol className="event-log">
-        {log.map((e, i) => (
-          <li key={`${e.at ?? ''}-${i}`}>
-            <time>{e.at ? new Date(e.at).toLocaleTimeString() : ''}</time> {describe(e)}
-          </li>
-        ))}
-      </ol>
-    </section>
+    <Card className="py-3">
+      <CardContent className="px-4">
+        <details>
+          <summary className="cursor-pointer text-lg font-semibold">
+            <h2 className="inline">Stream events</h2>{' '}
+            <span className={connected ? 'text-sm text-ok' : 'text-sm text-bad'}>{connected ? 'connected' : 'offline'}</span>
+            <span className="ml-3 text-sm font-normal text-muted-foreground">{describeStream(stream)}</span>
+          </summary>
+          {privacyMessage(stream) && (
+            <p role="alert" className="mt-2 text-bad">
+              {privacyMessage(stream)}
+            </p>
+          )}
+          <ol className="mt-2 max-h-64 space-y-0.5 overflow-y-auto text-sm">
+            {log.map((e, i) => (
+              <li key={`${e.at ?? ''}-${i}`}>
+                <time className="mr-2 text-muted-foreground">{e.at ? new Date(e.at).toLocaleTimeString() : ''}</time>
+                {describe(e)}
+              </li>
+            ))}
+          </ol>
+        </details>
+      </CardContent>
+    </Card>
   )
 }

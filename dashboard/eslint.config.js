@@ -16,4 +16,6 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+  // shadcn/ui components are generated code that also exports their variants.
+  { files: ['src/components/ui/**'], rules: { 'react-refresh/only-export-components': 'off' } },
 )

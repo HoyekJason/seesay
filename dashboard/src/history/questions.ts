@@ -77,7 +77,7 @@ export function mergeAnswers(current: AnswerItem[], incoming: AnswerItem[]): Ans
   return [...byId.values()].sort((a, b) => b.asked_at.localeCompare(a.asked_at))
 }
 
-const STEP_ORDER = ['upload_read', 'stt_decode', 'stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'safety', 'store']
+const STEP_ORDER = ['upload_read', 'checks', 'stt_decode', 'stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'retry_wait', 'model_retry', 'safety', 'store']
 
 /** "model 812 · search 14 · … = 905 ms": the steps that took time, in pipeline order. */
 export function describeLatency(latency: Record<string, number>): string {
@@ -159,4 +159,24 @@ export function describeClient(latency: Record<string, number> | null | undefine
 /** "retried after 503" when Gemini needed its one extra request, else null. */
 export function retryLabel(item: Pick<AnswerItem, 'provider_requests'>): string | null {
   return (item.provider_requests ?? 0) >= 2 ? 'retried after 503' : null
+}
+
+export interface TimingSegment {
+  step: string
+  ms: number
+  /** Share of the steps' sum, 0–100. */
+  percent: number
+}
+
+/** The answer's steps in pipeline order, for the stacked timing bar (steps under 1 ms left out). */
+export function timingSegments(latency: Record<string, number>): TimingSegment[] {
+  const steps = Object.entries(latency)
+    .filter(([step, ms]) => step !== 'total' && ms >= 1)
+    .sort(([a], [b]) => {
+      const ia = STEP_ORDER.indexOf(a)
+      const ib = STEP_ORDER.indexOf(b)
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+    })
+  const sum = steps.reduce((total, [, ms]) => total + ms, 0)
+  return steps.map(([step, ms]) => ({ step, ms: Math.round(ms), percent: sum > 0 ? (100 * ms) / sum : 0 }))
 }

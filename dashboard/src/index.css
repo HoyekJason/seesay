@@ -1,427 +1,118 @@
+/* SeeSay dashboard (0.9.0): Tailwind CSS v4 + shadcn/ui tokens.
+ * Dark is the default theme (class "dark" on <html>); light is the option. Every colour is a
+ * #rrggbb value so src/lib/contrast.test.ts can check text contrast (WCAG AA, 4.5:1) in both
+ * themes. The root font size grows with the "A+" switch (projector). */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f9;
-  --panel: #fff;
-  --fg: #16181d;
-  --muted: #5b6270;
-  --border: #d9dde3;
-  --ok: #1a7f37;
-  --bad: #b35900;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  line-height: 1.5;
+  --background: #f4f6f9;
+  --foreground: #10141b;
+  --card: #ffffff;
+  --card-foreground: #10141b;
+  --popover: #ffffff;
+  --popover-foreground: #10141b;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --secondary: #e6eaf0;
+  --secondary-foreground: #10141b;
+  --muted: #e6eaf0;
+  --muted-foreground: #475164;
+  --accent: #e6eaf0;
+  --accent-foreground: #10141b;
+  --destructive: #b91c1c;
+  --border: #c9d1dc;
+  --input: #c9d1dc;
+  --ring: #1d4ed8;
+  --ok: #15703a;
+  --warn: #8a5300;
+  --bad: #b91c1c;
+  --sos: #b91c1c;
+  --sos-foreground: #ffffff;
+  --radius: 0.625rem;
+  font-size: 16px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1115;
-    --panel: #171a21;
-    --fg: #e8eaee;
-    --muted: #9aa3b2;
-    --border: #2a2f3a;
-    --ok: #4ac26b;
-    --bad: #f0a03c;
+.dark {
+  --background: #0a0d12;
+  --foreground: #e8ecf2;
+  --card: #131821;
+  --card-foreground: #e8ecf2;
+  --popover: #131821;
+  --popover-foreground: #e8ecf2;
+  --primary: #8ab4ff;
+  --primary-foreground: #0a0d12;
+  --secondary: #1f2633;
+  --secondary-foreground: #e8ecf2;
+  --muted: #1f2633;
+  --muted-foreground: #a7b1c2;
+  --accent: #1f2633;
+  --accent-foreground: #e8ecf2;
+  --destructive: #f87171;
+  --border: #2c3545;
+  --input: #2c3545;
+  --ring: #8ab4ff;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --sos: #b91c1c;
+  --sos-foreground: #ffffff;
+}
+
+/* Projector: larger text everywhere (rem-based sizes follow). */
+:root.text-large {
+  font-size: 20px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-sos: var(--sos);
+  --color-sos-foreground: var(--sos-foreground);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    line-height: 1.5;
+  }
+  /* A visible focus ring for keyboard users on everything focusable. */
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-}
-
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px 16px;
-}
-
-h1 {
-  font-size: 1.5rem;
-  margin: 0 0 1rem;
-}
-
-.panel {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px 20px;
-}
-
-.panel.bad {
-  border-color: var(--bad);
-}
-
-.panel h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.1rem;
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.panel h3 {
-  font-size: 0.95rem;
-  margin: 1rem 0 0.5rem;
-}
-
-.badge {
-  font-size: 0.75rem;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-}
-
-.badge.ok {
-  color: var(--ok);
-}
-
-.badge.degraded {
-  color: var(--bad);
-}
-
-dl {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 0;
-}
-
-dt {
-  color: var(--muted);
-}
-
-dd {
-  margin: 0;
-}
-
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.badge.wait {
-  color: var(--muted);
-}
-
-.badge.bad {
-  color: var(--bad);
-}
-
-main {
-  display: grid;
-  gap: 16px;
-}
-
-.columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-  align-items: start;
-}
-
-.live-video {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: contain;
-  background: #000;
-  border-radius: 8px;
-  display: block;
-}
-
-.live-stats,
-.server-stream {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.event-log {
-  list-style: none;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  max-height: 320px;
-  overflow-y: auto;
-  font-size: 0.9rem;
-}
-
-.event-log li {
-  padding: 4px 0;
-  border-top: 1px solid var(--border);
-}
-
-.event-log time {
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  margin-right: 0.5rem;
-}
-
-li.ok {
-  color: var(--ok);
-}
-
-li.bad {
-  color: var(--bad);
-}
-
-/* frame timeline */
-.timeline {
-  margin-top: 16px;
-}
-
-.timeline-summary,
-.timeline-empty {
-  color: var(--muted);
-  font-size: 0.9rem;
-  margin: 0 0 0.75rem;
-}
-
-.timeline-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 10px;
-  max-height: 420px;
-  overflow-y: auto;
-}
-
-.timeline-grid img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.timeline-caption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
-  font-size: 0.75rem;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
-/* stream stalled + access token */
-.stream-stalled {
-  color: var(--bad);
-  font-weight: 600;
-  margin: 0 0 0.5rem;
-}
-
-.badge.bad {
-  color: var(--bad);
-}
-
-.token-gate form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-.token-gate input {
-  flex: 1 1 240px;
-  padding: 8px 10px;
-  font: inherit;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.token-gate button {
-  padding: 8px 16px;
-  font: inherit;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.token-error {
-  color: var(--bad);
-}
-
-/* timeline thumbnails are buttons; frame detail panel */
-.timeline-thumb {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 8px;
-  background: none;
-  cursor: pointer;
-}
-
-.timeline-thumb.selected {
-  border-color: var(--ok);
-}
-
-.frame-detail {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 16px;
-  margin-bottom: 12px;
-}
-
-.frame-detail-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.frame-detail-head h3,
-.frame-detail h4 {
-  margin: 0.25rem 0;
-  font-size: 0.95rem;
-}
-
-.frame-detail-head button {
-  font: inherit;
-  padding: 4px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.frame-detail-body {
-  display: grid;
-  grid-template-columns: minmax(160px, 320px) 1fr;
-  gap: 16px;
-  align-items: start;
-}
-
-.frame-detail-body img {
-  width: 100%;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-}
-
-.frame-detail-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 0.5rem;
-}
-
-.frame-texts {
-  margin: 0 0 0.5rem;
-  padding-left: 1.2rem;
-}
-
-@media (max-width: 640px) {
-  .frame-detail-body {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* questions: history panel and ask box */
-.questions {
-  margin-top: 16px;
-}
-
-.ask-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 0.75rem;
-}
-
-.ask-form input {
-  flex: 1 1 280px;
-  padding: 8px 10px;
-  font: inherit;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--fg);
-}
-
-.ask-form button {
-  padding: 8px 16px;
-  font: inherit;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--panel);
-  color: var(--fg);
-  cursor: pointer;
-}
-
-.question-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 520px;
-  overflow-y: auto;
-}
-
-.question-item {
-  border-top: 1px solid var(--border);
-  padding: 10px 0;
-}
-
-.question-text,
-.answer-text,
-.question-meta {
-  margin: 0 0 6px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.answer-text {
-  font-weight: 600;
-}
-
-.question-time,
-.question-meta {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.source-list {
-  list-style: none;
-  margin: 0 0 6px;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 8px;
-}
-
-.source-list img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-}
-
-.source-placeholder {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
+/* Screen-reader-only text (labels that are clear visually from the layout). */
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -429,4 +120,13 @@ li.bad {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
