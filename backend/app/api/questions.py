@@ -12,6 +12,7 @@ language of "I didn't catch that" (empty or too unsure transcript, no model call
 The audio is read into memory, transcribed and dropped; it is never stored.
 """
 
+import base64
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from uuid import UUID
@@ -40,12 +41,14 @@ class QuestionIn(BaseModel):
     text: str = Field(min_length=1)
     session_id: UUID | None = None
     lang: Literal["en", "fr"] | None = None  # detected from the text when not given
+    tts: bool = False  # the client wants the answer as ElevenLabs audio (0.9.1)
 
 
 class VoiceFields(BaseModel):
     session_id: UUID | None = None
     lang: Literal["en", "fr"] | None = None  # given to Whisper; detected when missing
     app_lang: Literal["en", "fr"] | None = None  # for "I didn't catch that"
+    tts: bool = False  # the phone wants the answer as ElevenLabs audio (0.9.1)
 
 
 class ClientTimings(BaseModel):
@@ -92,6 +95,14 @@ class AnswerOut(BaseModel):
     stt: dict | None = None  # voice: model, language, confidence, audio length
     provider_requests: int = 0  # requests sent to Gemini: 2 = retried once after a 503
     client_latency_ms: dict[str, float] | None = None  # the phone's timings, when sent
+    # The spoken answer (0.9.1): ElevenLabs MP3 as base64 when asked for and available; else
+    # null and the phone speaks with its own voice. voice_note says why there is no audio.
+    voice: Literal["elevenlabs", "device"] = "device"
+    voice_note: str | None = None
+    audio_base64: str | None = None
+    audio_mime: str | None = None
+    tts_credits: int | None = None
+    tts_bytes: int | None = None
 
 
 class History(BaseModel):
@@ -141,6 +152,12 @@ def answer_out(result: AskResult) -> AnswerOut:
         input=result.input_kind,  # type: ignore[arg-type]
         stt=result.stt,
         provider_requests=result.provider_requests,
+        voice=result.voice,  # type: ignore[arg-type]
+        voice_note=result.voice_note,
+        audio_base64=base64.b64encode(result.audio).decode() if result.audio else None,
+        audio_mime=result.audio_mime,
+        tts_credits=result.tts_credits,
+        tts_bytes=len(result.audio) if result.audio else None,
     )
 
 
@@ -172,7 +189,9 @@ async def _ask(request: Request, service: QuestionService, settings: Settings) -
             f"The question is longer than {settings.question_max_chars} characters",
         )
     try:
-        result = await service.ask(text, session_id=body.session_id, language=body.lang)
+        result = await service.ask(
+            text, session_id=body.session_id, language=body.lang, want_audio=body.tts
+        )
     except SessionNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found") from exc
     return answer_out(result)
@@ -206,6 +225,7 @@ async def _ask_voice(request: Request, service: QuestionService, settings: Setti
             language=fields.lang,
             app_language=fields.app_lang,
             timer=timer,
+            want_audio=fields.tts,
         )
     except SessionNotFoundError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Session not found") from exc
@@ -294,6 +314,9 @@ async def question_history(
                 stt=question.stt,
                 client_latency_ms=answer.client_latency,
                 provider_requests=answer.provider_requests,
+                voice="elevenlabs" if answer.tts_chars else "device",
+                tts_credits=answer.tts_credits,
+                tts_bytes=answer.tts_bytes,
             )
         )
     return History(items=items, total=total, limit=limit, offset=offset)

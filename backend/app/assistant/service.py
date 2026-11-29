@@ -14,6 +14,11 @@ Voice questions (`ask_voice`) are transcribed first (faster-whisper, assistant/s
 empty or too unsure transcript gets "I didn't catch that" in the app's language — no routing,
 no model call. Otherwise the transcript is asked like a text question, in Whisper's language.
 
+Spoken answer (0.9.1): when the client asks for it (`want_audio`), the filtered answer text is
+turned into speech by ElevenLabs (assistant/tts.py) within ELEVENLABS_TIMEOUT_S and under the
+daily character limit; otherwise, or on any error, there is no audio and the phone speaks with
+its own voice. The `tts` step time, characters, credits and audio size are stored.
+
 Every answer — the model's and each fixed sentence — goes through the safety filter
 (`assistant/safety.py`). Each step's time is stored with the answer (`answers.latency`, ms).
 Heavy work (text embedding, JPEG encoding, reading stored images) runs in threads, never on
@@ -42,6 +47,7 @@ from app.assistant.quota import GeminiQuota
 from app.assistant.router import Route, route
 from app.assistant.safety import filter_answer
 from app.assistant.stt import Transcriber, Transcript
+from app.assistant.tts import Speech, TextToSpeech
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.models import Answer, Frame, Question
@@ -53,7 +59,9 @@ from app.streaming.manager import StreamManager
 
 logger = logging.getLogger(__name__)
 
-STEPS = ("language", "route", "embed", "search", "frames", "quota", "model", "safety", "store")
+STEPS = (
+    "language", "route", "embed", "search", "frames", "quota", "model", "safety", "tts", "store",
+)  # fmt: skip
 
 
 class SessionNotFoundError(LookupError):
@@ -117,6 +125,11 @@ class AskResult:
     input_kind: str = "text"
     stt: dict | None = None
     provider_requests: int = 0  # requests sent to the provider (2 = retried after a 503)
+    audio: bytes | None = None  # the spoken answer (ElevenLabs), when asked for and available
+    audio_mime: str | None = None
+    voice: str = "device"  # elevenlabs | device (the phone's own voice)
+    voice_note: str | None = None  # why there is no ElevenLabs audio, when it was asked for
+    tts_credits: int | None = None
 
 
 class QuestionService:
@@ -132,6 +145,7 @@ class QuestionService:
         bus: EventBus,
         transcriber: Transcriber | None = None,
         ocr_pauser: OcrPauser | None = None,
+        tts: TextToSpeech | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -143,6 +157,7 @@ class QuestionService:
         self._bus = bus
         self._transcriber = transcriber
         self._ocr = ocr_pauser
+        self._tts = tts
 
     async def ask(
         self,
@@ -155,6 +170,7 @@ class QuestionService:
         timer: Timer | None = None,
         stt: dict | None = None,
         asked_at: datetime | None = None,
+        want_audio: bool = False,
     ) -> AskResult:
         timer = timer or Timer()
         asked_at = asked_at or datetime.now(UTC)
@@ -168,8 +184,9 @@ class QuestionService:
 
         if decided.intent == "repeat":
             return await self._repeat(
-                text, lang, decided, session_id, input_kind, asked_at, timer, extra_latency, stt
-            )
+                text, lang, decided, session_id, input_kind, asked_at, timer, extra_latency, stt,
+                want_audio,
+            )  # fmt: skip
 
         if decided.intent == "now":
             evidence, status = await self._now_evidence(lang, timer)
@@ -214,6 +231,7 @@ class QuestionService:
             timer=timer,
             extra_latency=extra_latency or {},
             stt=stt,
+            want_audio=want_audio,
         )
         self._publish(result)
         return result
@@ -255,6 +273,7 @@ class QuestionService:
         language: Language | None = None,
         app_language: Language | None = None,
         timer: Timer | None = None,
+        want_audio: bool = False,
     ) -> AskResult:
         """Transcribe, then answer like a text question. `language`: the question's language
         when the app knows it (given to Whisper); otherwise Whisper's detected language is used.
@@ -302,6 +321,7 @@ class QuestionService:
                 timer=timer,
                 stt=stt,
                 asked_at=asked_at,
+                want_audio=want_audio,
             )
         # Empty or too unsure: no routing, no model call.
         lang: Language = app_language or language or "en"
@@ -325,6 +345,7 @@ class QuestionService:
             timer=timer,
             extra_latency={},
             stt=stt,
+            want_audio=want_audio,
         )
         self._publish(result)
         return result
@@ -340,6 +361,7 @@ class QuestionService:
         timer: Timer,
         extra_latency: dict[str, float] | None,
         stt: dict | None,
+        want_audio: bool = False,
     ) -> AskResult:
         """Say the last answer again. It is spoken in the language it was given in (the phone
         picks the voice from the result's language)."""
@@ -373,6 +395,7 @@ class QuestionService:
             timer=timer,
             extra_latency=extra_latency or {},
             stt=stt,
+            want_audio=want_audio,
         )
         self._publish(result)
         return result
@@ -564,7 +587,11 @@ class QuestionService:
         timer: Timer,
         extra_latency: dict[str, float],
         stt: dict | None = None,
+        want_audio: bool = False,
     ) -> AskResult:
+        speech, voice_note = (
+            (await self._speak(spoken, lang, timer)) if want_audio else (None, None)
+        )
         question = Question(
             id=uuid.uuid4(),
             session_id=session_id,
@@ -610,6 +637,9 @@ class QuestionService:
                 provider_requests=requests,
                 safety_rewritten=safety_rewritten,
                 latency=latency,
+                tts_chars=len(spoken) if speech is not None else 0,
+                tts_credits=speech.credits if speech is not None else None,
+                tts_bytes=len(speech.audio) if speech is not None else None,
             )
             await repo.save(self._sessions, question, answer, sources)
         finally:
@@ -648,7 +678,44 @@ class QuestionService:
             input_kind=input_kind,
             stt=stt,
             provider_requests=requests,
+            audio=speech.audio if speech is not None else None,
+            audio_mime=speech.mime if speech is not None else None,
+            voice="elevenlabs" if speech is not None else "device",
+            voice_note=voice_note,
+            tts_credits=speech.credits if speech is not None else None,
         )
+
+    # ------------------------------------------------------------------ voice (0.9.1)
+
+    async def _speak(
+        self, text: str, lang: Language, timer: Timer
+    ) -> tuple[Speech | None, str | None]:
+        """The answer as ElevenLabs audio, or (None, why not). Never raises: the phone then
+        speaks with its own voice."""
+        if self._tts is None:
+            return None, "no_tts"
+        limit = self._settings.elevenlabs_daily_char_limit
+        midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            used, _ = await repo.tts_usage_since(self._sessions, midnight)
+        except Exception:
+            logger.exception("ElevenLabs usage could not be read: no call")
+            return None, "usage_unknown"
+        if used + len(text) > limit:
+            timer.lap("tts")
+            return None, "daily_limit"
+        try:
+            async with asyncio.timeout(self._settings.elevenlabs_timeout_s):
+                speech = await self._tts.synthesize(text, lang)
+        except TimeoutError:
+            timer.lap("tts")
+            return None, "timeout"
+        except Exception as exc:
+            logger.warning("ElevenLabs failed: %s", exc)
+            timer.lap("tts")
+            return None, "error"
+        timer.lap("tts")
+        return speech, None
 
 
 def _encode_video_frame(frame: Any, quality: int = 85) -> bytes:

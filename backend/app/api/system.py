@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app import __version__
 from app.core.config import IceServer, Settings, Thresholds, get_settings
 from app.database.repositories.frames import regions_blurred_since
+from app.database.repositories.questions import tts_usage_since
 from app.database.session import ping as ping_database
 
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -52,6 +53,11 @@ class SystemStatus(BaseModel):
     # Face and head-area regions blurred since local midnight (pipeline_events: blur +
     # re-check), including frames retention has deleted since. None when the database is down.
     faces_blurred_today: int | None = None
+    # ElevenLabs voice (0.9.1): "elevenlabs" when a key is set, else "device" (the phone's).
+    voice_provider: str = "device"
+    elevenlabs_chars_today: int | None = None
+    elevenlabs_credits_today: int | None = None
+    elevenlabs_daily_char_limit: int = 0
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -105,6 +111,10 @@ async def system_status(
         faces_today: int | None = await regions_blurred_since(state.session_factory, midnight)
     except Exception:
         faces_today = None
+    try:
+        tts_chars, tts_credits = await tts_usage_since(state.session_factory, midnight)
+    except Exception:
+        tts_chars = tts_credits = None
     return SystemStatus(
         status="ok" if all(c.ok for c in checks.values()) else "degraded",
         version=__version__,
@@ -118,6 +128,10 @@ async def system_status(
         gemini_requests_today=gemini_today,
         gemini_daily_limit=settings.gemini_daily_limit,
         faces_blurred_today=faces_today,
+        voice_provider="elevenlabs" if getattr(state, "tts", None) is not None else "device",
+        elevenlabs_chars_today=tts_chars,
+        elevenlabs_credits_today=tts_credits,
+        elevenlabs_daily_char_limit=settings.elevenlabs_daily_char_limit,
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

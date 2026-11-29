@@ -91,6 +91,16 @@ class Settings(BaseSettings):
     # `scripts.evaluate --gemini` (correct answers must not drop).
     gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = "minimal"
 
+    # The spoken answer by ElevenLabs (0.9.1, assistant/tts.py). Without a key the phone speaks
+    # with its own voice. Free plan: non-commercial, attribution "Voice by ElevenLabs".
+    elevenlabs_api_key: SecretStr = SecretStr("")
+    elevenlabs_voice_id: str = "EXAVITQu4vr4xnSDxMaL"  # premade voice "Sarah" (en + fr)
+    elevenlabs_model: str = "eleven_flash_v2_5"  # lowest latency with English and French
+    elevenlabs_output_format: str = "mp3_22050_32"
+    elevenlabs_timeout_s: float = Field(default=3.0, gt=0)
+    # Characters sent per day (since local midnight); above it no call, the phone speaks.
+    elevenlabs_daily_char_limit: int = Field(default=3000, ge=0)
+
     # questions (assistant)
     # "now" questions use the newest blurred live picture only if it is at most this old.
     now_max_age_s: float = Field(default=2.0, gt=0)

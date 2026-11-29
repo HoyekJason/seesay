@@ -18,6 +18,7 @@ from app.api import auth, events, frames, phone, publish, questions, sessions, s
 from app.assistant.llm import build_provider
 from app.assistant.quota import GeminiQuota
 from app.assistant.service import QuestionService
+from app.assistant.tts import build_tts
 from app.core.auth import TokenAuthMiddleware
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus
@@ -111,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state.sampler.start()
         # Questions: one provider (mock or Gemini); Gemini's quota is checked before each call.
         state.provider = build_provider(settings)
+        state.tts = build_tts(settings)
         state.quota = GeminiQuota(
             settings.gemini_rate_per_minute,
             settings.gemini_daily_limit,
@@ -127,6 +129,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.bus,
             state.transcriber,
             state.enrichment,  # OCR is paused while a question is answered
+            state.tts,  # ElevenLabs voice (0.9.1), None without a key
         )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status
@@ -145,6 +148,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await state.enrichment.stop()
             await state.retention.stop()
             state.analysis.shutdown()
+            if state.tts is not None and hasattr(state.tts, "close"):
+                await state.tts.close()
             await state.engine.dispose()
             logger.info("backend stopped")
 

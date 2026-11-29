@@ -41,6 +41,20 @@ async def count_requests_since(session_factory: async_sessionmaker, since: datet
         )
 
 
+async def tts_usage_since(session_factory: async_sessionmaker, since: datetime) -> tuple[int, int]:
+    """(characters sent to ElevenLabs, credits it charged) since `since` (0.9.1)."""
+    async with session_factory() as db:
+        row = (
+            await db.execute(
+                select(
+                    func.coalesce(func.sum(Answer.tts_chars), 0),
+                    func.coalesce(func.sum(Answer.tts_credits), 0),
+                ).where(Answer.created_at >= since, Answer.tts_chars > 0)
+            )
+        ).one()
+    return int(row[0]), int(row[1])
+
+
 async def session_exists(db: AsyncSession, session_id: UUID) -> bool:
     return await db.get(Session, session_id) is not None
 

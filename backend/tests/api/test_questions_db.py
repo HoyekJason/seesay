@@ -191,12 +191,13 @@ def use_service(
     quota=None,
     transcriber=None,
     ocr_pauser=None,
+    tts=None,
 ):
     app = client.app
     settings = app.state.questions._settings
     service = QuestionService(
         settings, app.state.session_factory, world.storage, streams or FakeStreams(),
-        FakeTextEmbedder(), provider, quota, app.state.bus, transcriber, ocr_pauser,
+        FakeTextEmbedder(), provider, quota, app.state.bus, transcriber, ocr_pauser, tts,
     )  # fmt: skip
     app.state.questions = service
     return service
@@ -697,3 +698,72 @@ def test_sos_names_the_newest_stored_frame_and_stays_until_seen(app_world) -> No
     assert alert["id"] not in [a["id"] for a in client.get("/api/sos").json()["items"]]
     assert client.post("/api/sos/unknown/seen").status_code == 404
     assert client.post("/api/sos", json={"session_id": str(uuid.uuid4())}).status_code == 404
+
+
+# ------------------------------------------------------------------ ElevenLabs voice (0.9.1)
+
+
+def tts_service(client, world, tts, **settings_update):
+    service = use_service(client, world, MockProvider(reply="The wooden door is closed."), tts=tts)
+    service._settings = service._settings.model_copy(update=settings_update)
+    return service
+
+
+def test_the_answer_comes_back_as_elevenlabs_audio_and_is_counted(app_world) -> None:
+    import base64
+
+    from app.assistant.tts import MockTts
+
+    client, world = app_world
+    tts = MockTts()
+    tts_service(client, world, tts, elevenlabs_daily_char_limit=1_000_000)
+    before = client.get("/api/system/status").json()["elevenlabs_chars_today"]
+    body = ask(client, world, "What did I pass earlier?", tts=True)
+    assert body["voice"] == "elevenlabs" and body["voice_note"] is None
+    assert (
+        base64.b64decode(body["audio_base64"]).startswith(b"ID3")
+        and body["audio_mime"] == "audio/mpeg"
+    )
+    assert tts.calls == [(body["answer"], "en")]  # the filtered answer, in its language
+    assert "tts" in body["latency_ms"]
+    after = client.get("/api/system/status").json()["elevenlabs_chars_today"]
+    assert after == before + len(body["answer"])
+    history = client.get("/api/questions/history", params={"limit": 50}).json()["items"]
+    stored = next(i for i in history if i["question_id"] == body["question_id"])
+    assert stored["voice"] == "elevenlabs" and stored["tts_bytes"] == len(
+        base64.b64decode(body["audio_base64"])
+    )
+    assert stored.get("audio_base64") is None  # the audio itself is never stored
+
+
+def test_no_audio_unless_asked_for(app_world) -> None:
+    from app.assistant.tts import MockTts
+
+    client, world = app_world
+    tts = MockTts()
+    tts_service(client, world, tts, elevenlabs_daily_char_limit=1_000_000)
+    body = ask(client, world, "What did I pass earlier?")  # the dashboard's text questions
+    assert body["voice"] == "device" and body["audio_base64"] is None and tts.calls == []
+
+
+@pytest.mark.parametrize(
+    ("tts_kwargs", "update", "note"),
+    [
+        ({"fail": "boom"}, {}, "error"),
+        ({"delay_s": 0.5}, {"elevenlabs_timeout_s": 0.05}, "timeout"),
+        ({}, {"elevenlabs_daily_char_limit": 5}, "daily_limit"),
+    ],
+)
+def test_without_elevenlabs_audio_the_answer_is_still_given(
+    app_world, tts_kwargs, update, note
+) -> None:
+    from app.assistant.tts import MockTts
+
+    client, world = app_world
+    tts = MockTts(**tts_kwargs)
+    tts_service(client, world, tts, **{"elevenlabs_daily_char_limit": 1_000_000, **update})
+    body = ask(client, world, "What did I pass earlier?", tts=True)
+    assert body["status"] == "ok" and body["answer"] == "The wooden door is closed."
+    assert body["voice"] == "device" and body["voice_note"] == note and body["audio_base64"] is None
+    if note == "daily_limit":
+        assert tts.calls == []  # refused BEFORE calling ElevenLabs
