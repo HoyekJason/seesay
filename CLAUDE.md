@@ -232,6 +232,8 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised) and
   `clip-ViT-B-32-multilingual-v1` (question text, same vector space, en + fr)
 - google-genai 3.4 (Gemini)
+- ElevenLabs text-to-speech over HTTPS (httpx; 0.9.1): `eleven_flash_v2_5`, free plan
+  (non-commercial, "Voice by ElevenLabs"); the phone's expo-speech is the fallback
 - faster-whisper 1.2 (CTranslate2; `base` 145 MB and `small` 484 MB in `models/weights`);
   measured on the office CPU: base 0.65–1.3 s per question, small 2.5 s — `base` is the
   default (`WHISPER_MODEL`), `small` or larger on the GPU laptop (`docs/technical/voice.md`)
@@ -246,7 +248,7 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
   (`@tailwindcss/vite`), shadcn/ui components (Radix, in `src/components/ui/`), lucide-react
 - Docker Compose: `pgvector/pgvector:0.8.7-pg17`, `chrislusf/seaweedfs:4.51`
 
-Planned, not installed yet: nothing (ElevenLabs voice is 0.9.1).
+Planned, not installed yet: nothing.
 
 Gemini model name is NOT hard-coded — read `GEMINI_MODEL` from env (pick a free-tier Flash model
 in Google AI Studio).
@@ -278,6 +280,9 @@ GEMINI_TIMEOUT_S=12          GEMINI_RATE_PER_MINUTE=15 GEMINI_DAILY_LIMIT=500
 GEMINI_RETRY_ON_503=true     GEMINI_RETRY_DELAY_S=0.5  GEMINI_RETRY_MIN_TIME_S=3
 GEMINI_THINKING_LEVEL=minimal                          # empty = the model's own default
 STT_HINTS_EN=...             STT_HINTS_FR=...          # Whisper hint phrases; empty = none
+ELEVENLABS_API_KEY=...       ELEVENLABS_VOICE_ID=EXAVITQu4vr4xnSDxMaL   # empty key: phone voice
+ELEVENLABS_MODEL=eleven_flash_v2_5   ELEVENLABS_OUTPUT_FORMAT=mp3_22050_32
+ELEVENLABS_TIMEOUT_S=3       ELEVENLABS_DAILY_CHAR_LIMIT=3000
 ANALYSIS_WORKERS=1           ANALYSIS_QUEUE_SIZE=8     PROCESSING_THREADS=2
 ICE_SERVERS=[]               VIEWER_MAX_WIDTH=640      VIEWER_FPS=15
 TLS_CERT=infrastructure/certs/server.pem   TLS_KEY=infrastructure/certs/server-key.pem
@@ -336,7 +341,7 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`–`0007`):
+Exist today (migrations `0001`–`0008`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
@@ -354,7 +359,8 @@ Exist today (migrations `0001`–`0007`):
 - `questions` (session_id SET NULL, text, language, intent now|past|repeat|none, route_keyword,
   input text|voice, asked_at) — kept for the evaluation, they do not expire
 - `answers` (question_id, text spoken, model_text before the filter, uncertain, status,
-  error, provider, model, provider_requested_at, safety_rewritten, latency jsonb per step)
+  error, provider, model, provider_requested_at, safety_rewritten, latency jsonb per step,
+  tts_chars, tts_credits, tts_bytes for the ElevenLabs voice)
 - `answer_sources` (answer_id, frame_id **ON DELETE SET NULL**, kind stored|live,
   captured_at, rank, score, score_parts) — when retention deletes the frame, frame_id
   becomes NULL and rank and score stay; deleting a frame is never blocked
@@ -462,6 +468,9 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   Voice on/off (off: VoiceOver reads the answer), speech rate and volume are phone settings.
 - NativeWind: never write a style as a function of `pressed` on a component with a className
   (it is dropped: the Ask area was invisible on the iPhone); a test enforces it.
+- ElevenLabs voice (0.9.1): the app asks for it (`tts=1`) only when its voice is on; it plays
+  the MP3 from the answer with expo-audio and falls back to expo-speech when there is no
+  audio, the player fails or nothing plays within 3 s. Never put the ElevenLabs key in the app.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -498,7 +507,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.9.0 (dashboard "control room", phone settings, SOS alerts); pushed to
+Version 0.9.1 (ElevenLabs voice with the phone's voice as fallback); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -552,3 +561,6 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Built, checked on the PC only (0.9.0):** the dashboard (screenshots at 1366×768 and
   1920×1080, dark and light); phone settings from the dashboard and SOS, end to end with a
   simulated phone; not yet with the iPhone (`mobile/README.md`, section J).
+- **Built, checked on the PC only (0.9.1):** the ElevenLabs voice — the free key works (one
+  real call and a 10-answer benchmark: delay median 270 ms, p95 569 ms, 32 credits per answer);
+  playback and the 3 s fallback on the iPhone not yet heard (`mobile/README.md`, section K).

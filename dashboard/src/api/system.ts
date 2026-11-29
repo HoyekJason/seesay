@@ -21,6 +21,11 @@ export interface SystemStatus {
   gemini_daily_limit?: number
   /** Face and head-area regions blurred since local midnight (0.9.0). */
   faces_blurred_today?: number | null
+  /** 0.9.1: "elevenlabs" when the server has a key, else "device" (the phone's own voice). */
+  voice_provider?: string
+  elevenlabs_chars_today?: number | null
+  elevenlabs_credits_today?: number | null
+  elevenlabs_daily_char_limit?: number
   resources: {
     cpu_percent: number
     process_cpu_percent: number
@@ -58,6 +63,14 @@ export async function fetchSystemConfig(fetchImpl: typeof fetch = fetch): Promis
   const res = await fetchImpl('/api/system/config', { headers: { Accept: 'application/json' } })
   if (!res.ok) throw new Error(`Server answered ${res.status}`)
   return (await res.json()) as SystemConfig
+}
+
+/** "120 / 3000 chars" — ElevenLabs characters today against the daily limit; null without it. */
+export function voiceUsage(
+  status: Pick<SystemStatus, 'voice_provider' | 'elevenlabs_chars_today' | 'elevenlabs_daily_char_limit'> | null,
+): string | null {
+  if (!status || status.voice_provider !== 'elevenlabs' || status.elevenlabs_chars_today == null) return null
+  return `${status.elevenlabs_chars_today} / ${status.elevenlabs_daily_char_limit ?? '?'} chars`
 }
 
 /** "37 / 500" — Gemini requests today against the daily limit, or null when unknown. */

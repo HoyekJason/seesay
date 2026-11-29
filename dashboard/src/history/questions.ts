@@ -47,6 +47,11 @@ export interface AnswerItem {
   provider_requests?: number
   /** The phone's own timings, from releasing the button to hearing the answer. */
   client_latency_ms?: Record<string, number> | null
+  /** 0.9.1: spoken by ElevenLabs or by the phone's own voice; credits and MP3 size. */
+  voice?: 'elevenlabs' | 'device'
+  voice_note?: string | null
+  tts_credits?: number | null
+  tts_bytes?: number | null
 }
 
 export async function fetchHistory(limit = 20, fetchImpl: typeof fetch = fetch): Promise<AnswerItem[]> {
@@ -77,7 +82,7 @@ export function mergeAnswers(current: AnswerItem[], incoming: AnswerItem[]): Ans
   return [...byId.values()].sort((a, b) => b.asked_at.localeCompare(a.asked_at))
 }
 
-const STEP_ORDER = ['upload_read', 'checks', 'stt_decode', 'stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'retry_wait', 'model_retry', 'safety', 'store']
+const STEP_ORDER = ['upload_read', 'checks', 'stt_decode', 'stt', 'language', 'route', 'embed', 'search', 'frames', 'quota', 'model', 'retry_wait', 'model_retry', 'safety', 'tts', 'store']
 
 /** "model 812 · search 14 · … = 905 ms": the steps that took time, in pipeline order. */
 export function describeLatency(latency: Record<string, number>): string {
@@ -159,6 +164,15 @@ export function describeClient(latency: Record<string, number> | null | undefine
 /** "retried after 503" when Gemini needed its one extra request, else null. */
 export function retryLabel(item: Pick<AnswerItem, 'provider_requests'>): string | null {
   return (item.provider_requests ?? 0) >= 2 ? 'retried after 503' : null
+}
+
+/** "ElevenLabs voice · 12 credits · 7 kB", or null for the phone's own voice. */
+export function describeTts(item: Pick<AnswerItem, 'voice' | 'tts_credits' | 'tts_bytes'>): string | null {
+  if (item.voice !== 'elevenlabs') return null
+  const parts = ['ElevenLabs voice']
+  if (item.tts_credits != null) parts.push(`${item.tts_credits} credits`)
+  if (item.tts_bytes != null) parts.push(`${(item.tts_bytes / 1024).toFixed(0)} kB`)
+  return parts.join(' · ')
 }
 
 export interface TimingSegment {

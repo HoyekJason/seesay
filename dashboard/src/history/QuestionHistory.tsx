@@ -14,6 +14,7 @@ import {
   describeClient,
   describeLatency,
   describeSource,
+  describeTts,
   describeVoice,
   fetchHistory,
   mergeAnswers,
@@ -25,6 +26,7 @@ import {
 
 // One colour per step group, repeated in the legend text (never colour alone).
 const STEP_COLOR: Record<string, string> = {
+  tts: '#f472b6',
   stt: '#8ab4ff',
   stt_decode: '#8ab4ff',
   model: '#fbbf24',
@@ -90,6 +92,7 @@ function AnswerCard({ item, onSource }: { item: AnswerItem; onSource: (frameId: 
       </p>
       {client && <p className="text-sm font-medium">{client}</p>}
       {voice && <p className="text-xs text-muted-foreground">{voice}</p>}
+      {describeTts(item) && <p className="text-xs text-muted-foreground">{describeTts(item)}</p>}
       <TimingBar latency={item.latency_ms} />
       {item.sources.length > 0 && (
         <ol className="flex flex-wrap gap-2" aria-label="Source frames">

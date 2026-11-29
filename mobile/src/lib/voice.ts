@@ -46,6 +46,10 @@ export interface AnswerResponse {
   uncertain: boolean
   status: string
   latency_ms: Record<string, number>
+  /** 0.9.1: the answer spoken by ElevenLabs (MP3, base64) when asked for and available. */
+  voice?: 'elevenlabs' | 'device'
+  voice_note?: string | null
+  audio_base64?: string | null
 }
 
 /** BCP 47 voice for expo-speech. */
@@ -93,6 +97,8 @@ export interface QuestionFields {
   uri: string
   sessionId: string | null
   language: QuestionLanguage
+  /** Ask the server for the ElevenLabs voice (0.9.1); off when the app's voice is off. */
+  tts?: boolean
 }
 
 /** The multipart body: the recording plus the language hints. */
@@ -106,6 +112,7 @@ export function questionForm(fields: QuestionFields, FormDataImpl: typeof FormDa
   if (fields.sessionId) form.append('session_id', fields.sessionId)
   if (fields.language !== 'auto') form.append('lang', fields.language) // else Whisper detects
   form.append('app_lang', appLanguage(fields.language))
+  if (fields.tts) form.append('tts', '1')
   return form
 }
 

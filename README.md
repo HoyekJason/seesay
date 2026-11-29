@@ -129,3 +129,9 @@ passes the safety filter. Details: `docs/technical/assistant.md`.
   unblurred is ever sent.
 - **Questions and answers are kept** for the evaluation (text only; no audio is stored). When a
   frame an answer used expires, the answer keeps its rank and score but no longer points to it.
+
+## Voice
+
+Spoken answers use the voice of [ElevenLabs](https://elevenlabs.io) when the server has an
+`ELEVENLABS_API_KEY` (free plan, non-commercial use). **Voice by ElevenLabs.** Without a key,
+or when ElevenLabs does not answer within 3 s, the phone speaks with its own voice.

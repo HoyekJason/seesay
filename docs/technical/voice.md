@@ -211,3 +211,31 @@ cannot be interrupted, and the live blur and storage pipeline keep the CPU busy 
 6. Silent switch on → the answer is still heard, through the speaker.
 7. VoiceOver on → double-tap to start, double-tap to send.
 8. Dashboard → Questions: each question with "voice · Whisper base · …" and the phone timings.
+
+## ElevenLabs voice (0.9.1)
+
+Server side only (`assistant/tts.py`): the key stays in `.env`, never in the app.
+
+- **Model:** `eleven_flash_v2_5` — the lowest-latency ElevenLabs model that speaks English and
+  French (32 languages, `fr` included; ~75-100 ms model time per ElevenLabs; 0.5 credit per
+  character list price). `eleven_v4_turbo` is as fast per the models page but not cheaper.
+  Voice: premade "Sarah" (`EXAVITQu4vr4xnSDxMaL`), `language_code` = the answer's language.
+  ElevenLabs lists French for this model; how the French sounds is to be judged by ear.
+- **Flow:** the app sends `tts=1` with a voice question when its own voice setting is on.
+  After the safety filter the server calls ElevenLabs (timeout `ELEVENLABS_TIMEOUT_S` 3 s, no
+  retry) and returns the MP3 as `audio_base64` in the answer, with `voice: "elevenlabs"`. No
+  key, an error, a timeout or the daily limit: no audio, `voice: "device"`, `voice_note` says
+  why. The app plays the MP3 with expo-audio (speech rate and volume settings applied); if it
+  has not started after 3 s or the player fails it speaks with expo-speech. A tap stops either.
+  Dashboard text questions never ask for audio.
+- **Daily limit:** `ELEVENLABS_DAILY_CHAR_LIMIT` (3000) characters since local midnight, summed
+  from `answers.tts_chars` (migration `0008`) and checked before each call. `tts_credits`
+  (ElevenLabs' `character-cost` header) and `tts_bytes` are stored; `/api/system/status` and
+  the dashboard header show characters today.
+- **Measured (Nov 29, `scripts/tts_bench.py`):** 10 real answers from the Nov 29 evaluation (5 en, 5 fr, 34-158 characters), office network, `eleven_flash_v2_5`, `mp3_22050_32`: added delay median **270 ms**, p95 **569 ms**; audio median **19.3 kB** (about 26 kB as base64 in the answer); **0.40 credits per character**, median **32 credits per answer**.
+- **Budget:** the free plan's 10,000 credits a month is about 25,000 characters, about 310
+  answers. At 3000 characters a day (about 1,200 credits) the month is used up in about 8
+  days of full use; about 800 characters a day would last the month. The API key cannot read
+  the plan's balance (it lacks the `user_read` permission), so the count is ours.
+- **Tests:** `MockTts` in `tests/api/test_questions_db.py` (audio, not asked, error, timeout,
+  daily limit); one real call with `RUN_ELEVENLABS_TESTS=1` (`tests/assistant/test_elevenlabs_real.py`).

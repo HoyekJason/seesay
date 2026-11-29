@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { voiceUsage } from '../api/system.ts'
 import {
   askQuestion,
   describeClient,
@@ -10,6 +11,7 @@ import {
   retryLabel,
   statusLabel,
   timingSegments,
+  describeTts,
   type AnswerItem,
   type AnswerSource,
 } from './questions.ts'
@@ -145,5 +147,21 @@ describe('timingSegments', () => {
   it('puts the 503 retry after the first model call', () => {
     const segments = timingSegments({ model_retry: 900, retry_wait: 500, model: 300 })
     expect(segments.map((s) => s.step)).toEqual(['model', 'retry_wait', 'model_retry'])
+  })
+})
+
+describe('ElevenLabs voice (0.9.1)', () => {
+  it('says how the answer was spoken', () => {
+    expect(describeTts({ voice: 'elevenlabs', tts_credits: 12, tts_bytes: 7168 })).toBe('ElevenLabs voice · 12 credits · 7 kB')
+    expect(describeTts({ voice: 'device' })).toBeNull()
+  })
+
+  it('shows ElevenLabs characters today against the limit, only when the server has a key', () => {
+    expect(voiceUsage({ voice_provider: 'elevenlabs', elevenlabs_chars_today: 120, elevenlabs_daily_char_limit: 3000 })).toBe('120 / 3000 chars')
+    expect(voiceUsage({ voice_provider: 'device', elevenlabs_chars_today: 0, elevenlabs_daily_char_limit: 3000 })).toBeNull()
+  })
+
+  it('puts the voice step after the safety filter', () => {
+    expect(timingSegments({ store: 5, tts: 700, safety: 2, model: 900 }).map((s) => s.step)).toEqual(['model', 'safety', 'tts', 'store'])
   })
 })

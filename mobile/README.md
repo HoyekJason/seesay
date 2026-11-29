@@ -163,6 +163,24 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## ElevenLabs voice (iPhone, 0.9.1) — section K
+
+The backend's `.env` has `ELEVENLABS_API_KEY` (restart after setting it). Settings → Voice →
+Speak the answers: on.
+
+1. Ask "What is in front of me?". Expected: the answer in the ElevenLabs voice ("Sarah"), not
+   the iPhone's voice. The dashboard's answer shows "ElevenLabs voice · N credits · N kB" and
+   the header "Voice N / 3000 chars".
+2. Settings → Question language: Français; ask "Qu'est-ce qu'il y a devant moi ?". Expected:
+   the answer in French, with a French accent (note whether it sounds right).
+3. Tap while the ElevenLabs voice speaks: it stops at once, "Ready".
+4. Speech rate Fast and Volume 50 %: the ElevenLabs voice is faster and quieter.
+5. Fallback: stop the backend's internet (or set `ELEVENLABS_API_KEY=` and restart), ask
+   again. Expected: the answer in the iPhone's own voice, no long silence. The dashboard shows
+   no "ElevenLabs voice" line for it.
+6. Silent switch on: the ElevenLabs voice is heard from the speaker.
+7. Settings → About: "Voice by ElevenLabs".
+
 ## Settings from the dashboard (iPhone, 0.9.0) — section J
 
 Needs `API_TOKEN` set in the backend's `.env` (restart it) and the same token in the app's

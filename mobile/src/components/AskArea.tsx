@@ -13,13 +13,16 @@
 // The states themselves (colour, icon, words, tap rules) are in lib/talk.ts.
 import Ionicons from '@expo/vector-icons/Ionicons'
 import {
+  createAudioPlayer,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio'
+import { File, Paths } from 'expo-file-system'
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type Ref } from 'react'
 import { AccessibilityInfo, Pressable, Text } from 'react-native'
+import { playAnswerAudio, type AnswerPlayback } from '../lib/answerAudio'
 import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
 import type { Settings } from '../lib/settings'
@@ -88,6 +91,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const startingRef = useRef(false)
   const startedAt = useRef(0)
   const meterTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const playback = useRef<AnswerPlayback | null>(null)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const lang = appLanguage(settings.questionLanguage)
@@ -170,7 +174,12 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     const { token, questionLanguage } = settingsRef.current
     try {
       marks.requestSent = Date.now()
-      const answer = await askByVoice(urls, token, { uri, sessionId: getSessionId(), language: questionLanguage })
+      const answer = await askByVoice(urls, token, {
+        uri,
+        sessionId: getSessionId(),
+        language: questionLanguage,
+        tts: settingsRef.current.voiceEnabled, // ElevenLabs voice only when the app speaks
+      })
       marks.responseReceived = Date.now()
       phaseRef.current = 'speaking'
       dispatch({ type: 'answer', text: answer.answer })
@@ -199,19 +208,49 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
           if (recorder.isRecording) await recorder.stop()
         },
         setAudioMode: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
-        speak: () =>
-          speakText(answer.answer, {
-            language: speechLanguage(answer.language),
+        speak: () => {
+          // The phone's own voice: the fallback, and the only voice without ElevenLabs audio.
+          const speakOwnVoice = () =>
+            speakText(answer.answer, {
+              language: speechLanguage(answer.language),
+              onStart: () => {
+                marks.speechStarted = Date.now()
+              },
+              onDone: () => {
+                marks.speechDone = Date.now()
+                finish()
+              },
+              onStopped: finish,
+              onError: finish,
+            })
+          const { voiceEnabled, speechRate, speechVolume } = settingsRef.current
+          if (!answer.audio_base64 || !voiceEnabled) return speakOwnVoice()
+          // ElevenLabs (0.9.1): play the MP3; no sound in 3 s or any error -> own voice.
+          playback.current = playAnswerAudio({
+            base64: answer.audio_base64,
+            writeFile: (bytes) => {
+              const file = new File(Paths.cache, `answer-${answer.answer_id}.mp3`)
+              if (!file.exists) file.create()
+              file.writeSync(bytes)
+              return file.uri
+            },
+            createPlayer: (fileUri) => createAudioPlayer(fileUri),
+            rate: speechRate,
+            volume: speechVolume,
             onStart: () => {
               marks.speechStarted = Date.now()
             },
             onDone: () => {
+              playback.current = null
               marks.speechDone = Date.now()
               finish()
             },
-            onStopped: finish,
-            onError: finish,
-          }),
+            onFail: () => {
+              playback.current = null
+              speakOwnVoice()
+            },
+          })
+        },
       })
     } catch (err) {
       await thinking.stop()
@@ -276,7 +315,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         void stopAndSend()
         break
       case 'stop-speech':
-        void Speech.stop() // onStopped → Ready, timings still sent
+        if (!playback.current?.stop()) void Speech.stop() // either voice → Ready, timings sent
         announce(message('stopped', lang))
         break
       case 'still-thinking':

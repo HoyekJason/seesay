@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.1 — unreleased (ElevenLabs voice)
+
+- feat(assistant): the answer is spoken by ElevenLabs (`eleven_flash_v2_5`, voice "Sarah",
+  English and French), server side only; the MP3 comes back as base64 in the answer when the
+  app asks for it. No key, an error, no audio within 3 s or `ELEVENLABS_DAILY_CHAR_LIMIT`
+  (3000 characters a day): the app speaks with its own voice, as before. Tap to stop works for
+  both. Characters, credits and audio size per answer (migration `0008`), characters today on
+  `/api/system/status` and the dashboard header.
+- 10 real answers from the Nov 29 evaluation (5 en, 5 fr, 34-158 characters), office network, `eleven_flash_v2_5`, `mp3_22050_32`: added delay median **270 ms**, p95 **569 ms**; audio median **19.3 kB** (about 26 kB as base64 in the answer); **0.40 credits per character**, median **32 credits per answer**.
+- test: mock voice tests; one real call with `RUN_ELEVENLABS_TESTS=1`; `scripts/tts_bench.py`.
+- docs: "Voice by ElevenLabs" in the README and the app's About text.
+
 ## 0.9.0 — unreleased (dashboard "control room", phone settings, SOS)
 
 - fix(mobile): the Ask area and the buttons were invisible on the iPhone (NativeWind drops a

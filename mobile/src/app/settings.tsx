@@ -302,6 +302,14 @@ export default function SettingsScreen() {
         </Group>
 
         <BigButton label="Save" color={colors.ready} textColor={colors.onState} height={96} onPress={() => void save()} />
+
+        <Group title="About">
+          <Help>
+            SeeSay — Describe the World, a course project. Answers come from what the camera saw; it is a helper,
+            not a replacement for a cane or a guide dog. Voice by ElevenLabs (when the server has an ElevenLabs
+            key; otherwise the phone's own voice).
+          </Help>
+        </Group>
       </ScrollView>
     </SafeAreaView>
   )

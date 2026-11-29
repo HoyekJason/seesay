@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Circle, Eye, EyeOff, Moon, Sun, Type } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
-import { geminiUsage, type SystemStatus } from '../api/system.ts'
+import { geminiUsage, voiceUsage, type SystemStatus } from '../api/system.ts'
 import type { StreamSnapshot } from '../status/events.ts'
 import { privacyState, streamState, type Tone } from './state.ts'
 
@@ -49,6 +49,7 @@ export function Header({ page, status, stream, eventsConnected, dark, onDark, la
   const live = streamState(stream, eventsConnected)
   const privacy = privacyState(stream)
   const gemini = geminiUsage(status)
+  const voice = voiceUsage(status)
   return (
     <header className="border-b bg-card">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
@@ -85,6 +86,12 @@ export function Header({ page, status, stream, eventsConnected, dark, onDark, la
             label={gemini ? `Gemini requests today: ${gemini}` : 'Gemini requests today: unknown'}
           >
             Gemini today {gemini ?? '?'}
+          </Chip>
+          <Chip
+            tone="idle"
+            label={voice ? `ElevenLabs voice today: ${voice}` : "Voice: the phone's own"}
+          >
+            {voice ? `Voice ${voice}` : 'Voice: phone'}
           </Chip>
           <Chip tone="idle" label="Strategy: server only">
             Strategy server_only

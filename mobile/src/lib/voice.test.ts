@@ -80,6 +80,15 @@ describe('languages', () => {
 })
 
 describe('questionForm', () => {
+  it('asks for the ElevenLabs voice only when the app speaks (0.9.1)', () => {
+    expect(fields(questionForm({ uri: 'file:///q.m4a', sessionId: null, language: 'en', tts: true }))).toEqual({
+      lang: 'en',
+      app_lang: 'en',
+      tts: '1',
+    })
+    expect(fields(questionForm({ uri: 'file:///q.m4a', sessionId: null, language: 'en', tts: false })).tts).toBeUndefined()
+  })
+
   it('passes the language to the server only when it is known', () => {
     expect(fields(questionForm({ uri: 'file:///q.m4a', sessionId: 's1', language: 'fr' }))).toEqual({
       session_id: 's1',
