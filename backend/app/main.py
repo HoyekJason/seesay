@@ -146,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # The phone's settings (relayed over /ws/publish) and SOS alerts, in memory (0.9.0).
         state.phone = PhoneSettingsHub(state.bus)
         state.alerts = AlertBook(state.bus)
+        state.streams.on_obstacle = state.phone.notify  # obstacle warnings to the phone (0.11.0)
         state.streams.start()
         # All processing is on the server: it samples the live stream into the pipeline.
         state.sampler = ServerSampler(state.streams, state.pipeline, settings.server_sample_fps)

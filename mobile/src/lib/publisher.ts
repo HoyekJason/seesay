@@ -11,6 +11,7 @@
 // unit-tested with fakes.
 
 import { backoffDelay, packFrame, parseServerMessage, type ServerMessage } from './protocol'
+import type { ObstacleWarning } from './obstacles'
 import { authHeaders, type ServerUrls } from './server'
 
 export interface Picture {
@@ -58,6 +59,8 @@ export interface PublisherOptions {
   getSettingsReport?: () => Record<string, unknown>
   /** The dashboard asked to change settings; answer with `sendJson` (settings.applied). */
   onSettingsChange?: (id: string, changes: Record<string, unknown>) => void
+  /** The server warns of an obstacle (0.11.0); the app decides whether to say it. */
+  onObstacle?: (warning: ObstacleWarning) => void
   /** Injected for tests. */
   createSocket?: (url: string, headers: Record<string, string>) => WebSocket
   fetchImpl?: typeof fetch
@@ -204,6 +207,7 @@ export class StillPublisher {
       if (socket !== this.socket) return
       const message = parseServerMessage(event.data)
       if (message?.type === 'settings.set') this.options.onSettingsChange?.(message.id, message.changes)
+      else if (message?.type === 'obstacle.warning') this.options.onObstacle?.(message)
       else if (message && message.type !== 'hello') this.resolveAck(message)
     }
     socket.onerror = () => {

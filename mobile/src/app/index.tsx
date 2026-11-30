@@ -12,12 +12,14 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useFocusEffect, useRouter } from 'expo-router'
+import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { AccessibilityInfo, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AskArea, type AskAreaHandle } from '../components/AskArea'
 import { BigButton } from '../components/BigButton'
-import { announce, cue } from '../lib/cues'
+import { announce, cue, playSound } from '../lib/cues'
+import { warningToSay, type ObstacleWarning } from '../lib/obstacles'
 import { setLiveStats } from '../lib/liveStats'
 import { applyChanges, reportOf } from '../lib/remoteSettings'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
@@ -25,7 +27,7 @@ import { parseServerAddress } from '../lib/server'
 import { DEFAULT_SETTINGS, loadSettings, savePictureSizes, saveSettings, type Settings } from '../lib/settings'
 import { isBusy, type TalkPhase } from '../lib/talk'
 import { colors, sizes } from '../lib/theme'
-import { appLanguage, message } from '../lib/voice'
+import { appLanguage, message, speechLanguage } from '../lib/voice'
 
 const KEEP_AWAKE_TAG = 'streaming'
 
@@ -170,6 +172,31 @@ export default function MainScreen() {
     }
   }, [])
 
+  /**
+   * Obstacle warning from the server (0.11.0): a distinct sound, then the short phrase in the
+   * app's language — read by VoiceOver when it runs, else spoken by the phone's voice. Never
+   * while a question is asked or answered or during an SOS; then it is simply dropped (it is
+   * about now, so it is not worth saying late).
+   */
+  const onObstacle = useCallback((warning: ObstacleWarning) => {
+    const current = settingsRef.current
+    const lang = appLanguage(current.questionLanguage)
+    const text = warningToSay(warning, {
+      enabled: current.obstacleWarnings,
+      busy: busy.current || askRef.current?.sosActive() === true,
+      language: lang,
+    })
+    if (!text) return
+    playSound('obstacle')
+    void AccessibilityInfo.isScreenReaderEnabled()
+      .then((screenReader) => {
+        if (busy.current) return // a question started meanwhile
+        if (screenReader) announce(text)
+        else Speech.speak(text, { language: speechLanguage(lang), rate: current.speechRate, volume: current.speechVolume })
+      })
+      .catch(() => announce(text))
+  }, [])
+
   /** The dashboard changed settings: apply at once, save, confirm with the values now used. */
   const onSettingsChange = useCallback((id: string, changes: Record<string, unknown>) => {
     const result = applyChanges(settingsRef.current, changes)
@@ -207,10 +234,11 @@ export default function MainScreen() {
       onStats,
       getSettingsReport: () => reportOf(settingsRef.current),
       onSettingsChange,
+      onObstacle,
     })
     publisherRef.current = publisher
     void publisher.start()
-  }, [onSettingsChange, onState, onStats, takePicture])
+  }, [onObstacle, onSettingsChange, onState, onStats, takePicture])
 
   const stop = useCallback(() => {
     userStopped.current = true

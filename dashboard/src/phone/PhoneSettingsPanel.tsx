@@ -179,6 +179,15 @@ export function PhoneSettingsPanel({ events }: { events: EventStream }) {
             onCheckedChange={(voiceEnabled) => void change({ voiceEnabled })}
           />
         </label>
+        <label className="flex items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground">Obstacle warnings</span>
+          <Switch
+            aria-label="Obstacle warnings"
+            checked={s.obstacleWarnings !== false}
+            disabled={disabled}
+            onCheckedChange={(obstacleWarnings) => void change({ obstacleWarnings })}
+          />
+        </label>
         <Choice
           label="Speech rate"
           value={s.speechRate}

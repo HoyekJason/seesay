@@ -57,6 +57,8 @@ const ANNOUNCE_WAIT_MS = 2000
 export interface AskAreaHandle {
   /** Same as tapping the area (used by the VoiceOver magic tap). */
   tap: () => void
+  /** An SOS countdown or its result is under way (obstacle warnings wait, 0.11.0). */
+  sosActive: () => boolean
 }
 
 interface Props {
@@ -405,7 +407,11 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.')))
   }, [lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useImperativeHandle(ref, () => ({ tap: sosActive.current ? cancelSos : tap }), [tap, cancelSos])
+  useImperativeHandle(
+    ref,
+    () => ({ tap: sosActive.current ? cancelSos : tap, sosActive: () => sosActive.current }),
+    [tap, cancelSos],
+  )
 
   useEffect(
     () => () => {

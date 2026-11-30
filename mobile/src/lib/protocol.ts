@@ -1,6 +1,7 @@
 // Wire format of WS /ws/publish (see backend/app/api/publish.py):
 //   binary message = 8 bytes big-endian capture time (epoch ms) + JPEG bytes.
 // Pure functions (unit-tested); no native modules.
+import { isObstacleWarning, type ObstacleWarning } from './obstacles'
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 const LOOKUP = new Uint8Array(128).fill(255)
@@ -49,12 +50,15 @@ export type ServerMessage =
   | { type: 'error'; seq: number; reason: string }
   /** The dashboard changed settings (0.9.0): apply them and answer with settings.applied. */
   | { type: 'settings.set'; id: string; changes: Record<string, unknown> }
+  /** A hazard close or approaching (0.11.0): the phone may say it (lib/obstacles.ts). */
+  | ObstacleWarning
 
 export function parseServerMessage(text: unknown): ServerMessage | null {
   if (typeof text !== 'string') return null
   try {
     const value = JSON.parse(text) as { type?: unknown }
     if (value.type === 'hello' || value.type === 'ack' || value.type === 'error') return value as ServerMessage
+    if (value.type === 'obstacle.warning') return isObstacleWarning(value) ? value : null
     const set = value as { type?: unknown; id?: unknown; changes?: unknown }
     if (set.type === 'settings.set' && typeof set.id === 'string' && typeof set.changes === 'object' && set.changes !== null) {
       return value as ServerMessage

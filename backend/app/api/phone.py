@@ -45,6 +45,7 @@ class PhoneSettingsChanges(BaseModel):
     voiceEnabled: bool | None = None
     speechRate: float | None = Field(default=None, ge=0.5, le=2.0)
     speechVolume: float | None = Field(default=None, ge=0.0, le=1.0)
+    obstacleWarnings: bool | None = None  # 0.11.0
 
 
 class SettingsRequest(BaseModel):
@@ -67,6 +68,12 @@ def _hub(request: Request) -> PhoneSettingsHub:
 
 def _alerts(request: Request) -> AlertBook:
     return request.app.state.alerts
+
+
+@router.get("/api/obstacles/recent")
+async def recent_obstacles(request: Request) -> dict[str, Any]:
+    """The last 10 obstacle warnings (0.11.0, memory only), newest first."""
+    return {"items": list(request.app.state.streams.obstacles.recent)}
 
 
 @router.get("/api/phone/settings", response_model=PhoneSettingsOut)

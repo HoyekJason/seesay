@@ -109,6 +109,17 @@ Gemini request, and the server refuses before calling Gemini at 15 per minute an
 `GEMINI_DAILY_LIMIT` per day (`gemini_requests_today` in `/api/system/status`). Every answer
 passes the safety filter. Details: `docs/technical/assistant.md`.
 
+## Obstacle warnings (0.11.0)
+
+While streaming, the server looks at each live picture's object list (the same YOLO result as
+the privacy filter). It warns when a person, car, bicycle, motorcycle, bus, truck, chair, bench
+or dog fills at least 15 % of the picture near the middle, or its box grew by 30 % over the last
+3 pictures. Each kind waits 8 s before it can warn again. The phone plays three bright beeps and
+says a short phrase ("Car ahead.", "Person coming closer.") in its language, never while a
+question is asked or answered. Phone: Settings → Warnings → Obstacle warnings (on by default),
+also switchable from the dashboard. The dashboard lists the recent warnings. It is a helper, not
+a replacement for a cane or a guide dog. Details: `docs/technical/obstacles.md`.
+
 ## Privacy
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and

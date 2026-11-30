@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applySosEvent, changePhoneSettings, describePhoneSettings, type SosAlert } from './phone.ts'
+import { addObstacle, applySosEvent, changePhoneSettings, describePhoneSettings, type SosAlert } from './phone.ts'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -43,5 +43,25 @@ describe('phone settings', () => {
       Volume: '75 %',
       Language: 'Detect',
     })
+  })
+})
+
+describe('addObstacle', () => {
+  it('adds obstacle.warning events newest first, at most 10, and ignores other events', () => {
+    let list = addObstacle([], { type: 'stream.state' })
+    expect(list).toEqual([])
+    for (let i = 0; i < 12; i++) {
+      list = addObstacle(list, {
+        type: 'obstacle.warning',
+        at: `t${i}`,
+        label: 'car',
+        reason: 'close',
+        area: 0.2,
+        phrases: { en: 'Car ahead.' },
+      })
+    }
+    expect(list).toHaveLength(10)
+    expect(list[0]?.at).toBe('t11')
+    expect(list[0]?.phrases.en).toBe('Car ahead.')
   })
 })

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0 — unreleased, branch feature/keeper-warnings-arabic (obstacle warnings)
+
+- feat(streaming): obstacle warnings from the live filter's YOLO result (no second inference).
+  A hazard class (person, car, bicycle, motorcycle, bus, truck, chair, bench, dog;
+  `OBSTACLE_CLASSES`) at confidence ≥ 0.4 warns "close" when its largest box covers ≥ 15 % of
+  the frame with its centre in the middle third. It warns "approaching" when the box grew ≥ 30 %
+  in area compared with 3 pictures earlier. Cooldown 8 s per class. Event `obstacle.warning`
+  on `/ws/events` and on the phone's WebSocket, with phrases in en/fr/ar that pass the safety
+  filter; `GET /api/obstacles/recent`.
+- feat(mobile): a distinct `obstacle` sound (three bright beeps), then the phrase in the app's
+  language: VoiceOver when it runs, else the phone's voice. Never during a question, an answer
+  or an SOS (dropped). Settings → Warnings → Obstacle warnings (on by default), reported to the
+  dashboard and switchable from it.
+- feat(dashboard): Obstacle warnings panel (recent warnings); switch in Phone settings.
+- test: rule (size, centre, growth, gaps, confidence, other classes), cooldown, reset, every
+  phrase through the safety filter, delivery to the bus and the phone; phone message parsing,
+  language choice, busy/off, setting; dashboard list.
+- docs: `docs/technical/obstacles.md`, `docs/diagrams/obstacles.md`, `mobile/README.md`
+  section M.
+
 ## 0.10.0 — unreleased, branch feature/keeper-warnings-arabic (keeper exception)
 
 - feat(processing): keeper exception, requested by the instructor and **off by default**. One

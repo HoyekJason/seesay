@@ -163,6 +163,24 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## Obstacle warnings (iPhone, 0.11.0) — section M
+
+1. Settings → Warnings → Obstacle warnings is on (default). Stream; open the dashboard.
+2. Walk up to a chair, or have a person stand in front of the camera, so it fills the middle of
+   the picture. Expected: three bright beeps, then "Chair ahead." / "Person ahead." (in French
+   with Language Français); the dashboard's Obstacle warnings panel lists it.
+3. Stay in front of it. Expected: the same class is said again at most every 8 s.
+4. Walk slowly towards a person or object at the side of the picture. Expected: "… coming
+   closer." when its box grows by 30 % or more over about 1.5 s (3 pictures).
+5. Ask a question while something is in front of you. Expected: no warning while listening,
+   thinking or speaking the answer; warnings come back afterwards.
+6. VoiceOver on: the phrase is read by VoiceOver (not spoken twice).
+7. Dashboard → Phone settings → Obstacle warnings off. Expected: the phone stops saying them
+   (the dashboard still lists what the server saw).
+
+Report: how often warnings were wrong or annoying (distance, side objects), and whether the
+sound is easy to tell apart from the other cues.
+
 ## SOS from the phone (iPhone, 0.9.2) — section L
 
 1. Settings → Emergency: a contact name and a number you can call for the test. Save.

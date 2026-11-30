@@ -39,6 +39,7 @@ REPORTED_KEYS = frozenset(
         "voiceEnabled",
         "speechRate",
         "speechVolume",
+        "obstacleWarnings",  # 0.11.0
     }
 )
 
@@ -80,6 +81,15 @@ class PhoneSettingsHub:
                     future.set_exception(PhoneNotConnectedError("the phone disconnected"))
             self._pending.clear()
             self._bus.publish("phone.settings", connected=False, settings=self.settings)
+
+    async def notify(self, message: dict[str, Any]) -> None:
+        """Send a message to the phone, if one is connected (obstacle warnings, 0.11.0). Never
+        raises: a phone that just went away simply misses it."""
+        send = self._send
+        if send is None:
+            return
+        with contextlib.suppress(Exception):
+            await send(message)
 
     def report(self, settings: Any) -> None:
         if not isinstance(settings, dict):

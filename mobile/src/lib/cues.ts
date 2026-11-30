@@ -9,7 +9,7 @@ import * as Haptics from 'expo-haptics'
 import { AccessibilityInfo } from 'react-native'
 
 /** listen: recording a question started; sent: question sent; thinking: soft tick while waiting. */
-export type Cue = 'start' | 'stop' | 'error' | 'listen' | 'sent' | 'thinking'
+export type Cue = 'start' | 'stop' | 'error' | 'listen' | 'sent' | 'thinking' | 'obstacle'
 
 const SOURCES: Record<Cue, number> = {
   start: require('../../assets/sounds/start.wav'),
@@ -18,6 +18,7 @@ const SOURCES: Record<Cue, number> = {
   listen: require('../../assets/sounds/listen.wav'),
   sent: require('../../assets/sounds/sent.wav'),
   thinking: require('../../assets/sounds/thinking.wav'),
+  obstacle: require('../../assets/sounds/obstacle.wav'), // three bright beeps (0.11.0)
 }
 
 const players: Partial<Record<Cue, AudioPlayer>> = {}

@@ -6,6 +6,7 @@
 //   Voice  — speak answers on or off, speech rate, volume (0.9.0; also changeable from the
 //            dashboard);
 //   Camera — picture size, quality, fast capture;
+//   Warnings — obstacle warnings on or off (0.11.0; also changeable from the dashboard);
 //   Emergency — the keeper's name and number, offered as a call after an SOS (0.9.2; kept on
 //            the phone only, never reported to the server or the dashboard);
 //   Keeper exception — the server's switch for the enrolled keeper's unblurred face (0.10.0;
@@ -334,6 +335,23 @@ export default function SettingsScreen() {
               onValueChange={(skipProcessing) => update({ skipProcessing })}
               accessibilityLabel="Fast capture, skip processing"
               accessibilityHint="Faster pictures; the server turns them the right way up"
+            />
+          </View>
+        </Group>
+
+        <Group title="Warnings">
+          <Help>
+            A short sound and phrase when something is close in front of you or coming closer (a person, car, bike,
+            bus, chair, dog…). Never while you ask or hear an answer. It is a helper, not a replacement for a cane or
+            a guide dog.
+          </Help>
+          <View className="flex-row items-center min-h-target gap-3">
+            <Text className="flex-1 text-lead font-bold text-text">Obstacle warnings</Text>
+            <Switch
+              value={settings.obstacleWarnings}
+              onValueChange={(obstacleWarnings) => update({ obstacleWarnings })}
+              accessibilityLabel="Obstacle warnings"
+              accessibilityHint="Says when something is close in front of you or coming closer"
             />
           </View>
         </Group>

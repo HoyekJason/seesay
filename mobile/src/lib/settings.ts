@@ -29,6 +29,8 @@ export interface Settings {
   speechRate: number
   /** expo-speech volume, 0 – 1. */
   speechVolume: number
+  /** Obstacle warnings (0.11.0): say the server's short warnings (off: never). */
+  obstacleWarnings: boolean
   /** SOS (0.9.2): who to call after an alert, and their number (never sent to the server). */
   keeperName: string
   keeperPhone: string
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceEnabled: true,
   speechRate: 1,
   speechVolume: 1,
+  obstacleWarnings: true,
   keeperName: '',
   keeperPhone: '',
 }
@@ -88,6 +91,7 @@ export function sanitize(value: unknown): Settings {
     voiceEnabled: raw.voiceEnabled !== false,
     speechRate: within(raw.speechRate, 0.5, 2, DEFAULT_SETTINGS.speechRate),
     speechVolume: within(raw.speechVolume, 0, 1, DEFAULT_SETTINGS.speechVolume),
+    obstacleWarnings: raw.obstacleWarnings !== false,
     keeperName: typeof raw.keeperName === 'string' ? raw.keeperName.slice(0, 40) : '',
     keeperPhone: cleanPhoneNumber(raw.keeperPhone),
   }

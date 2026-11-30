@@ -14,6 +14,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 if TYPE_CHECKING:  # only for the types of Settings.head_rule / keeper_rule (no import cycle)
     from app.processing.faces import HeadRule
     from app.processing.keeper import KeeperRule
+    from app.streaming.obstacles import ObstacleRule
 
 # backend/app/core/config.py -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -193,6 +194,36 @@ class Settings(BaseSettings):
     keeper_min_photos: int = Field(default=3, ge=1)
     keeper_max_photos: int = Field(default=5, ge=1)
     keeper_photo_max_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
+
+    # Obstacle warnings (0.11.0, streaming/obstacles.py), from the live filter's YOLO result.
+    obstacle_classes: list[str] = [
+        "person",
+        "car",
+        "bicycle",
+        "motorcycle",
+        "bus",
+        "truck",
+        "chair",
+        "bench",
+        "dog",
+    ]
+    obstacle_min_area: float = Field(default=0.15, gt=0, le=1)  # of the frame, centre third
+    obstacle_min_growth: float = Field(default=0.30, gt=0)  # area growth ...
+    obstacle_growth_pictures: int = Field(default=3, ge=1, le=10)  # ... over this many pictures
+    obstacle_cooldown_s: float = Field(default=8.0, ge=0)  # per class
+
+    @property
+    def obstacle_rule(self) -> "ObstacleRule":
+        from app.streaming.obstacles import ObstacleRule
+
+        return ObstacleRule(
+            classes=frozenset(self.obstacle_classes),
+            min_confidence=self.object_store_confidence,
+            min_area=self.obstacle_min_area,
+            min_growth=self.obstacle_min_growth,
+            growth_pictures=self.obstacle_growth_pictures,
+            cooldown_s=self.obstacle_cooldown_s,
+        )
 
     @property
     def keeper_rule(self) -> "KeeperRule":

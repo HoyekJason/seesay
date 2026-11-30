@@ -207,7 +207,8 @@ multimedia-ai/
 │   │   ├── core/          config (pydantic-settings), logging, events bus, auth (access token)
 │   │   ├── api/           routers: auth, sessions, stream, publish, events, frames, system
 │   │   │                  questions, phone, keeper
-│   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py
+│   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py,
+│   │   │                  obstacles.py (0.11.0), phone_settings.py, alerts.py
 │   │   ├── processing/    quality.py, faces.py, detect.py, enhance.py, ocr.py, loader.py,
 │   │   │                  pipeline.py, keeper.py (keeper exception, 0.10.0)
 │   │   ├── retrieval/     embeddings.py, search.py
@@ -293,6 +294,8 @@ FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
 PERSON_HEAD_SKIP_HAND_AT_EDGE=true   PERSON_HEAD_EDGE_MARGIN=0.02   PERSON_HEAD_SKIP_TOP_BELOW=0.40
 KEEPER_MIN_COSINE=0.50       KEEPER_MIN_MATCHES=2      KEEPER_MIN_FACE_PX=60   KEEPER_MIN_FACE_SCORE=0.8
+OBSTACLE_CLASSES=["person","car","bicycle","motorcycle","bus","truck","chair","bench","dog"]
+OBSTACLE_MIN_AREA=0.15       OBSTACLE_MIN_GROWTH=0.30  OBSTACLE_GROWTH_PICTURES=3   OBSTACLE_COOLDOWN_S=8
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
@@ -419,6 +422,7 @@ GET  /api/phone/settings           the phone's reported settings (0.9.0)
 PUT  /api/phone/settings           {changes} → sent to the phone, applied, confirmed (token only when API_TOKEN is set)
 POST /api/sos                      raise an SOS alert (in memory)   GET /api/sos   active alerts
 POST /api/sos/{id}/seen            mark an alert as seen
+GET  /api/obstacles/recent         the last 10 obstacle warnings (memory)              (0.11.0)
 GET  /api/keeper                   the keeper's state (never the embeddings)          (0.10.0)
 POST /api/keeper                   multipart {name, consent, photos 3-5} -> enrol (exception off)
 PUT  /api/keeper/exception         {enabled} — the keeper exception on/off (dashboard and phone)
@@ -504,6 +508,12 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   on the phone (never in the settings report). The call uses a `tel:` link: iOS asks first.
   The SOS speaks with the iPhone voice on purpose (works offline, keeps the countdown timing;
   decided Nov 30).
+- Obstacle warnings (0.11.0): the server warns (`obstacle.warning` on the publish socket)
+  when a hazard class covers ≥ 15 % of the picture with its centre in the middle third, or its
+  box grew ≥ 30 % over 3 pictures; 8 s cooldown per class; phrases en/fr/ar pass the safety
+  filter. The phone plays the `obstacle` sound and says the phrase (VoiceOver when running,
+  else the phone's voice), never while asking/answering or during an SOS (dropped, not
+  queued). Settings → Warnings, on by default, also switchable from the dashboard.
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -540,8 +550,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.10.0 (keeper exception: the one enrolled keeper's face may stay unblurred, off by
-default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
+Version 0.11.0 (obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
@@ -607,3 +616,7 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   models on the 9 usable face photos (keeper unblurred, looking down blurred, wall faces and 8
   synthetic strangers at 80–400 px blurred) and end to end against the database. `10_02_47`
   is dropped by the re-check with the keeper on (wall faces). Not yet on the iPhone.
+- **Built, checked on the PC only (0.11.0, branch):** obstacle warnings — rule and cooldown on
+  the live filter's YOLO result, `obstacle.warning` to the phone and the dashboards, phone
+  sound + phrase (en/fr/ar) and setting, dashboard panel and switch; unit-tested only, not yet
+  on the iPhone (`mobile/README.md`, section M).

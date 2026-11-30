@@ -12,6 +12,7 @@ export interface PhoneSettings {
   voiceEnabled?: boolean
   speechRate?: number
   speechVolume?: number
+  obstacleWarnings?: boolean
 }
 
 export interface PhoneSettingsState {
@@ -86,6 +87,39 @@ export function applySosEvent(active: SosAlert[], event: { type: string; [key: s
   return active
 }
 
+export interface ObstacleWarning {
+  at: string
+  label: string
+  reason: 'close' | 'approaching'
+  area: number
+  growth: number | null
+  phrases: Record<string, string>
+}
+
+export async function fetchRecentObstacles(fetchImpl: typeof fetch = fetch): Promise<ObstacleWarning[]> {
+  const res = await fetchImpl('/api/obstacles/recent', { headers: { Accept: 'application/json' } })
+  if (!res.ok) throw new Error(`Server answered ${res.status}`)
+  return ((await res.json()) as { items?: ObstacleWarning[] }).items ?? []
+}
+
+/** Add an `obstacle.warning` event to the list (newest first, at most `max`). */
+export function addObstacle(
+  list: ObstacleWarning[],
+  event: { type: string; [key: string]: unknown },
+  max = 10,
+): ObstacleWarning[] {
+  if (event.type !== 'obstacle.warning' || typeof event.label !== 'string') return list
+  const item: ObstacleWarning = {
+    at: String(event.at ?? new Date().toISOString()),
+    label: event.label,
+    reason: event.reason === 'approaching' ? 'approaching' : 'close',
+    area: typeof event.area === 'number' ? event.area : 0,
+    growth: typeof event.growth === 'number' ? event.growth : null,
+    phrases: (event.phrases as Record<string, string> | undefined) ?? {},
+  }
+  return [item, ...list].slice(0, max)
+}
+
 export const RATE_LABEL: Record<number, string> = { 0.75: 'Slow', 1: 'Normal', 1.25: 'Fast', 1.5: 'Faster' }
 
 /** The phone's settings as label / value rows for the panel. */
@@ -100,5 +134,6 @@ export function describePhoneSettings(s: PhoneSettings): [string, string][] {
     ['Voice', s.voiceEnabled === false ? 'off (VoiceOver reads the answers)' : 'on'],
     ['Speech rate', s.speechRate != null ? (RATE_LABEL[s.speechRate] ?? `${s.speechRate}×`) : '?'],
     ['Volume', s.speechVolume != null ? `${Math.round(s.speechVolume * 100)} %` : '?'],
+    ['Obstacle warnings', s.obstacleWarnings === false ? 'off' : 'on'],
   ]
 }

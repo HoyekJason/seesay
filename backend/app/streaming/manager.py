@@ -26,7 +26,7 @@ import logging
 import time
 import uuid
 from collections import deque
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -44,6 +44,7 @@ from app.processing.keeper import KeeperGate
 from app.processing.loader import Detectors
 from app.streaming.grabber import LatestFrame, LatestFrameGrabber
 from app.streaming.live_blur import LivePrivacyFilter, PrivacyFilterError
+from app.streaming.obstacles import ObstacleMonitor
 from app.streaming.stills import StillFrameTrack
 from app.streaming.tracks import ForwardingTrack
 
@@ -128,6 +129,10 @@ class StreamManager:
         # Without detectors every live picture is withheld (fail closed). Without a keeper
         # gate everyone is blurred.
         self._privacy = LivePrivacyFilter(settings, detectors, keeper)
+        # Obstacle warnings (0.11.0) from the same YOLO result; `on_obstacle` forwards each
+        # warning to the phone (set by the app: PhoneSettingsHub.notify).
+        self.obstacles = ObstacleMonitor(settings.obstacle_rule)
+        self.on_obstacle: Callable[[dict[str, Any]], Awaitable[None]] | None = None
         self._publisher: Publisher | None = None
         self._viewers: dict[str, Viewer] = {}
         self._generation = 0
@@ -252,6 +257,7 @@ class StreamManager:
         `push_still` into a video track that feeds the same relay as a WebRTC publisher."""
         track = StillFrameTrack()
         relay = MediaRelay()
+        self.obstacles.reset()  # a new stream: no growth history, no cooldown carried over
         grabber = LatestFrameGrabber(
             relay.subscribe(track, buffered=False),
             fps_window_s=max(self._settings.stream_stats_interval_s, STILLS_FPS_WINDOW_S),
@@ -330,10 +336,28 @@ class StreamManager:
                 LatestFrame(frame, received, received_monotonic, captured_at),
                 found,
             )
+            self._warn_obstacles(pub, found)
             if pub.privacy_reason is not None:
                 pub.privacy_reason = None
                 self._bus.publish("privacy.restored", session_id=str(pub.session_id))
                 logger.info("privacy filter working again")
+
+    def _warn_obstacles(self, pub: Publisher, found: FrameDetections) -> None:
+        """Obstacle warnings for this picture: an `obstacle.warning` event for the dashboards
+        and the same message to the phone (which speaks it unless an answer is going on)."""
+        try:
+            warnings = self.obstacles.observe(found)
+        except Exception:  # a warning must never stop the live view
+            logger.exception("obstacle check failed")
+            return
+        for warning in warnings:
+            payload = {"session_id": str(pub.session_id), **warning.event()}
+            event = self._bus.publish("obstacle.warning", **payload)
+            self.obstacles.recent.appendleft(dict(event))
+            if self.on_obstacle is not None:
+                self._background.spawn(
+                    self.on_obstacle({"type": "obstacle.warning", **payload}), "obstacle-to-phone"
+                )
 
     def _withhold(self, pub: Publisher, reason: str) -> None:
         """A picture could not be blurred: it is NOT shown. One event per change of reason."""
