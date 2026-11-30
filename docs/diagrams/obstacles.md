@@ -9,7 +9,7 @@ live picture ─► live privacy filter (YuNet + YOLO, once) ─► blurred view
                        ObstacleMonitor.observe
                  hazard class, confidence ≥ 0.4, largest box
                  ├─ ≥ 15 % of frame and centre in middle third ──► close
-                 └─ area +30 % vs 3 pictures ago (seen each time) ► approaching
+                 └─ box ≥ 5 % and area +30 % vs 3 pictures ago ──► approaching
                                    │ cooldown 8 s per class
                                    ▼
              obstacle.warning {label, reason, phrases en/fr/ar (safety-filtered)}

@@ -68,9 +68,9 @@ def test_no_warning_outside_the_rule(item: Detection) -> None:
 
 def test_a_box_that_grew_30_percent_over_3_pictures_warns_approaching() -> None:
     m, _ = monitor()
-    for area in (0.020, 0.022, 0.024):  # off-centre so "close" cannot apply
+    for area in (0.060, 0.066, 0.072):  # off-centre so "close" cannot apply
         assert m.observe(frame(det("person", area, cx=0.1))) == []
-    [warning] = m.observe(frame(det("person", 0.027, cx=0.1)))  # +35 % on 3 pictures ago
+    [warning] = m.observe(frame(det("person", 0.081, cx=0.1)))  # +35 % on 3 pictures ago
     assert warning.reason == "approaching" and warning.growth == pytest.approx(0.35, abs=0.02)
     assert warning.phrases["en"] == "Person coming closer."
     assert warning.phrases["ar"] == "شخص يقترب."
@@ -78,13 +78,25 @@ def test_a_box_that_grew_30_percent_over_3_pictures_warns_approaching() -> None:
 
 def test_growth_below_30_percent_or_with_a_gap_does_not_warn() -> None:
     m, _ = monitor()
-    for area in (0.020, 0.021, 0.022, 0.025):  # +25 %
+    for area in (0.060, 0.063, 0.066, 0.075):  # +25 %
         assert m.observe(frame(det("dog", area, cx=0.1))) == []
     m, _ = monitor()
-    assert m.observe(frame(det("dog", 0.02, cx=0.1))) == []
+    assert m.observe(frame(det("dog", 0.06, cx=0.1))) == []
     assert m.observe(frame()) == []  # not seen in one picture: the history is broken
-    assert m.observe(frame(det("dog", 0.03, cx=0.1))) == []
-    assert m.observe(frame(det("dog", 0.04, cx=0.1))) == []
+    assert m.observe(frame(det("dog", 0.08, cx=0.1))) == []
+    assert m.observe(frame(det("dog", 0.10, cx=0.1))) == []
+
+
+def test_a_small_distant_box_that_grows_does_not_count_as_approaching() -> None:
+    m, _ = monitor()
+    for area in (0.010, 0.012, 0.014):
+        assert m.observe(frame(det("car", area, cx=0.1))) == []
+    assert m.observe(frame(det("car", 0.049, cx=0.1))) == []  # +390 %, but under 5 % of the frame
+    m, _ = monitor()
+    for area in (0.030, 0.035, 0.040):
+        m.observe(frame(det("car", area, cx=0.1)))
+    [warning] = m.observe(frame(det("car", 0.052, cx=0.1)))  # over 5 %: counts
+    assert warning.reason == "approaching"
 
 
 def test_cooldown_is_8_seconds_per_class() -> None:

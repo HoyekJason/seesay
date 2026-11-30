@@ -7,7 +7,8 @@ Uses the live privacy filter's own YOLO result for each live picture (`FrameDete
   the width ("close"), or
 - grew by at least OBSTACLE_MIN_GROWTH (30 %) in area compared with the picture
   OBSTACLE_GROWTH_PICTURES (3) pictures earlier, the class being seen in every picture in between
-  ("approaching").
+  ("approaching") — only once the box already covers at least OBSTACLE_APPROACH_MIN_AREA (5 %)
+  of the frame, so a small, distant box that jitters does not count.
 
 A box counts from OBJECT_STORE_CONFIDENCE (0.4) up, the threshold the rest of the server uses for
 "an object is there". Each class then waits OBSTACLE_COOLDOWN_S (8 s) before it can warn again.
@@ -60,6 +61,7 @@ class ObstacleRule:
     min_area: float = 0.15  # fraction of the frame
     min_growth: float = 0.30  # area growth over `growth_pictures`
     growth_pictures: int = 3
+    approach_min_area: float = 0.05  # "approaching" only from this size (fraction of the frame)
     cooldown_s: float = 8.0
 
 
@@ -122,7 +124,11 @@ class ObstacleMonitor:
             cx = item.box.x + item.box.w / 2
             if area >= rule.min_area and found.width / 3 <= cx <= 2 * found.width / 3:
                 reason = "close"
-            if len(history) == history.maxlen and all(a is not None for a in history):
+            if (
+                area >= rule.approach_min_area
+                and len(history) == history.maxlen
+                and all(a is not None for a in history)
+            ):
                 first = history[0]
                 if first and area / first - 1 >= rule.min_growth:
                     growth = round(area / first - 1, 2)

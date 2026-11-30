@@ -8,7 +8,8 @@
   the frame with its centre in the middle third. It warns "approaching" when the box grew ≥ 30 %
   in area compared with 3 pictures earlier. Cooldown 8 s per class. Event `obstacle.warning`
   on `/ws/events` and on the phone's WebSocket, with phrases in en/fr/ar that pass the safety
-  filter; `GET /api/obstacles/recent`.
+  filter; `GET /api/obstacles/recent`. "Approaching" counts only once the box covers at least
+  5 % of the frame (`OBSTACLE_APPROACH_MIN_AREA`), so small distant boxes that jitter are ignored.
 - feat(mobile): a distinct `obstacle` sound (three bright beeps), then the phrase in the app's
   language: VoiceOver when it runs, else the phone's voice. Never during a question, an answer
   or an SOS (dropped). Settings → Warnings → Obstacle warnings (on by default), reported to the

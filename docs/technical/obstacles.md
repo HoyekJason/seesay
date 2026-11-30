@@ -17,7 +17,9 @@ second). There is no second inference.
   in the middle third of the width.
 - **approaching:** the box's area grew by at least `OBSTACLE_MIN_GROWTH` (30 %) compared with
   `OBSTACLE_GROWTH_PICTURES` (3) pictures earlier. The class must be seen in every picture in
-  between, or the history restarts.
+  between, or the history restarts. It counts only once the box already covers at least
+  `OBSTACLE_APPROACH_MIN_AREA` (5 %) of the frame (Jason, Nov 30), so a small, distant box
+  that jitters does not count.
 - **Cooldown:** `OBSTACLE_COOLDOWN_S` (8 s) per class, whatever the reason. Other classes are
   not held back. A new stream resets the history and the cooldowns.
 
@@ -43,7 +45,7 @@ safety filter, and a test checks that every one passes unchanged.
 
 ## Known limits
 
-- The growth rule has no minimum size: a distant box that jitters can count as "approaching".
-  The 8 s cooldown limits repeats. Tune `OBSTACLE_MIN_GROWTH` with real walks.
+- The growth rule starts at 5 % of the frame; below that, a growing box is ignored. Tune
+  `OBSTACLE_MIN_GROWTH` and `OBSTACLE_APPROACH_MIN_AREA` with real walks.
 - YOLO sees the classes it was trained on. A wall, a step, a pole or a hole gives no warning.
 - Nothing has been tried on the iPhone yet (`mobile/README.md`, section M).

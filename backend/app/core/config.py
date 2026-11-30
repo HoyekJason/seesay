@@ -210,6 +210,7 @@ class Settings(BaseSettings):
     obstacle_min_area: float = Field(default=0.15, gt=0, le=1)  # of the frame, centre third
     obstacle_min_growth: float = Field(default=0.30, gt=0)  # area growth ...
     obstacle_growth_pictures: int = Field(default=3, ge=1, le=10)  # ... over this many pictures
+    obstacle_approach_min_area: float = Field(default=0.05, ge=0, le=1)  # ... from this size on
     obstacle_cooldown_s: float = Field(default=8.0, ge=0)  # per class
 
     @property
@@ -222,6 +223,7 @@ class Settings(BaseSettings):
             min_area=self.obstacle_min_area,
             min_growth=self.obstacle_min_growth,
             growth_pictures=self.obstacle_growth_pictures,
+            approach_min_area=self.obstacle_approach_min_area,
             cooldown_s=self.obstacle_cooldown_s,
         )
 
