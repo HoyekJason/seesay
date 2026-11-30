@@ -69,6 +69,9 @@ export interface AskAreaHandle {
   tap: () => void
   /** An SOS countdown or its result is under way (obstacle warnings wait, 0.11.0). */
   sosActive: () => boolean
+  /** A question is starting, listening, thinking, or its answer is playing — read now, not
+   * after the next render (0.13.3: obstacle warnings stay fully silent then). */
+  isBusy: () => boolean
 }
 
 interface Props {
@@ -84,6 +87,8 @@ interface Props {
   onPhase?: (phase: TalkPhase) => void
   /** Last question and its timings, for the Tests screen. */
   onResult?: (line: string) => void
+  /** A question starts: the main screen cuts any obstacle warning (0.13.3). */
+  onQuestionStart?: () => void
 }
 
 /** Wait for VoiceOver to finish an announcement (or give up after ANNOUNCE_WAIT_MS). */
@@ -100,7 +105,16 @@ function announceAndWait(text: string): Promise<void> {
   })
 }
 
-export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase, onResult }: Props) {
+export function AskArea({
+  ref,
+  getUrls,
+  getSessionId,
+  settings,
+  blocker,
+  onPhase,
+  onResult,
+  onQuestionStart,
+}: Props) {
   const recorder = useAudioRecorder(RECORDING_OPTIONS)
   const [talk, dispatch] = useReducer(talkReducer, INITIAL_TALK)
   const [screenReader, setScreenReader] = useState(false)
@@ -292,6 +306,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     if (!getUrls()) return fail(message('noServer', words))
     startingRef.current = true
     try {
+      onQuestionStart?.() // an obstacle warning stops at once (speech cut, beep silenced)
+      silenceCues()
       void Speech.stop() // a new question interrupts the previous answer
       const permission = await requestRecordingPermissionsAsync()
       if (!permission.granted) return fail(message('noMic', words))
@@ -427,7 +443,16 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
 
   useImperativeHandle(
     ref,
-    () => ({ tap: sosActive.current ? cancelSos : tap, sosActive: () => sosActive.current }),
+    () => ({
+      tap: sosActive.current ? cancelSos : tap,
+      sosActive: () => sosActive.current,
+      isBusy: () =>
+        startingRef.current ||
+        playback.current !== null ||
+        phaseRef.current === 'listening' ||
+        phaseRef.current === 'thinking' ||
+        phaseRef.current === 'speaking',
+    }),
     [tap, cancelSos],
   )
 

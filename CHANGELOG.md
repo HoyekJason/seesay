@@ -11,6 +11,11 @@
   (tested). Found on the server: most keyframe warnings were never sent on the office PC — the
   keyframe was 2.5-3.5 s old when YOLO-World finished (pipeline 1.4 s + detection 1.2 s), over
   `WORLD_WARNING_MAX_AGE_S=2`; the dashboard showed the keyframe's `door` label, not a warning.
+- fix(mobile): obstacle warnings are completely silent (no beep, no phrase) while a question is
+  starting, listening, thinking or its answer is playing. "Busy" is now read from the Ask
+  area's own refs at that moment (`isBusy()`), not from the last render, which lagged; a
+  question that starts stops any warning at once (speech cut, cue sounds silenced), so a
+  warning can no longer cut an answer off.
 
 ## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
 

@@ -180,7 +180,11 @@ export default function MainScreen() {
    * while a question is asked or answered or during an SOS; then it is simply dropped (it is
    * about now, so it is not worth saying late).
    */
-  const warningBusy = useCallback(() => busy.current || askRef.current?.sosActive() === true, [])
+  // Busy = asking or answering, read from the Ask area's own refs (not the last render), or SOS.
+  const warningBusy = useCallback(
+    () => busy.current || askRef.current?.isBusy() === true || askRef.current?.sosActive() === true,
+    [],
+  )
   // One warning at a time; the beep ends before the phrase starts (lib/warningSpeaker.ts).
   const warnings = useRef(
     new WarningSpeaker({
@@ -204,6 +208,8 @@ export default function MainScreen() {
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     }),
   ).current
+
+  const stopWarning = useCallback(() => warnings.stop(), [warnings])
 
   const onObstacle = useCallback(
     (warning: ObstacleWarning) => {
@@ -382,6 +388,7 @@ export default function MainScreen() {
         blocker={blocker}
         onPhase={onPhase}
         onResult={onResult}
+        onQuestionStart={stopWarning}
       />
 
       <View className="flex-row gap-3">
