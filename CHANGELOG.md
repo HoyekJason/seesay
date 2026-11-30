@@ -20,6 +20,10 @@
   releases the answer's player, waits for the phone's speech to stop and stops a recorder left
   recording, then allows recording; a failed prepare resets the audio mode and retries once
   (`lib/recording.ts`); a final failure switches the audio mode back to playback.
+- feat(dashboard): a frame search box above the filmstrip (`GET /api/frames/search`): the 5 best
+  stored frames with the matched text, score parts and age; a result opens the frame's detail
+  drawer. (There had only been an empty placeholder, `src/search/index.ts`, since the first
+  dashboard commit.)
 
 ## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
 

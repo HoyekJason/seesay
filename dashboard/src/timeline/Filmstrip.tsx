@@ -7,6 +7,7 @@ import { EyeOff, FileText, Sparkles } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { FrameSearch } from '../search/FrameSearch.tsx'
 import { FrameDetailSheet } from './FrameDetailSheet.tsx'
 import type { FramesState } from './useFrames.ts'
 
@@ -51,6 +52,7 @@ export function Filmstrip({ state }: { state: FramesState }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="px-4">
+        <FrameSearch onOpen={setSelected} />
         {frames.length === 0 ? (
           <p className="text-muted-foreground">No stored frames yet.</p>
         ) : (
