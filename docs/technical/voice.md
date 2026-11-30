@@ -82,6 +82,12 @@ button.**
   fixed sentences ("I'm not sure", "I didn't catch that", ...) and the safety filter's
   fallback have Arabic versions. The safety filter removes Arabic short vowels before
   matching, and also blocks بلا / دون / بدون / لا خطر ("without danger") and مأمون.
+- **Arabic style (0.13.2):** Standard (default) or Lebanese, a phone setting reported to the
+  server. Lebanese: the prompt asks for "Lebanese Arabic (the spoken Lebanese dialect), written
+  in Arabic script, not Modern Standard Arabic and not in Latin letters", still 1 to 2
+  sentences; `prompts.variant()` gives "ar-lb" for the fixed sentences, "not sure" (مش متأكد),
+  ages ("من شي 5 دقايق"), the safety fallback and the warning phrases. Stored questions keep
+  `language = "ar"`. Speech recognition is unchanged (the Whisper model is already dialectal).
 - **Voice:** ElevenLabs Flash v2.5 speaks Arabic (`language_code = ar`). The phone's own voice
   (fallback) uses `ar-SA` — to be checked on the iPhone (it needs an Arabic voice installed:
   Settings → Accessibility → Spoken Content → Voices → Arabic).

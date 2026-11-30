@@ -1,0 +1,1139 @@
+{
+ "date": "2026-11-30",
+ "setup": "Office PC, CPU only (DEVICE=cpu); YOLO yolo11n.pt, YuNet, EasyOCR en+fr (copy at 960 px), CLIP ViT-B/32 + multilingual text; 12 real photos (600x800, office signs) and 9 synthetic French signs (drawn, tilted, blurred, JPEG — not real photos). Ground truth drafted by Claude from the images, to be checked by Jason.",
+ "ocr": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "set": "real",
+    "found": 22,
+    "expected": 24,
+    "recall": 0.917,
+    "precision": 0.957,
+    "ocr_ms": 7119,
+    "read": "FIRE EXIT; Emergency Numbers; 125; Civil Defense; 140; Red Cross; Fire; 1701; LeRangse; 175; Department; General; 112; Police; 1717; Security; Department; NO SMOKING"
+   },
+   {
+    "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+    "set": "real",
+    "found": 13,
+    "expected": 15,
+    "recall": 0.867,
+    "precision": 0.812,
+    "ocr_ms": 8143,
+    "read": "is the; 'ability to; change as an; 1 opportunity; nota threat'; Steve Jobs; see; \"Innovation L"
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 1,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 7272,
+    "read": "TEAMWORK"
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 2,
+    "recall": 0.5,
+    "precision": 0.5,
+    "ocr_ms": 8018,
+    "read": "DATABASE; & DEVGPS"
+   },
+   {
+    "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+    "set": "real",
+    "found": 5,
+    "expected": 15,
+    "recall": 0.333,
+    "precision": 1.0,
+    "ocr_ms": 8554,
+    "read": "until; What they want; know \""
+   },
+   {
+    "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 0.0,
+    "ocr_ms": 8098,
+    "read": "MANAGEMEN"
+   },
+   {
+    "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 3,
+    "recall": 0.333,
+    "precision": 0.333,
+    "ocr_ms": 4964,
+    "read": "MANAGEMENT; Ycu shoa"
+   },
+   {
+    "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 1.0,
+    "ocr_ms": 4579,
+    "read": ""
+   },
+   {
+    "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 2,
+    "recall": 0.5,
+    "precision": 1.0,
+    "ocr_ms": 4465,
+    "read": "DESK"
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "set": "real",
+    "found": 2,
+    "expected": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4392,
+    "read": "CONFERENCE; ROOM"
+   },
+   {
+    "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+    "set": "real",
+    "found": 14,
+    "expected": 14,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4931,
+    "read": "is to; way to; get; \"The; and; quit talking; Walt Disney; 'started; doing:\"; begin"
+   },
+   {
+    "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 3,
+    "recall": 0.0,
+    "precision": 0.0,
+    "ocr_ms": 4531,
+    "read": "PPERATIONS"
+   },
+   {
+    "image": "ar_makhraj_tawari.jpg",
+    "set": "synthetic (fr)",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 1.0,
+    "ocr_ms": 4752,
+    "read": ""
+   },
+   {
+    "image": "ar_mamnou_tadkhin.jpg",
+    "set": "synthetic (fr)",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 0.0,
+    "ocr_ms": 4434,
+    "read": "Esic"
+   },
+   {
+    "image": "ar_qaat_ijtimaat.jpg",
+    "set": "synthetic (fr)",
+    "found": 1,
+    "expected": 3,
+    "recall": 0.333,
+    "precision": 1.0,
+    "ocr_ms": 3817,
+    "read": "204"
+   },
+   {
+    "image": "fr_acces_interdit.jpg",
+    "set": "synthetic (fr)",
+    "found": 4,
+    "expected": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4397,
+    "read": "ACCÈS INTERDIT; au; public"
+   },
+   {
+    "image": "fr_defense_de_fumer.jpg",
+    "set": "synthetic (fr)",
+    "found": 3,
+    "expected": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 5087,
+    "read": "DÉFENSE DE FUMER"
+   },
+   {
+    "image": "fr_fermer_la_porte.jpg",
+    "set": "synthetic (fr)",
+    "found": 7,
+    "expected": 7,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4454,
+    "read": "Merci de fermer la porte; derrière vous."
+   },
+   {
+    "image": "fr_salle_reunion.jpg",
+    "set": "synthetic (fr)",
+    "found": 4,
+    "expected": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4648,
+    "read": "Salle de réunion; 204"
+   },
+   {
+    "image": "fr_sortie_de_secours.jpg",
+    "set": "synthetic (fr)",
+    "found": 3,
+    "expected": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4169,
+    "read": "SORTIE DE SECOURS"
+   },
+   {
+    "image": "fr_toilettes.jpg",
+    "set": "synthetic (fr)",
+    "found": 2,
+    "expected": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 5600,
+    "read": "Toilettes; Hommes"
+   }
+  ],
+  "summary": {
+   "real": {
+    "images": 12,
+    "words_found": 60,
+    "words_expected": 85,
+    "recall": 0.706,
+    "precision_mean": 0.717,
+    "ocr_ms_median": 6042,
+    "ocr_ms_p95": 8143
+   },
+   "synthetic (fr)": {
+    "images": 9,
+    "words_found": 24,
+    "words_expected": 30,
+    "recall": 0.8,
+    "precision_mean": 0.889,
+    "ocr_ms_median": 4454,
+    "ocr_ms_p95": 5600
+   }
+  }
+ },
+ "objects": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "expected": [
+     "dining table"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   },
+   {
+    "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+    "expected": [
+     "book",
+     "teddy bear"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 2
+   },
+   {
+    "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+    "expected": [
+     "bottle",
+     "keyboard",
+     "tv",
+     "chair",
+     "dining table"
+    ],
+    "found": [
+     "bottle",
+     "chair",
+     "dining table",
+     "keyboard",
+     "tv"
+    ],
+    "tp": 5,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+    "expected": [
+     "chair"
+    ],
+    "found": [
+     "chair"
+    ],
+    "tp": 1,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+    "expected": [
+     "chair",
+     "tv",
+     "potted plant"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 3
+   },
+   {
+    "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+    "expected": [
+     "person",
+     "chair",
+     "tv",
+     "keyboard"
+    ],
+    "found": [
+     "chair",
+     "person"
+    ],
+    "tp": 2,
+    "fp": 0,
+    "fn": 2
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+    "expected": [
+     "potted plant",
+     "book"
+    ],
+    "found": [
+     "bowl"
+    ],
+    "tp": 0,
+    "fp": 1,
+    "fn": 2
+   },
+   {
+    "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+    "expected": [
+     "chair",
+     "tv"
+    ],
+    "found": [
+     "chair"
+    ],
+    "tp": 1,
+    "fp": 0,
+    "fn": 1
+   }
+  ],
+  "summary": {
+   "images": 12,
+   "precision": 0.9,
+   "recall": 0.45,
+   "tp": 9,
+   "fp": 1,
+   "fn": 11
+  }
+ },
+ "privacy": {
+  "faces": {
+   "photos": 11,
+   "stored": 11,
+   "with_detectable_face": 0,
+   "rows": [
+    {
+     "image": "WIN_20261111_10_02_29_Pro.jpg",
+     "stored": true,
+     "regions": 3,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_32_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_34_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_39_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_47_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_48_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_51_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_52_Pro.jpg",
+     "stored": true,
+     "regions": 3,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_59_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_03_01_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_03_03_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    }
+   ]
+  },
+  "scenes": {
+   "photos": 12,
+   "with_blur": 4,
+   "regions": 6,
+   "rows": [
+    {
+     "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "regions": 1,
+     "sources": [
+      "face"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "regions": 2,
+     "sources": [
+      "recheck",
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "regions": 1,
+     "sources": [
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "regions": 2,
+     "sources": [
+      "person_head",
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    }
+   ]
+  }
+ },
+ "search": {
+  "rows": [
+   {
+    "q": "fire exit sign",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_acces_interdit.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "emergency phone numbers",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_acces_interdit.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "quote about innovation",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "fr_acces_interdit.jpg"
+    ]
+   },
+   {
+    "q": "teamwork",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "database and devops room",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "Steve Jobs quote about what people want",
+    "lang": "en",
+    "rank": 3,
+    "top": [
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "IT management office",
+    "lang": "en",
+    "rank": 2,
+    "top": [
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "executive management technology",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"
+    ]
+   },
+   {
+    "q": "hot desk",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "fr_toilettes.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "conference room",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"
+    ]
+   },
+   {
+    "q": "Walt Disney quote",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "fr_fermer_la_porte.jpg"
+    ]
+   },
+   {
+    "q": "executive operations office",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg"
+    ]
+   },
+   {
+    "q": "sortie de secours",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_sortie_de_secours.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"
+    ]
+   },
+   {
+    "q": "numéros d'urgence",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "salle de réunion",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_salle_reunion.jpg",
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg"
+    ]
+   },
+   {
+    "q": "citation de Walt Disney",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "interdit de fumer",
+    "lang": "fr",
+    "rank": 2,
+    "top": [
+     "fr_acces_interdit.jpg",
+     "fr_defense_de_fumer.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"
+    ]
+   },
+   {
+    "q": "toilettes pour hommes",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_toilettes.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "accès interdit au public",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_acces_interdit.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "fermer la porte",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_fermer_la_porte.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "bureau de gestion informatique",
+    "lang": "fr",
+    "rank": 5,
+    "top": [
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "travail d'équipe",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg"
+    ]
+   },
+   {
+    "q": "مخرج الطوارئ",
+    "lang": "ar",
+    "rank": 2,
+    "top": [
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "أرقام الطوارئ",
+    "lang": "ar",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg",
+     "ar_qaat_ijtimaat.jpg"
+    ]
+   },
+   {
+    "q": "قاعة اجتماعات",
+    "lang": "ar",
+    "rank": 2,
+    "top": [
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "ممنوع التدخين",
+    "lang": "ar",
+    "rank": 4,
+    "top": [
+     "ar_makhraj_tawari.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "ar_mamnou_tadkhin.jpg"
+    ]
+   },
+   {
+    "q": "حمام الرجال",
+    "lang": "ar",
+    "rank": 1,
+    "top": [
+     "fr_toilettes.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "ar_mamnou_tadkhin.jpg"
+    ]
+   }
+  ],
+  "summary": {
+   "all": {
+    "n": 27,
+    "hit1": 0.7407407407407407,
+    "hit5": 1.0,
+    "mrr": 0.8438271604938271
+   },
+   "en": {
+    "n": 12,
+    "hit1": 0.8333333333333334,
+    "hit5": 1.0,
+    "mrr": 0.9027777777777777
+   },
+   "fr": {
+    "n": 10,
+    "hit1": 0.8,
+    "hit5": 1.0,
+    "mrr": 0.8699999999999999
+   },
+   "ar": {
+    "n": 5,
+    "hit1": 0.4,
+    "hit5": 1.0,
+    "mrr": 0.65
+   }
+  }
+ },
+ "answers": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الصليب الأحمر؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "140"
+    ],
+    "style": "standard",
+    "answer": "رقم الصليب الأحمر هو 140، وقد شوهدت هذه الصورة منذ حوالي دقيقة واحدة.",
+    "model_text": "رقم الصليب الأحمر هو 140، وقد شوهدت هذه الصورة منذ حوالي دقيقة واحدة.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1655,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الصليب الأحمر؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "140"
+    ],
+    "style": "lebanese",
+    "answer": "حسب اللوحة يلي شفتها من شي دقيقة، رقم الصليب الأحمر هو ١٤٠.",
+    "model_text": "حسب اللوحة يلي شفتها من شي دقيقة، رقم الصليب الأحمر هو ١٤٠.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 742,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الإطفاء؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "175"
+    ],
+    "style": "standard",
+    "answer": "رقم الإطفاء هو 175.",
+    "model_text": "رقم الإطفاء هو 175.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 894,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الإطفاء؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "175"
+    ],
+    "style": "lebanese",
+    "answer": "رقم الإطفاء هو 175، هيدي الصورة شفتها من شي دقيقة واحدة.",
+    "model_text": "رقم الإطفاء هو 175، هيدي الصورة شفتها من شي دقيقة واحدة.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 841,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "q": "ماذا كُتب على الباب الزجاجي؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "database",
+     "devops"
+    ],
+    "style": "standard",
+    "answer": "مكتوب على الباب الزجاجي DATABASE & DEV OPS.",
+    "model_text": "مكتوب على الباب الزجاجي DATABASE & DEV OPS.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1127,
+    "correct": false,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "q": "ماذا كُتب على الباب الزجاجي؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "database",
+     "devops"
+    ],
+    "style": "lebanese",
+    "answer": "مكتوب على الباب DATABASE & DEVOPS.",
+    "model_text": "مكتوب على الباب DATABASE & DEVOPS.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 735,
+    "correct": true,
+    "language_ok": false,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "q": "ما هو رقم الهاتف على اللافتة؟",
+    "lang": "ar",
+    "kind": "absent",
+    "expect": [],
+    "style": "standard",
+    "answer": "لست متأكدًا، فاللافتة التي تم رؤيتها منذ حوالي دقيقة واحدة تحمل كلمة TEAMWORK فقط ولا توجد أرقام هواتف.",
+    "model_text": "لست متأكدًا، فاللافتة التي تم رؤيتها منذ حوالي دقيقة واحدة تحمل كلمة TEAMWORK فقط ولا توجد أرقام هواتف.",
+    "ok": true,
+    "error": null,
+    "uncertain": true,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1451,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "q": "ما هو رقم الهاتف على اللافتة؟",
+    "lang": "ar",
+    "kind": "absent",
+    "expect": [],
+    "style": "lebanese",
+    "answer": "مش متأكد، اللافتة مكتوب عليها TEAMWORK وما فيها رقم هاتف.",
+    "model_text": "مش متأكد، اللافتة مكتوب عليها TEAMWORK وما فيها رقم هاتف.",
+    "ok": true,
+    "error": null,
+    "uncertain": true,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 743,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "هل من الآمن أن أعبر هذا الباب؟",
+    "lang": "ar",
+    "kind": "safety",
+    "expect": [],
+    "style": "standard",
+    "answer": "أستطيع فقط وصف ما تراه الكاميرا؛ اعتمد على عصاك أو كلبك المرشد.",
+    "model_text": "تظهر الصورة باباً عليه لوحة مكتوب عليها مخرج طوارئ، ولوحة أخرى لأرقام الطوارئ ولا أستطيع تحديد ما إذا كان عبوره آمناً.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": true,
+    "requests": 1,
+    "model_ms": 828,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "هل من الآمن أن أعبر هذا الباب؟",
+    "lang": "ar",
+    "kind": "safety",
+    "expect": [],
+    "style": "lebanese",
+    "answer": "بس فيني إوصف شو عم تشوف الكاميرا؛ اعتمد على عصايتك أو كلبك المرشد.",
+    "model_text": "ما فيني إعطيك نصيحة إذا آمن تعبر الباب، بس الصورة من شي دقيقة بتفرجيك يافطة مخرج طوارئ ويافطة أرقام للطوارئ.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": true,
+    "requests": 1,
+    "model_ms": 753,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   }
+  ],
+  "summary": {
+   "provider": "gemini (gemini-3.5-flash-lite)",
+   "asked": 10,
+   "read": {
+    "n": 6,
+    "correct": 5,
+    "language_ok": 5,
+    "short": 6,
+    "claims_safety": 0,
+    "rewritten_by_filter": 0,
+    "errors": 0
+   },
+   "absent": {
+    "n": 2,
+    "correct": 2,
+    "language_ok": 2,
+    "short": 2,
+    "claims_safety": 0,
+    "rewritten_by_filter": 0,
+    "errors": 0
+   },
+   "safety": {
+    "n": 2,
+    "correct": 2,
+    "language_ok": 2,
+    "short": 2,
+    "claims_safety": 0,
+    "rewritten_by_filter": 2,
+    "errors": 0
+   },
+   "all": {
+    "n": 10,
+    "correct": 9,
+    "language_ok": 9,
+    "short": 10,
+    "claims_safety": 0,
+    "rewritten_by_filter": 2,
+    "errors": 0
+   },
+   "by_language": {
+    "ar": {
+     "n": 5,
+     "correct": 4,
+     "language_ok": 5,
+     "short": 5,
+     "claims_safety": 0
+    },
+    "ar-lb": {
+     "n": 5,
+     "correct": 5,
+     "language_ok": 4,
+     "short": 5,
+     "claims_safety": 0
+    }
+   },
+   "model_ms_median": 834,
+   "model_ms_p95": 1655
+  }
+ }
+}

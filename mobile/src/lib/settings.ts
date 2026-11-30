@@ -31,6 +31,8 @@ export interface Settings {
   speechVolume: number
   /** Obstacle warnings (0.11.0): say the server's short warnings (off: never). */
   obstacleWarnings: boolean
+  /** Arabic style (0.13.2): answers and messages in Modern Standard Arabic or Lebanese. */
+  arabicStyle: ArabicStyle
   /** SOS (0.9.2): who to call after an alert, and their number (never sent to the server). */
   keeperName: string
   keeperPhone: string
@@ -43,6 +45,7 @@ export const SPEECH_RATE_CHOICES = [0.75, 1, 1.25, 1.5]
 export const SPEECH_VOLUME_CHOICES = [0.5, 0.75, 1]
 
 export type QuestionLanguage = 'auto' | 'en' | 'fr' | 'ar'
+export type ArabicStyle = 'standard' | 'lebanese'
 
 export const DEFAULT_SETTINGS: Settings = {
   serverAddress: '',
@@ -58,6 +61,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speechRate: 1,
   speechVolume: 1,
   obstacleWarnings: true,
+  arabicStyle: 'standard',
   keeperName: '',
   keeperPhone: '',
 }
@@ -94,6 +98,7 @@ export function sanitize(value: unknown): Settings {
     speechRate: within(raw.speechRate, 0.5, 2, DEFAULT_SETTINGS.speechRate),
     speechVolume: within(raw.speechVolume, 0, 1, DEFAULT_SETTINGS.speechVolume),
     obstacleWarnings: raw.obstacleWarnings !== false,
+    arabicStyle: raw.arabicStyle === 'lebanese' ? 'lebanese' : 'standard',
     keeperName: typeof raw.keeperName === 'string' ? raw.keeperName.slice(0, 40) : '',
     keeperPhone: cleanPhoneNumber(raw.keeperPhone),
   }

@@ -120,6 +120,7 @@ def test_labels_are_stored_and_a_door_warns_with_its_keyframe_age() -> None:
         "en": "Door ahead.",
         "fr": "Une porte devant vous.",
         "ar": "باب أمامك.",
+        "ar-lb": "باب قدامك.",
     }
 
 

@@ -19,7 +19,19 @@ LANGUAGE_NAME = {
     "en": "English",
     "fr": "French",
     "ar": "Modern Standard Arabic (fusha), even if the question is in a dialect",
+    # Arabic style "Lebanese" (0.13.2): the phone's setting
+    "ar-lb": "Lebanese Arabic (the spoken Lebanese dialect, as people talk in Beirut), "
+    "written in Arabic script, not Modern Standard Arabic and not in Latin letters",
 }
+
+ARABIC_STYLES = ("standard", "lebanese")
+
+
+def variant(language: str, arabic_style: str | None) -> str:
+    """The wording to use: "ar-lb" for Arabic with the Lebanese style (0.13.2), else the
+    question's language. Stored questions keep "ar"; only the words change."""
+    return "ar-lb" if language == "ar" and arabic_style == "lebanese" else language
+
 
 SYSTEM = """You describe camera pictures for a blind or visually impaired person.
 Rules:
@@ -39,33 +51,43 @@ Rules:
    You are a helper, not a replacement for a cane or a guide dog.
 Reply with JSON only: {{"answer": "<what to say>", "uncertain": <true|false>}}"""
 
-NOT_SURE = {"en": "I'm not sure", "fr": "Je ne suis pas sûr", "ar": "لست متأكدًا"}
+NOT_SURE = {
+    "en": "I'm not sure",
+    "fr": "Je ne suis pas sûr",
+    "ar": "لست متأكدًا",
+    "ar-lb": "مش متأكد",
+}
 
 FIXED = {
     "no_live_frame": {
         "en": "I don't have a current view from the camera right now.",
         "fr": "Je n'ai pas d'image actuelle de la caméra pour le moment.",
         "ar": "ليست لديّ صورة حالية من الكاميرا الآن.",
+        "ar-lb": "ما عندي صورة هلق من الكاميرا.",
     },
     "no_evidence": {
         "en": "I'm not sure: I haven't seen anything matching that in the last {minutes} minutes.",
         "fr": "Je ne suis pas sûr : je n'ai rien vu de tel dans les {minutes} dernières minutes.",
         "ar": "لست متأكدًا: لم أرَ شيئًا كهذا خلال آخر {minutes} دقيقة.",
+        "ar-lb": "مش متأكد: ما شفت شي متل هيك بآخر {minutes} دقيقة.",
     },
     "not_understood": {
         "en": "I didn't catch that. Please ask again.",
         "fr": "Je n'ai pas compris. Pouvez-vous répéter ?",
         "ar": "لم أفهم. من فضلك اسأل مرة أخرى.",
+        "ar-lb": "ما فهمت عليك. فيك تعيد السؤال؟",
     },
     "nothing_to_repeat": {
         "en": "I haven't answered anything yet. Please ask your question.",
         "fr": "Je n'ai encore rien répondu. Posez votre question.",
         "ar": "لم أُجب عن أي شيء بعد. من فضلك اطرح سؤالك.",
+        "ar-lb": "بعد ما جاوبت على شي. اسأل سؤالك.",
     },
     "provider_error": {
         "en": "I can't answer right now.",
         "fr": "Je ne peux pas répondre pour le moment.",
         "ar": "لا أستطيع الإجابة الآن.",
+        "ar-lb": "ما فيني جاوب هلق.",
     },
     "rate_limited": {
         "en": "I can't answer right now: too many questions in the last minute. "
@@ -73,17 +95,22 @@ FIXED = {
         "fr": "Je ne peux pas répondre pour le moment : trop de questions dans la dernière "
         "minute. Redemandez dans un instant.",
         "ar": "لا أستطيع الإجابة الآن: أسئلة كثيرة في الدقيقة الأخيرة. اسأل مرة أخرى بعد لحظة.",
+        "ar-lb": "ما فيني جاوب هلق: في أسئلة كتير بآخر دقيقة. رجاع اسأل بعد شوي.",
     },
     "daily_limit": {
         "en": "I can't answer any more questions today: the daily limit has been reached.",
         "fr": "Je ne peux plus répondre aujourd'hui : la limite quotidienne est atteinte.",
         "ar": "لا أستطيع الإجابة عن مزيد من الأسئلة اليوم: بلغتُ الحد اليومي.",
+        "ar-lb": "ما فيني جاوب على أسئلة تانية اليوم: وصلنا للحد اليومي.",
     },
 }
 
 
 def fixed(key: str, language: str, **values: object) -> str:
-    return FIXED[key].get(language, FIXED[key]["en"]).format(**values)
+    """`language` may be a variant ("ar-lb"); a missing variant falls back to its language."""
+    sentences = FIXED[key]
+    text = sentences.get(language) or sentences.get(language.split("-")[0]) or sentences["en"]
+    return text.format(**values)
 
 
 def system_instruction(language: str) -> str:
@@ -96,6 +123,11 @@ def system_instruction(language: str) -> str:
 def age_text(age_s: float, language: str) -> str:
     """Human age for the model to repeat ("about 3 minutes ago")."""
     seconds = max(0, round(age_s))
+    if language == "ar-lb":  # Lebanese (0.13.2): "من شي 5 دقايق" = about 5 minutes ago
+        if seconds < 60:
+            return f"من {_arabic_count(seconds, 'ثانية', 'ثانيتين', 'ثواني')}"
+        minutes = round(seconds / 60)
+        return f"من شي {_arabic_count(minutes, 'دقيقة', 'دقيقتين', 'دقايق')}"
     if language == "ar":
         if seconds < 60:
             return f"منذ {_arabic_count(seconds, 'ثانية', 'ثانيتين', 'ثوانٍ')}"

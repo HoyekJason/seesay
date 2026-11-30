@@ -128,8 +128,18 @@ const SPOKEN_AR: Record<TalkPhase, readonly [string, string, string]> = {
   problem: ['مشكلة', 'المس للمحاولة مرة أخرى', 'يبدأ الاستماع من جديد'],
 }
 
+/** Lebanese (0.13.2): what VoiceOver reads with the Lebanese style. */
+const SPOKEN_LB: Record<TalkPhase, readonly [string, string, string]> = {
+  ready: ['جاهز', 'كبس لتسأل سؤال', 'بيبلّش يسمع'],
+  listening: ['عم إسمع', 'احكي، وبعدين وقّف أو كبس لتبعت', 'بيبعت سؤالك هلق'],
+  thinking: ['عم فكّر', 'الجواب جايي', 'ما بيصير شي وقت عم حضّر الجواب'],
+  speaking: ['عم إحكي', 'كبس لتوقّف', 'بيوقّف الجواب'],
+  problem: ['في مشكلة', 'كبس لتجرّب مرة تانية', 'بيرجع يسمع'],
+}
+
 /** The VoiceOver hint of the Ask area in the app's language. */
-export function talkHint(phase: TalkPhase, language: 'en' | 'fr' | 'ar'): string {
+export function talkHint(phase: TalkPhase, language: 'en' | 'fr' | 'ar' | 'ar-lb'): string {
+  if (language === 'ar-lb') return SPOKEN_LB[phase][2]
   return language === 'ar' ? SPOKEN_AR[phase][2] : talkLook(phase, language).hint
 }
 
@@ -143,14 +153,15 @@ export function textDirection(text: string): 'rtl' | 'ltr' {
   return arabic > 0 && arabic >= latin ? 'rtl' : 'ltr'
 }
 
-export function talkLook(phase: TalkPhase, language: 'en' | 'fr' | 'ar'): TalkLook {
+export function talkLook(phase: TalkPhase, language: 'en' | 'fr' | 'ar' | 'ar-lb'): TalkLook {
   const [word, line, hint] = WORDS[language === 'fr' ? 'fr' : 'en'][phase]
   return { color: COLORS[phase], icon: ICONS[phase], word, line, hint }
 }
 
 /** The full spoken label of the Ask area: the state word, then the detail when there is one. */
-export function talkLabel(state: TalkState, language: 'en' | 'fr' | 'ar'): string {
-  const [word, line] = language === 'ar' ? SPOKEN_AR[state.phase] : (() => {
+export function talkLabel(state: TalkState, language: 'en' | 'fr' | 'ar' | 'ar-lb'): string {
+  const spoken = language === 'ar-lb' ? SPOKEN_LB : language === 'ar' ? SPOKEN_AR : null
+  const [word, line] = spoken ? spoken[state.phase] : (() => {
     const look = talkLook(state.phase, language)
     return [look.word, look.line] as const
   })()

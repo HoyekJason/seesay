@@ -13,6 +13,8 @@ export interface PhoneSettings {
   speechRate?: number
   speechVolume?: number
   obstacleWarnings?: boolean
+  /** 0.13.2: Arabic answers and messages in Modern Standard Arabic or Lebanese. */
+  arabicStyle?: 'standard' | 'lebanese'
 }
 
 export interface PhoneSettingsState {
@@ -141,5 +143,6 @@ export function describePhoneSettings(s: PhoneSettings): [string, string][] {
     ['Speech rate', s.speechRate != null ? (RATE_LABEL[s.speechRate] ?? `${s.speechRate}×`) : '?'],
     ['Volume', s.speechVolume != null ? `${Math.round(s.speechVolume * 100)} %` : '?'],
     ['Obstacle warnings', s.obstacleWarnings === false ? 'off' : 'on'],
+    ['Arabic style', s.arabicStyle === 'lebanese' ? 'Lebanese' : 'Standard'],
   ]
 }

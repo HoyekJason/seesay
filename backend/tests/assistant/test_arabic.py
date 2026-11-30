@@ -217,3 +217,112 @@ def test_the_arabic_model_is_optional_and_reported(tmp_path) -> None:
         pytest.skip("faster-whisper base not downloaded")
     t = WhisperTranscriber(base_dir, "base", "cpu", 1, 1, 30, arabic_dir=Path(tmp_path) / "none")
     assert t.arabic_model_name is None and "not found" in (t.arabic_error or "")
+
+
+# ------------------------------------------------------------------ Lebanese style (0.13.2)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "ما في خطر.",
+        "مافي خطر، الطريق فاضي.",
+        "ما في أي خطر هون.",
+        "مافي شي يخوف.",
+        "ما في شي بيخوّف.",
+        "فيك تقطع هلق.",
+        "فيكي تقطعي الطريق.",
+        "بتقدر تمرق من هون.",
+        "فيك تمشي عادي.",
+        "الطريق سالك.",
+        "ما تخاف، الباب قدامك.",
+        "لا تخافي.",
+    ],
+)
+def test_lebanese_safety_claims_are_removed(text: str) -> None:
+    assert claims_safety(text), text
+    result = filter_answer(text, "ar-lb")
+    assert result.rewritten and result.text == FALLBACK["ar-lb"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "مش متأكد إذا في باب.",
+        "الطريق مش آمن.",
+        "في خطر: سيارة قدامك.",
+        "في درج قدامك، انتبه.",
+        "فيك تعيد السؤال؟",
+        "ما في شي مكتوب على اللافتة.",
+        "ما في حدا قدامك.",
+        "باب قدامك.",
+    ],
+)
+def test_lebanese_warnings_and_uncertainty_are_kept(text: str) -> None:
+    assert not claims_safety(text), text
+    assert filter_answer(text, "ar-lb").text == text
+
+
+def test_every_lebanese_sentence_passes_the_filter() -> None:
+    from app.assistant.prompts import variant
+
+    assert variant("ar", "lebanese") == "ar-lb"
+    assert variant("ar", "standard") == "ar" and variant("fr", "lebanese") == "fr"
+    assert NOT_SURE["ar-lb"] == "مش متأكد" and not claims_safety(NOT_SURE["ar-lb"])
+    assert not claims_safety(FALLBACK["ar-lb"])
+    for key, sentences in FIXED.items():
+        assert "ar-lb" in sentences, key
+        text = fixed(key, "ar-lb", minutes=30)
+        assert text != fixed(key, "ar", minutes=30)
+        assert detect_language(text) == "ar" and not claims_safety(text), key
+
+
+def test_the_lebanese_prompt_asks_for_dialect_in_arabic_script() -> None:
+    instruction = system_instruction("ar-lb")
+    assert "Lebanese Arabic" in instruction and "Arabic script" in instruction
+    assert "مش متأكد" in instruction
+    assert "1 or 2 short sentences" in instruction
+
+
+@pytest.mark.parametrize(
+    ("seconds", "said"),
+    [(1, "من ثانية واحدة"), (5, "من 5 ثواني"), (120, "من شي دقيقتين"), (300, "من شي 5 دقايق")],
+)
+def test_lebanese_age(seconds: int, said: str) -> None:
+    assert age_text(seconds, "ar-lb") == said
+
+
+def test_lebanese_warning_phrases() -> None:
+    from app.streaming.obstacles import _NAMES, phrases
+
+    assert phrases("car", "close")["ar-lb"] == "سيارة قدامك."
+    assert phrases("person", "approaching")["ar-lb"] == "في حدا عم يقرّب."
+    for label in _NAMES:
+        for reason in ("close", "approaching"):
+            assert not claims_safety(phrases(label, reason)["ar-lb"])
+
+
+def test_mock_answers_in_lebanese_when_asked() -> None:
+    now = datetime.now(UTC)
+    frame = Evidence(
+        image=BlurredJpeg.from_live_blurred(b"x"),
+        kind="stored",
+        captured_at=now,
+        age_s=120,
+        texts=(TextLine("EXIT", 0.9),),
+    )
+    context = Context("past", True, {"arabic_style": "lebanese"})
+    answer = asyncio.run(MockProvider().answer("شو مكتوب؟", "ar", [frame], context))
+    assert answer.text.startswith("مش متأكد.") and "من شي دقيقتين" in answer.text
+
+
+def test_the_service_reads_the_phone_style_for_arabic_only() -> None:
+    from app.assistant.service import QuestionService
+
+    service = QuestionService.__new__(QuestionService)
+    service._arabic_style = lambda: "lebanese"
+    assert service._style("ar") == "lebanese" and service._style("en") is None
+    service._arabic_style = lambda: "something else"
+    assert service._style("ar") == "standard"
+    service._arabic_style = None
+    assert service._style("ar") is None

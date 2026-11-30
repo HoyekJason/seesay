@@ -57,6 +57,7 @@ import {
   speechLanguage,
   speakInOrder,
   startThinkingTone,
+  wording,
   type Marks,
 } from '../lib/voice'
 
@@ -118,6 +119,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const lang = appLanguage(settings.questionLanguage)
+  const words = wording(lang, settings.arabicStyle) // Lebanese style: 'ar-lb' (0.13.2)
 
   // phaseRef is set by hand right before each step starts (not synced on render): it is the
   // guard that keeps a second tap or a meter tick from running a step twice while the
@@ -166,7 +168,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
       // already stopped
     }
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
-    const text = message('nothingHeard', lang)
+    const text = message('nothingHeard', words)
     phaseRef.current = 'ready'
     dispatch({ type: 'nothing-heard', text })
     cue('stop')
@@ -191,10 +193,10 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     if (!uri) return nothingHeard()
     const quickTap = listenedMs < MIN_RECORDING_MS
     const urls = getUrls()
-    if (!urls) return fail(message('noServer', lang))
+    if (!urls) return fail(message('noServer', words))
     cue('sent') // falling tone
     dispatch({ type: 'sent' })
-    const thinking = startThinkingTone(cuePlayer('thinking'), () => announce(message('thinking', lang)))
+    const thinking = startThinkingTone(cuePlayer('thinking'), () => announce(message('thinking', words)))
     const { token, questionLanguage } = settingsRef.current
     try {
       marks.requestSent = Date.now()
@@ -281,26 +283,26 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
       await thinking.stop()
       // A quick tap-tap the server could not read (too short to decode): not a failure.
       if (quickTap) return nothingHeard()
-      fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
+      fail(`${message('failed', words)} ${err instanceof Error ? err.message : ''}`.trim())
     }
   }, [fail, getSessionId, getUrls, lang, nothingHeard, onResult, recorder, speakText])
 
   const startListening = useCallback(async () => {
     if (startingRef.current) return
-    if (!getUrls()) return fail(message('noServer', lang))
+    if (!getUrls()) return fail(message('noServer', words))
     startingRef.current = true
     try {
       void Speech.stop() // a new question interrupts the previous answer
       const permission = await requestRecordingPermissionsAsync()
-      if (!permission.granted) return fail(message('noMic', lang))
+      if (!permission.granted) return fail(message('noMic', words))
       // VoiceOver first, so its voice is not recorded or taken for speech.
-      if (screenReader) await announceAndWait(message('listening', lang))
+      if (screenReader) await announceAndWait(message('listening', words))
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
       cue('listen') // rising tone; the detector ignores its first 300 ms
       await recorder.prepareToRecordAsync()
       recorder.record()
     } catch (err) {
-      return fail(`${message('failed', lang)} ${err instanceof Error ? err.message : ''}`.trim())
+      return fail(`${message('failed', words)} ${err instanceof Error ? err.message : ''}`.trim())
     } finally {
       startingRef.current = false
     }
@@ -343,16 +345,17 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         break
       case 'stop-speech':
         if (!playback.current?.stop()) void Speech.stop() // either voice → Ready, timings sent
-        announce(message('stopped', lang))
+        announce(message('stopped', words))
         break
       case 'still-thinking':
-        announce(message('stillThinking', lang))
+        announce(message('stillThinking', words))
         break
     }
   }, [blocker, lang, startListening, stopAndSend])
 
   // Arabic (0.12.0) only for what is spoken or announced; screen labels stay English.
-  const sosText = (fr: string, en: string, ar: string = en) => (lang === 'fr' ? fr : lang === 'ar' ? ar : en)
+  const sosText = (fr: string, en: string, ar: string = en, lb: string = ar) =>
+    words === 'fr' ? fr : words === 'ar-lb' ? lb : words === 'ar' ? ar : en
 
   /** Long press: stop whatever is going on and start the 3-2-1 countdown. */
   const startSos = useCallback(async () => {
@@ -381,6 +384,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
                 `SOS dans ${left}. Touchez pour annuler.`,
                 `SOS in ${left}. Tap to cancel.`,
                 `طوارئ خلال ${left}. المس للإلغاء.`,
+                `طوارئ بعد ${left}. كبس لتلغي.`,
               )
             : String(left)
         void Speech.stop()
@@ -392,7 +396,7 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         const { token, keeperName, keeperPhone } = settingsRef.current
         void sendSos(getUrls(), token, getSessionId()).then((result) => {
           const call = telUrl(keeperPhone)
-          const text = sosMessage(result, keeperName, call !== null, lang)
+          const text = sosMessage(result, keeperName, call !== null, words)
           setSos({ kind: 'sent', text, call })
           if (!result.sent) cue('error')
           void Speech.stop()
@@ -412,13 +416,13 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const cancelSos = useCallback(() => {
     endSos()
     void Speech.stop()
-    const text = sosText('SOS annulé.', 'SOS cancelled.', 'أُلغي تنبيه الطوارئ.')
+    const text = sosText('SOS annulé.', 'SOS cancelled.', 'أُلغي تنبيه الطوارئ.', 'تلغى تنبيه الطوارئ.')
     announce(text)
     speakText(text, { language: speechLanguage(lang) })
   }, [endSos, lang, speakText]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const callKeeper = useCallback((url: string) => {
-    void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.', 'تعذّر بدء الاتصال.')))
+    void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.', 'تعذّر بدء الاتصال.', 'ما زبط الاتصال.')))
   }, [lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(
@@ -493,10 +497,10 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={talkLabel(shown, lang)}
-      accessibilityHint={`${talkHint(shown.phase, lang)}. ${sosText('Appui long : SOS', 'Long press: SOS', 'ضغطة طويلة: طوارئ')}`}
+      accessibilityLabel={talkLabel(shown, words)}
+      accessibilityHint={`${talkHint(shown.phase, words)}. ${sosText('Appui long : SOS', 'Long press: SOS', 'ضغطة طويلة: طوارئ', 'كبسة طويلة: طوارئ')}`}
       accessibilityState={{ busy: shown.phase === 'thinking' }}
-      accessibilityActions={[{ name: 'sos', label: sosText('Envoyer un SOS', 'Send SOS', 'إرسال تنبيه طوارئ') }]}
+      accessibilityActions={[{ name: 'sos', label: sosText('Envoyer un SOS', 'Send SOS', 'إرسال تنبيه طوارئ', 'بعات تنبيه طوارئ') }]}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'sos') void startSos()
       }}

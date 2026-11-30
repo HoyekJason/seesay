@@ -6,7 +6,8 @@ import { applyChanges } from './remoteSettings'
 import { DEFAULT_SETTINGS, sanitize } from './settings'
 import { sosMessage } from './sos'
 import { talkHint, talkLabel, talkLook, textDirection } from './talk'
-import { appLanguage, message, speechLanguage, type MessageKey } from './voice'
+import { warningToSay, type ObstacleWarning } from './obstacles'
+import { appLanguage, message, speechLanguage, wording, type MessageKey } from './voice'
 
 const KEYS: MessageKey[] = [
   'listening',
@@ -54,5 +55,42 @@ describe('textDirection', () => {
     expect(textDirection('النص المكتوب هو "EXIT".')).toBe('rtl')
     expect(textDirection('The text reads "مخرج".')).toBe('ltr')
     expect(textDirection('')).toBe('ltr')
+  })
+})
+
+describe('Arabic style: Lebanese (0.13.2)', () => {
+  it('is a setting, standard by default, kept and changeable from the dashboard', () => {
+    expect(DEFAULT_SETTINGS.arabicStyle).toBe('standard')
+    expect(sanitize({ arabicStyle: 'lebanese' }).arabicStyle).toBe('lebanese')
+    expect(sanitize({ arabicStyle: 'egyptian' }).arabicStyle).toBe('standard')
+    const result = applyChanges(DEFAULT_SETTINGS, { arabicStyle: 'lebanese' })
+    expect(result.ok && result.settings.arabicStyle).toBe('lebanese')
+  })
+
+  it('gives Lebanese messages only for Arabic', () => {
+    expect(wording('ar', 'lebanese')).toBe('ar-lb')
+    expect(wording('ar', 'standard')).toBe('ar')
+    expect(wording('fr', 'lebanese')).toBe('fr')
+    for (const key of KEYS) {
+      expect(message(key, 'ar-lb')).not.toBe(message(key, 'ar'))
+      expect(textDirection(message(key, 'ar-lb'))).toBe('rtl')
+    }
+    expect(talkLabel({ phase: 'ready', detail: null }, 'ar-lb')).toBe('جاهز. كبس لتسأل سؤال')
+    expect(talkHint('speaking', 'ar-lb')).toBe('بيوقّف الجواب')
+    expect(sosMessage({ sent: true, at: 'x' }, 'مايا', true, 'ar-lb')).toBe(
+      'انبعت تنبيه الطوارئ. كبس على زر الاتصال لتتصل بـ مايا.',
+    )
+  })
+
+  it('says the Lebanese warning phrase, else the standard one', () => {
+    const warning: ObstacleWarning = {
+      type: 'obstacle.warning',
+      label: 'car',
+      reason: 'close',
+      phrases: { en: 'Car ahead.', ar: 'سيارة أمامك.', 'ar-lb': 'سيارة قدامك.' },
+    }
+    expect(warningToSay(warning, { enabled: true, busy: false, language: 'ar-lb' })).toBe('سيارة قدامك.')
+    const older = { ...warning, phrases: { en: 'Car ahead.', ar: 'سيارة أمامك.' } }
+    expect(warningToSay(older, { enabled: true, busy: false, language: 'ar-lb' })).toBe('سيارة أمامك.')
   })
 })

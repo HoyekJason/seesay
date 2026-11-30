@@ -40,6 +40,7 @@ REPORTED_KEYS = frozenset(
         "speechRate",
         "speechVolume",
         "obstacleWarnings",  # 0.11.0
+        "arabicStyle",  # 0.13.2: standard | lebanese
     }
 )
 

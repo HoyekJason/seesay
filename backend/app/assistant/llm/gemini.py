@@ -14,7 +14,7 @@ import json
 import logging
 
 from app.assistant.llm.base import Answer, Context, Evidence, check_blurred
-from app.assistant.prompts import system_instruction, user_prompt
+from app.assistant.prompts import system_instruction, user_prompt, variant
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,8 @@ class GeminiProvider:
     ) -> Answer:
         check_blurred(frames)  # rule 3: raises before anything is sent
         types = self._types
+        # Arabic style (0.13.2): Lebanese wording when the phone asks for it
+        language = variant(language, context.extra.get("arabic_style"))
         parts = [types.Part.from_text(text=user_prompt(question, language, frames, context))]
         parts += [
             types.Part.from_bytes(data=bytes(f.image), mime_type="image/jpeg") for f in frames

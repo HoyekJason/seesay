@@ -47,6 +47,7 @@ def test_a_large_hazard_in_the_middle_third_warns_close() -> None:
         "en": "Car ahead.",
         "fr": "Une voiture devant vous.",
         "ar": "سيارة أمامك.",
+        "ar-lb": "سيارة قدامك.",
     }
 
 
@@ -121,7 +122,7 @@ def test_reset_forgets_history_and_cooldown() -> None:
 @pytest.mark.parametrize("reason", ["close", "approaching"])
 def test_every_phrase_passes_the_safety_filter_unchanged(label: str, reason: str) -> None:
     texts = phrases(label, reason)
-    assert set(texts) == {"en", "fr", "ar"}
+    assert set(texts) == {"en", "fr", "ar", "ar-lb"}
     for language, text in texts.items():
         assert not claims_safety(text), (language, text)
         assert 0 < len(text) <= 40, text  # short

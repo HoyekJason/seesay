@@ -197,6 +197,11 @@ vectors for translated sentences), so Arabic queries find the same images. Model
 `python models\download_models.py --arabic` (967 MB download, converted to 248 MB int8, the
 original deleted). Details and measurements: `docs/technical/voice.md`.
 
+**Arabic style (0.13.2):** Settings → Asking → Arabic style: Standard (Modern Standard Arabic,
+the default) or Lebanese — answers in the Lebanese dialect, in Arabic script, and Lebanese
+versions of the app's own sentences. The safety filter also removes Lebanese ways of saying
+something is safe ("ما في خطر", "فيك تقطع", ...).
+
 ## Voice
 
 Spoken answers use the voice of [ElevenLabs](https://elevenlabs.io) when the server has an

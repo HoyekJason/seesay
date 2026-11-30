@@ -22,7 +22,8 @@ still pictures over a WebSocket instead of a video track.
 
 1. **Never say something is "safe".** The assistant is a helper, not a replacement for a cane or
    guide dog. Every answer passes through `assistant/safety.py`, which rejects or rewrites answers
-   containing "safe", "safely", "sûr", "sans danger", "en sécurité", "آمن" (and variants).
+   containing "safe", "safely", "sûr", "sans danger", "en sécurité", "آمن" (and variants;
+   Lebanese since 0.13.2: "ما في خطر", "مافي شي يخوف", "فيك تقطع", "الطريق سالك", ...).
    Prompt instructions alone are not enough — the post-filter is mandatory.
 2. **Admit uncertainty.** When evidence is weak (no relevant frame, low OCR confidence, blurry
    frame, model unsure), answer "I'm not sure" / "Je ne suis pas sûr" plus what *is* known.
@@ -533,6 +534,9 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   filter. The phone plays the `obstacle` sound and says the phrase (VoiceOver when running,
   else the phone's voice), never while asking/answering or during an SOS (dropped, not
   queued). Settings → Warnings, on by default, also switchable from the dashboard.
+- Arabic style (0.13.2): Settings → Asking → Arabic style, Standard (default) or Lebanese, also
+  from the dashboard; reported to the server, which asks Gemini for the Lebanese dialect in
+  Arabic script and uses Lebanese fixed sentences ("مش متأكد"), warning phrases and fallback.
 - Arabic (0.12.0): Settings → Language → العربية. Spoken and announced messages (states for
   VoiceOver, "I didn't hear anything", SOS, obstacle warnings) are in Arabic; screen labels
   stay English/French (decided by Jason, Nov 30). Arabic text is shown right to left. The
@@ -573,8 +577,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.13.1 (Arabic OCR, off by default; 0.13.0: doors / stairs / paper with YOLO-World,
-off by default; 0.12.0: Arabic;
+Version 0.13.2 (Lebanese Arabic style; 0.13.1: Arabic OCR, off by default; 0.13.0: doors /
+stairs / paper with YOLO-World, off by default; 0.12.0: Arabic;
 0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation

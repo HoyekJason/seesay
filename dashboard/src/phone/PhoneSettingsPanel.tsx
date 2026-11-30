@@ -134,6 +134,14 @@ export function PhoneSettingsPanel({ events }: { events: EventStream }) {
           onChange={(questionLanguage) => void change({ questionLanguage })}
           disabled={disabled}
         />
+        <Choice
+          label="Arabic style"
+          value={s.arabicStyle ?? 'standard'}
+          options={['standard', 'lebanese'] as const}
+          format={(v) => ({ standard: 'Standard (فصحى)', lebanese: 'Lebanese (لبناني)' })[v]}
+          onChange={(arabicStyle) => void change({ arabicStyle })}
+          disabled={disabled}
+        />
         <div className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">Picture size</span>
           <span>{s.pictureSize || 'camera default'}</span>

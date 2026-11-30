@@ -216,6 +216,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             Pausers(state.enrichment, state.world),
             state.tts,  # ElevenLabs voice (0.9.1), None without a key
             state.keeper,  # the keeper's name as text when recognised (0.10.0)
+            # the phone's Arabic style (0.13.2); "standard" until the phone reports one
+            arabic_style=lambda: (state.phone.settings or {}).get("arabicStyle", "standard"),
         )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status

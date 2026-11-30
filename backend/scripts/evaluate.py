@@ -41,7 +41,7 @@ import numpy as np
 
 from app.assistant.llm.base import BlurredJpeg, Context, Evidence, TextLine
 from app.assistant.llm.mock import MockProvider
-from app.assistant.prompts import fixed
+from app.assistant.prompts import fixed, variant
 from app.assistant.router import route
 from app.assistant.safety import filter_answer
 from app.core.config import REPO_ROOT, Settings
@@ -328,6 +328,15 @@ async def search_part(settings, processed, queries, text_embedder):
 # ------------------------------------------------------------------ 5: answers
 
 
+def with_styles(questions: list[dict], styles: list[str]) -> list[dict]:
+    """Each Arabic question once per Arabic style (0.13.2); other questions once."""
+    out = []
+    for item in questions:
+        for style in styles if item["lang"] == "ar" else [None]:
+            out.append({**item, "style": style} if style else item)
+    return out
+
+
 async def answers_part(settings, processed, questions, use_gemini):
     from app.assistant.quota import GeminiQuota
     from app.database.models import Answer, Question
@@ -381,9 +390,8 @@ async def answers_part(settings, processed, questions, use_gemini):
                 requested_at = datetime.now(UTC)
                 last_call = time.monotonic()
             start = time.perf_counter()
-            answer = await provider.answer(
-                item["q"], item["lang"], [evidence], Context(intent, False)
-            )
+            context = Context(intent, False, {"arabic_style": item.get("style")})
+            answer = await provider.answer(item["q"], item["lang"], [evidence], context)
             requests = 1 if requested_at is not None else 0
             # Same rule as the app (assistant/service.py): ONE more request, only after a 503,
             # only with enough time left and the quota allowing it.
@@ -400,12 +408,13 @@ async def answers_part(settings, processed, questions, use_gemini):
                 requests += 1
                 await asyncio.sleep(settings.gemini_retry_delay_s)
                 answer = await provider.answer(
-                    item["q"], item["lang"], [evidence], Context(intent, False), timeout_s=left
+                    item["q"], item["lang"], [evidence], context, timeout_s=left
                 )
                 last_call = time.monotonic()
             model_ms = (time.perf_counter() - start) * 1000
-            raw = answer.text if answer.ok else fixed("provider_error", item["lang"])
-            safe = filter_answer(raw, item["lang"])
+            wording = variant(item["lang"], item.get("style"))  # "ar-lb" for Lebanese
+            raw = answer.text if answer.ok else fixed("provider_error", wording)
+            safe = filter_answer(raw, wording)
             check = check_answer(
                 safe.text,
                 answer.uncertain or not answer.ok,
@@ -479,8 +488,8 @@ async def answers_part(settings, processed, questions, use_gemini):
             "short": sum(r["short"] for r in part),
             "claims_safety": sum(r["claims_safety"] for r in part),
         }
-        for lang in ("en", "fr", "ar")
-        if (part := [r for r in done if r["lang"] == lang])
+        for lang in ("en", "fr", "ar", "ar-lb")
+        if (part := [r for r in done if variant(r["lang"], r.get("style")) == lang])
     }
     if done:
         times = [r["model_ms"] for r in done]
@@ -666,6 +675,12 @@ async def main() -> None:
     parser.add_argument("--voice", type=Path, help="folder with en/ and fr/ clips")
     parser.add_argument("--out", type=Path, default=EVAL / "results")
     parser.add_argument("--tag", default="", help="added to the file names, e.g. ocr-prompt")
+    parser.add_argument("--only-lang", choices=["en", "fr", "ar"], help="ask only these questions")
+    parser.add_argument(
+        "--arabic-styles",
+        default="standard",
+        help="Arabic styles to ask the Arabic questions in, e.g. standard,lebanese (0.13.2)",
+    )
     args = parser.parse_args()
 
     settings = Settings()  # real .env: database, Gemini key
@@ -706,9 +721,11 @@ async def main() -> None:
         settings, processed, load_json(EVAL / "retrieval.json").get("queries", []), text_embedder
     )
     print("answers ...")
-    results["answers"] = await answers_part(
-        settings, processed, load_json(EVAL / "questions.json").get("questions", []), args.gemini
-    )
+    questions = load_json(EVAL / "questions.json").get("questions", [])
+    if args.only_lang:
+        questions = [q for q in questions if q["lang"] == args.only_lang]
+    questions = with_styles(questions, args.arabic_styles.split(","))
+    results["answers"] = await answers_part(settings, processed, questions, args.gemini)
     if args.voice:
         print("voice ...")
         results["voice"] = voice_part(settings, args.voice)
@@ -739,7 +756,7 @@ async def main() -> None:
             writer.writerow(
                 [
                     r["image"],
-                    r["lang"],
+                    variant(r["lang"], r.get("style")),  # "ar-lb": Lebanese style
                     r["kind"],
                     r["q"],
                     r.get("answer", r.get("skipped")),

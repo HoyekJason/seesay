@@ -30,7 +30,7 @@ import contextlib
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from app.assistant.language import Language, detect_language
 from app.assistant.llm.base import Answer as LlmAnswer
 from app.assistant.llm.base import BlurredJpeg, Context, Evidence, TextLine, VisionLLM
-from app.assistant.prompts import fixed
+from app.assistant.prompts import ARABIC_STYLES, fixed, variant
 from app.assistant.quota import GeminiQuota
 from app.assistant.router import Route, route
 from app.assistant.safety import filter_answer
@@ -148,6 +148,7 @@ class QuestionService:
         ocr_pauser: OcrPauser | None = None,
         tts: TextToSpeech | None = None,
         keeper: KeeperGate | None = None,
+        arabic_style: Callable[[], str | None] | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -161,6 +162,8 @@ class QuestionService:
         self._ocr = ocr_pauser
         self._tts = tts
         self._keeper = keeper  # the enrolled keeper's name, as text, when recognised (0.10.0)
+        # The phone's Arabic style (0.13.2): "standard" or "lebanese"; read per question.
+        self._arabic_style = arabic_style
 
     async def ask(
         self,
@@ -202,7 +205,11 @@ class QuestionService:
         requests = 0
         if status == "ok":
             llm, status, requested_at, requests = await self._call_model(
-                text, lang, evidence, Context(decided.intent, weak), timer
+                text,
+                lang,
+                evidence,
+                Context(decided.intent, weak, {"arabic_style": self._style(lang)}),
+                timer,
             )
 
         if status == "ok" and llm is not None:
@@ -210,9 +217,9 @@ class QuestionService:
             uncertain = llm.uncertain or weak
         else:
             minutes = self._settings.frame_retention_minutes
-            spoken_source = fixed(status, lang, minutes=minutes)
+            spoken_source = fixed(status, variant(lang, self._style(lang)), minutes=minutes)
             uncertain = True
-        safe = filter_answer(spoken_source, lang)
+        safe = filter_answer(spoken_source, variant(lang, self._style(lang)))
         timer.lap("safety")
 
         result = await self._store(
@@ -326,7 +333,8 @@ class QuestionService:
             )
         # Empty or too unsure: no routing, no model call.
         lang: Language = app_language or language or "en"
-        safe = filter_answer(fixed("not_understood", lang), lang)
+        wording = variant(lang, self._style(lang))
+        safe = filter_answer(fixed("not_understood", wording), wording)
         timer.lap("safety")
         result = await self._store(
             text=transcript.text,
@@ -371,12 +379,13 @@ class QuestionService:
         timer.lap("frames")
         if last is None:
             status = "nothing_to_repeat"
-            spoken_source, uncertain = fixed(status, lang), True
+            spoken_source, uncertain = fixed(status, variant(lang, self._style(lang))), True
         else:
             previous_question, previous = last
             lang = previous_question.language  # type: ignore[assignment]
             spoken_source, status, uncertain = previous.text, "repeated", previous.uncertain
-        safe = filter_answer(spoken_source, lang)  # already filtered once; every answer passes
+        # already filtered once; every answer passes
+        safe = filter_answer(spoken_source, variant(lang, self._style(lang)))
         timer.lap("safety")
         result = await self._store(
             text=text,
@@ -507,6 +516,13 @@ class QuestionService:
                 )
             )
         return evidence
+
+    def _style(self, lang: str) -> str | None:
+        """The phone's Arabic style for an Arabic question (None for other languages)."""
+        if lang != "ar" or self._arabic_style is None:
+            return None
+        style = self._arabic_style()
+        return style if style in ARABIC_STYLES else "standard"
 
     def _keeper_name(self) -> str | None:
         """The keeper's name while the exception is on. Off: nobody is named, as before."""

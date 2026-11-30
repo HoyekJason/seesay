@@ -46,6 +46,7 @@ class PhoneSettingsChanges(BaseModel):
     speechRate: float | None = Field(default=None, ge=0.5, le=2.0)
     speechVolume: float | None = Field(default=None, ge=0.0, le=1.0)
     obstacleWarnings: bool | None = None  # 0.11.0
+    arabicStyle: Literal["standard", "lebanese"] | None = None  # 0.13.2
 
 
 class SettingsRequest(BaseModel):

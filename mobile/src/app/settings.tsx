@@ -220,11 +220,26 @@ export default function SettingsScreen() {
               <Option
                 key={value}
                 label={label}
-                hint={value === 'auto' ? 'The server recognises English or French' : undefined}
+                hint={value === 'auto' ? 'The server recognises English, French or Arabic' : undefined}
                 selected={settings.questionLanguage === value}
                 onPress={() => update({ questionLanguage: value })}
               />
             ))}
+          </Options>
+
+          <Label>Arabic style</Label>
+          <Help>For Arabic answers and messages: Modern Standard Arabic, or the Lebanese dialect.</Help>
+          <Options>
+            <Option
+              label="Standard (فصحى)"
+              selected={settings.arabicStyle === 'standard'}
+              onPress={() => update({ arabicStyle: 'standard' })}
+            />
+            <Option
+              label="Lebanese (لبناني)"
+              selected={settings.arabicStyle === 'lebanese'}
+              onPress={() => update({ arabicStyle: 'lebanese' })}
+            />
           </Options>
 
           <Label>Stop listening after a silence of</Label>

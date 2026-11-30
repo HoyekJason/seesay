@@ -201,6 +201,9 @@ Both are off by default; switch them on in `.env` for this test only, then resta
 7. Language Detect: ask in Arabic. Expected: detected as Arabic (dashboard), answered in Arabic.
 8. VoiceOver on: the Ask area is read in Arabic ("جاهز. المس لطرح سؤال"); the SOS countdown
    is spoken in Arabic.
+9. Settings → Asking → Arabic style → Lebanese (or from the dashboard's phone panel). Ask
+   "شو في قدامي؟": the answer is in Lebanese ("في باب قدامك…"), in Arabic script; VoiceOver
+   reads "جاهز. كبس لتسأل سؤال"; a quick tap-tap says "ما سمعت شي.". Back to Standard after.
 
 Report: what Whisper heard for each question (dashboard), whether the Arabic answers were
 correct and natural, and whether the iPhone's Arabic voice works as the fallback.

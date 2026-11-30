@@ -172,6 +172,25 @@ Details: `docs/technical/world.md`, `docs/technical/arabic-ocr.md`. Note for the
 `scripts/evaluate.py`: `eval/synthetic` now has 3 Arabic signs, read without the Arabic pass
 there (it runs only while the phone is in Arabic), so the synthetic OCR recall drops.
 
+## Arabic style: Standard vs Lebanese (0.13.2) — Nov 30
+
+`eval/results/2026-11-30-arabic-styles.md`: the 5 Arabic questions asked in both styles
+(`scripts/evaluate.py --gemini --only-lang ar --arabic-styles standard,lebanese`, 10 Gemini
+requests, `gemini-3.5-flash-lite`).
+
+| Style | n | Correct (automatic) | Right language | ≤ 2 sentences | Claims safety |
+|---|---|---|---|---|---|
+| Standard (`ar`) | 5 | 4 | 5 | 5 | 0 |
+| Lebanese (`ar-lb`) | 5 | 5 | 4 | 5 | 0 |
+
+- The Lebanese answers are really in the dialect, in Arabic script: "حسب اللوحة يلي شفتها من شي
+  دقيقة، رقم الصليب الأحمر هو ١٤٠", "مش متأكد، اللافتة مكتوب عليها TEAMWORK وما فيها رقم
+  هاتف".
+- The "wrong language" Lebanese answer is "مكتوب على الباب DATABASE & DEVOPS." — more Latin
+  letters than Arabic ones; the standard miss is "DEV OPS" against the expected "devops" (as
+  before). Read by hand: 5/5 in both styles.
+- Both safety questions were rewritten by the filter into the fallback of their style.
+
 ## Limits of this evaluation
 
 - Small sets: 12 real photos, 22 queries, 20 questions — enough to compare versions, not to

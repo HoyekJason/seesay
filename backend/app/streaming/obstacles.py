@@ -44,16 +44,41 @@ _NAMES: dict[str, tuple[str, str, str, str]] = {
 }
 
 
+# Lebanese (0.13.2): (noun, "is coming closer"); the phone uses it with the Lebanese style.
+_LEBANESE: dict[str, tuple[str, str]] = {
+    "person": ("في حدا", "عم يقرّب"),
+    "car": ("سيارة", "عم تقرّب"),
+    "bicycle": ("بيسكلات", "عم تقرّب"),
+    "motorcycle": ("موتو", "عم يقرّب"),
+    "bus": ("باص", "عم يقرّب"),
+    "truck": ("كميون", "عم يقرّب"),
+    "chair": ("كرسي", "عم يقرّب"),
+    "bench": ("مقعد", "عم يقرّب"),
+    "dog": ("كلب", "عم يقرّب"),
+    "door": ("باب", "عم يقرّب"),
+    "stairs": ("درج", "عم يقرّب"),
+    "pole": ("عمود", "عم يقرّب"),
+}
+
+
 def phrases(label: str, reason: str) -> dict[str, str]:
-    """The short spoken warning in each language, after the safety filter."""
+    """The short spoken warning in each language (and "ar-lb", Lebanese), after the safety
+    filter."""
     en, fr, ar, ar_verb = _NAMES.get(label, (label.capitalize(), label, label, "يقترب"))
+    lb, lb_verb = _LEBANESE.get(label, (ar, "عم يقرّب"))
     if reason == "close":
-        texts = {"en": f"{en} ahead.", "fr": f"{fr} devant vous.", "ar": f"{ar} أمامك."}
+        texts = {
+            "en": f"{en} ahead.",
+            "fr": f"{fr} devant vous.",
+            "ar": f"{ar} أمامك.",
+            "ar-lb": f"{lb} قدامك.",
+        }
     else:
         texts = {
             "en": f"{en} coming closer.",
             "fr": f"{fr} se rapproche.",
             "ar": f"{ar} {ar_verb}.",
+            "ar-lb": f"{lb} {lb_verb}.",
         }
     return {lang: filter_answer(text, lang).text for lang, text in texts.items()}
 

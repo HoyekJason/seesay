@@ -22,7 +22,11 @@ export interface WarnContext {
 /** The phrase to say now, or null (warnings off, an answer going on, nothing usable). */
 export function warningToSay(warning: ObstacleWarning, context: WarnContext): string | null {
   if (!context.enabled || context.busy) return null
-  const text = warning.phrases[context.language] ?? warning.phrases.en
+  // 'ar-lb' (Lebanese, 0.13.2) falls back to standard Arabic, then English
+  const text =
+    warning.phrases[context.language] ??
+    (context.language === 'ar-lb' ? warning.phrases.ar : undefined) ??
+    warning.phrases.en
   return typeof text === 'string' && text.trim() ? text.trim() : null
 }
 

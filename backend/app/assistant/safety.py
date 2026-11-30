@@ -11,12 +11,17 @@ Rewritten (any sentence that contains one of these is removed):
 - Arabic: آمن and its forms (آمنة, آمنًا, الآمن, ...), أمان / بأمان / الأمان, مأمون, and
   (0.12.0) the equivalents of "sans danger": بلا خطر, دون خطر, بدون خطر, لا خطر. Arabic short
   vowels and the tatweel are removed before matching, so a vowelled "آمِنٌ" is caught too.
+- Lebanese (0.13.2): "ما في خطر" / "مافي أي خطر" (no danger), "مافي شي يخوف" / "ما في شي
+  بيخوّف" (nothing to fear), "فيك تقطع" / "فيكي تقطعي" / "بتقدر تمرق" (you can cross / pass /
+  walk), "الطريق سالك" (the way is clear), "ما تخاف" / "لا تخاف" (don't be afraid).
 
 Allowed (masked before the check):
 - uncertainty: "not sure", "pas sûr(e)", "je ne suis pas sûr";
 - warnings — the rule is only never to CLAIM that something is safe: "unsafe" (never matched:
   it is another word), "not safe", "isn't safe", "never safe", "cannot safely", "pas sûr",
-  "n'est pas sans danger", "pas en sécurité", "غير آمن", "ليس آمنًا";
+  "n'est pas sans danger", "pas en sécurité", "غير آمن", "ليس آمنًا", Lebanese "مش آمن";
+- Lebanese uncertainty "مش متأكد" contains nothing blocked; "في خطر" (there IS danger) is a
+  warning and is never matched (the Lebanese patterns need the negation "ما في");
 - "sûrement" ("surely") is a different word and is left alone. Accent-less "sur" means "on"
   and cannot be blocked.
 
@@ -33,6 +38,7 @@ FALLBACK = {
     "fr": "Je peux seulement décrire ce que voit la caméra ; fiez-vous à votre canne ou à "
     "votre chien guide.",
     "ar": "أستطيع فقط وصف ما تراه الكاميرا؛ اعتمد على عصاك أو كلبك المرشد.",
+    "ar-lb": "بس فيني إوصف شو عم تشوف الكاميرا؛ اعتمد على عصايتك أو كلبك المرشد.",
 }
 
 _FLAGS = re.IGNORECASE | re.UNICODE
@@ -51,6 +57,15 @@ _FR_BLOCKED = (
 _AR_BLOCKED = r"(?:و|ف|ب|ال|لل)?(?:آمن|أمان|الأمان|مأمون)\w*"
 # "without danger" / "no danger" (0.12.0): the Arabic form of "sans danger"
 _AR_NO_DANGER = r"(?:و|ف)?(?:بلا|دون|بدون|بغير|لا)\s+(?:أي\s+)?(?:خطر|خطورة|مخاطر)\w*"
+# Lebanese ways of claiming safety (0.13.2). "ما في"/"مافي" = there is no.
+_LB_NO = r"(?:و|ف)?(?:ما\s*في|مافيه?|ما\s*فيه)\s+"
+_LB_NO_DANGER = _LB_NO + r"(?:أي\s+|اي\s+|شي\s+|ولا\s+)?(?:خطر|خطورة)\w*"
+_LB_NOTHING_TO_FEAR = _LB_NO + r"شي\s+(?:ب)?ي?خو+ف\w*"
+_LB_YOU_CAN_CROSS = (
+    r"(?:فيك|فيكي|فيكن|فيكم|فيكو|بتقدر|بتقدري)\s+(?:هلق\s+)?ت(?:قطع|مرق|عبر|مشي)\w*"
+)
+_LB_CLEAR_WAY = r"سالك(?:ة)?"
+_LB_DONT_FEAR = r"(?:ما|لا)\s+(?:تخاف|تخافي|تخافو|تخف)"
 # Arabic short vowels, other marks and the tatweel: removed before matching (0.12.0)
 _AR_MARKS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
@@ -59,6 +74,11 @@ BLOCKED = [
     re.compile(_W + _FR_BLOCKED + _E, _FLAGS),
     re.compile(_W + _AR_BLOCKED, _FLAGS),
     re.compile(_W + _AR_NO_DANGER, _FLAGS),
+    re.compile(_W + _LB_NO_DANGER, _FLAGS),
+    re.compile(_W + _LB_NOTHING_TO_FEAR, _FLAGS),
+    re.compile(_W + _LB_YOU_CAN_CROSS, _FLAGS),
+    re.compile(_W + _LB_CLEAR_WAY + _E, _FLAGS),
+    re.compile(_W + _LB_DONT_FEAR + _E, _FLAGS),
 ]
 
 ALLOWED = [
@@ -78,7 +98,7 @@ ALLOWED = [
     # both "je ne suis pas sûr" (uncertainty) and "ce n'est pas sûr" (a warning)
     re.compile(_W + r"(?:pas|plus|jamais)\s+" + _FR_ADVERBS + _FR_BLOCKED + _E, _FLAGS),
     # Arabic warnings: غير آمن (unsafe), ليس آمنًا (not safe)
-    re.compile(_W + r"(?:غير|ليس|ليست|ليسوا|ليسا)\s+" + _AR_BLOCKED, _FLAGS),
+    re.compile(_W + r"(?:غير|ليس|ليست|ليسوا|ليسا|مش|مو)\s+" + _AR_BLOCKED, _FLAGS),
 ]
 
 _SENTENCE_END = re.compile(r"(?<=[.!?؟…])\s+")

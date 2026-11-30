@@ -27,7 +27,7 @@ import { parseServerAddress } from '../lib/server'
 import { DEFAULT_SETTINGS, loadSettings, savePictureSizes, saveSettings, type Settings } from '../lib/settings'
 import { isBusy, type TalkPhase } from '../lib/talk'
 import { colors, sizes } from '../lib/theme'
-import { appLanguage, message, speechLanguage } from '../lib/voice'
+import { appLanguage, message, speechLanguage, wording } from '../lib/voice'
 
 const KEEP_AWAKE_TAG = 'streaming'
 
@@ -184,7 +184,7 @@ export default function MainScreen() {
     const text = warningToSay(warning, {
       enabled: current.obstacleWarnings,
       busy: busy.current || askRef.current?.sosActive() === true,
-      language: lang,
+      language: wording(lang, current.arabicStyle), // Lebanese phrases with that style
     })
     if (!text) return
     playSound('obstacle')
@@ -293,7 +293,7 @@ export default function MainScreen() {
   }
 
   const lang = appLanguage(settings.questionLanguage)
-  const blocker = loaded && !getUrls() ? message('noServer', lang) : null
+  const blocker = loaded && !getUrls() ? message('noServer', wording(lang, settings.arabicStyle)) : null
   return (
     // SafeAreaView is not a core component, so it takes a style rather than NativeWind classes.
     <SafeAreaView

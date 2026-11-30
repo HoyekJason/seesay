@@ -6,7 +6,7 @@ the age of past frames. `reply` forces a fixed answer (tests of the safety filte
 """
 
 from app.assistant.llm.base import Answer, Context, Evidence, check_blurred
-from app.assistant.prompts import NOT_SURE, age_text
+from app.assistant.prompts import NOT_SURE, age_text, variant
 
 
 class MockProvider:
@@ -43,7 +43,8 @@ class MockProvider:
         texts = [t.text for t in best.texts]
         labels = list(best.labels)
         uncertain = context.weak_evidence or not (texts or labels)
-        fr, ar = language == "fr", language == "ar"
+        language = variant(language, context.extra.get("arabic_style"))
+        fr, ar = language == "fr", language.startswith("ar")
         when = "" if best.kind == "live" else f" ({age_text(best.age_s, language)})"
         if texts:
             said = ", ".join(f'"{t}"' for t in texts[:3])

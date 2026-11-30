@@ -17,6 +17,7 @@ export const REMOTE_KEYS = [
   'speechRate',
   'speechVolume',
   'obstacleWarnings',
+  'arabicStyle',
 ] as const
 
 export type RemoteKey = (typeof REMOTE_KEYS)[number]

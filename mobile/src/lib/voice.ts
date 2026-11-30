@@ -56,6 +56,12 @@ export interface AnswerResponse {
 
 /** Language of the app's spoken and announced messages (0.12.0: Arabic too). */
 export type AppLanguage = 'en' | 'fr' | 'ar'
+/** The wording of those messages: Arabic in the Lebanese style is 'ar-lb' (0.13.2). */
+export type Wording = AppLanguage | 'ar-lb'
+
+export function wording(language: AppLanguage, arabicStyle: string | undefined): Wording {
+  return language === 'ar' && arabicStyle === 'lebanese' ? 'ar-lb' : language
+}
 
 /** BCP 47 voice for expo-speech (Arabic: the iPhone's Arabic voice, e.g. Majed). */
 export function speechLanguage(language: string): string {
@@ -102,11 +108,22 @@ const MESSAGES = {
     noMic: 'يحتاج التطبيق إلى الميكروفون ليسمع سؤالك.',
     thinking: 'أفكر.',
   },
+  'ar-lb': {
+    listening: 'عم إسمعك.',
+    nothingHeard: 'ما سمعت شي.',
+    stillThinking: 'بعدني عم فكّر.',
+    stopped: 'وقّفت.',
+    sending: 'عم إبعت سؤالك.',
+    failed: 'ما قدرت إبعت السؤال.',
+    noServer: 'حط عنوان السيرفر بالإعدادات أول.',
+    noMic: 'التطبيق بدو الميكروفون ليسمع سؤالك.',
+    thinking: 'عم فكّر.',
+  },
 } as const
 
 export type MessageKey = keyof (typeof MESSAGES)['en']
 
-export function message(key: MessageKey, language: AppLanguage): string {
+export function message(key: MessageKey, language: Wording): string {
   return MESSAGES[language][key]
 }
 

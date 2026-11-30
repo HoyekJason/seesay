@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
+
+- feat: "Arabic style" setting, Standard (default) or Lebanese, on the phone (Settings →
+  Asking) and in the dashboard's phone panel; the phone reports it and the server reads it per
+  Arabic question. Lebanese: Gemini is asked to answer in the Lebanese dialect, in Arabic
+  script, 1 to 2 sentences; the fixed sentences, "not sure" (مش متأكد), ages, obstacle-warning
+  phrases, the safety fallback and the phone's own spoken / announced messages (VoiceOver
+  labels, "I didn't hear anything", SOS) have Lebanese versions. Speech recognition unchanged.
+- feat(safety): Lebanese ways of claiming safety are removed — ما في خطر / مافي أي خطر,
+  مافي شي يخوف / ما في شي بيخوّف, فيك تقطع / فيكي تقطعي / بتقدر تمرق / فيك تمشي, الطريق
+  سالك, ما تخاف / لا تخافي; "مش آمن" is an allowed warning and "مش متأكد" stays allowed.
+- eval: `scripts/evaluate.py --only-lang ar --arabic-styles standard,lebanese`.
+
 ## 0.13.1 — unreleased, branch feature/keeper-warnings-arabic (Arabic OCR)
 
 - feat(ocr): Arabic OCR, off by default (`ARABIC_OCR_ENABLED=false`; shown in
