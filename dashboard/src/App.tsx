@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { checkAuth } from './api/auth.ts'
 import { QuestionHistory } from './history/index.ts'
 import { LiveView } from './live/LiveView.tsx'
+import { KeeperPanel } from './phone/KeeperPanel.tsx'
 import { PhoneSettingsPanel } from './phone/PhoneSettingsPanel.tsx'
 import { SosBanner } from './phone/SosBanner.tsx'
 import { Header, type Page } from './shell/Header.tsx'
@@ -130,6 +131,7 @@ function Dashboard({ dark, onDark, large, onLarge }: DashboardProps) {
           <div className="flex flex-col gap-4">
             <PrivacyPanel status={system.status} config={system.config} frames={frames.frames} stream={stream} />
             <PhoneSettingsPanel events={events} />
+            <KeeperPanel events={events} />
             <StatusPanel state={system} />
           </div>
           <div className="xl:col-span-3">

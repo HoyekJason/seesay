@@ -58,4 +58,10 @@ class MockProvider:
                 else f"I can't make out anything specific{when}."
             )
         prefix = f"{NOT_SURE['fr' if fr else 'en']}. " if uncertain else ""
+        # The keeper's name, given as text by the server (0.10.0), comes first.
+        keeper = next((f.keeper for f in frames if f.keeper), None)
+        if keeper:
+            prefix = (
+                f"{keeper} est devant vous. " if fr else f"{keeper} is in front of you. "
+            ) + prefix
         return Answer(prefix + body, uncertain, self.name, self.model)

@@ -29,6 +29,14 @@ MODELS: dict[str, tuple[str, int]] = {
         "face_detection_yunet_2023mar.onnx",
         200_000,
     ),
+    # OpenCV SFace face recogniser (0.10.0): used ONLY to recognise the one enrolled keeper,
+    # who consented, so that their face may stay unblurred. Every other face is compared in
+    # memory, then discarded and blurred.
+    "face_recognition_sface_2021dec.onnx": (
+        "https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/"
+        "face_recognition_sface_2021dec.onnx",
+        38_696_353,  # exact size: a shorter file is a broken download
+    ),
     # Ultralytics YOLO11 nano (COCO): objects, and `person` boxes for the backup head blur.
     "yolo11n.pt": (
         "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt",

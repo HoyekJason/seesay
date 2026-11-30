@@ -1,7 +1,9 @@
-"""Face detection (to blur, never to recognise) and the blur itself — CLAUDE.md rule 3.
+"""Face detection and the blur itself — CLAUDE.md rule 3.
 
-- `YuNetFaceDetector` wraps OpenCV's `cv2.FaceDetectorYN`. It answers one question only:
-  "where are faces?". No embeddings, no identities, nothing is kept about a face.
+- `YuNetFaceDetector` wraps OpenCV's `cv2.FaceDetectorYN`. It answers "where are faces?" and
+  keeps each face's 5 landmarks (eyes, nose, mouth corners) on the box: the keeper exception
+  (processing/keeper.py, 0.10.0) needs them to align a face before comparing it with the one
+  enrolled keeper. Nothing about a face is kept after the picture is processed.
 - `blur_faces` blurs every detected face (box padded by 25 % on each side) and, as a backup,
   the head area (top ~30 %) of every YOLO `person` box that has no detected face inside —
   people seen from behind, in profile or too small for the face detector.
@@ -27,13 +29,15 @@ import numpy as np
 class Box:
     """Axis-aligned rectangle in pixels (x, y = top-left corner). `score` is the detector's
     confidence when the box came from one (YuNet face score, YOLO confidence); it is not part
-    of equality and is dropped by `padded` / `clipped`."""
+    of equality and is dropped by `padded` / `clipped`. `landmarks` (YuNet faces only): the 5
+    face landmarks as 10 values (x, y pairs) in image pixels, also not part of equality."""
 
     x: int
     y: int
     w: int
     h: int
     score: float | None = field(default=None, compare=False)
+    landmarks: tuple[float, ...] | None = field(default=None, compare=False)
 
     @property
     def area(self) -> int:
@@ -90,6 +94,9 @@ class FrameDetections:
     height: int
     # Every object of the same single YOLO inference (all classes, persons included).
     objects: tuple[Detection, ...] = ()
+    # Faces (among `faces`) the live filter left unblurred as the keeper (0.10.0). The
+    # pipeline decides again on its own: it does not trust this.
+    keeper: tuple[Box, ...] = ()
 
 
 class FaceDetector(Protocol):
@@ -127,7 +134,7 @@ class YuNetFaceDetector:
         _, found = self._detector.detect(image_bgr)
         if found is None:
             return []
-        # Each row: x, y, w, h, 5 landmarks (10 values), score. The box and the score are used.
+        # Each row: x, y, w, h, 5 landmarks (10 values), score.
         return [
             Box(
                 round(row[0] / scale),
@@ -135,6 +142,7 @@ class YuNetFaceDetector:
                 round(row[2] / scale),
                 round(row[3] / scale),
                 score=round(float(row[14]), 3),
+                landmarks=tuple(round(float(v) / scale, 1) for v in row[4:14]),
             )
             for row in found
         ]
@@ -241,11 +249,12 @@ def describe_regions(
     head_fraction: float,
     size: tuple[int, int] | None = None,
     rule: HeadRule | None = None,
+    keep: Sequence[Box] = (),
 ) -> tuple[list[dict], list[dict]]:
-    """(blurred regions, skipped person boxes) — for the pipeline's events: which detector
-    caused each blur, with its score, in the order `blur_faces` blurs them; and the person
-    boxes whose head-area backup the rule skipped (hand at the frame's edge). Same rules as
-    `blur_faces`."""
+    """(blurred regions, skipped regions) — for the pipeline's events: which detector
+    caused each blur, with its score, in the order `blur_faces` blurs them; and what was NOT
+    blurred: person boxes whose head-area backup the rule skipped (hand at the frame's edge)
+    and the keeper's faces (`keep`). Same rules as `blur_faces`."""
     items: list[dict] = [
         {
             "source": "face",
@@ -255,9 +264,13 @@ def describe_regions(
         }
         for face in faces
     ]
-    skipped: list[dict] = []
+    skipped: list[dict] = [
+        {"source": "face", "reason": "keeper", "score": face.score, "face_box": _xywh(face)}
+        for face in keep
+    ]
+    seen = [*faces, *keep]
     for person in persons:
-        if any(person.contains(face.center) for face in faces):
+        if any(person.contains(face.center) for face in seen):
             continue
         if rule is not None and size is not None and is_hand_at_edge(person, *size, rule):
             skipped.append(
@@ -290,15 +303,20 @@ def blur_faces(
     head_fraction: float,
     strength: float,
     head_rule: HeadRule | None = None,
+    keep: Sequence[Box] = (),
 ) -> tuple[np.ndarray, int]:
     """Return (a blurred COPY of the image, number of regions blurred). The input is untouched,
     so the caller can simply drop it afterwards. `head_rule` skips the head-area backup for a
-    hand at the frame's edge (faces are always blurred)."""
+    hand at the frame's edge (faces are always blurred).
+
+    `keep`: faces recognised as the enrolled keeper (processing/keeper.py) — left unblurred.
+    They still count as "a face inside this person box", so the keeper's own person box gets
+    no head-area blur either. Every face in `faces` is blurred."""
     out = image_bgr.copy()
     height, width = image_bgr.shape[:2]
     regions = [face.padded(padding) for face in faces]
     regions += backup_head_boxes(
-        persons, faces, head_fraction, size=(width, height), rule=head_rule
+        persons, [*faces, *keep], head_fraction, size=(width, height), rule=head_rule
     )
     blurred = sum(blur_region(out, region, strength) for region in regions)
     return out, blurred

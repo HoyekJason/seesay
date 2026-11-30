@@ -120,6 +120,7 @@ def make_pipeline(
     settings: Settings | None = None,
     queue: AnalysisQueue | None = None,
     enricher=None,
+    keeper=None,
 ) -> tuple[FramePipeline, MemoryStorage, MemorySink, EventBus]:
     storage = storage or MemoryStorage()
     sink = sink or MemorySink()
@@ -138,6 +139,7 @@ def make_pipeline(
         bus,
         queue or AnalysisQueue(1, 8),
         enricher,
+        keeper,
     )
     return pipeline, storage, sink, bus
 

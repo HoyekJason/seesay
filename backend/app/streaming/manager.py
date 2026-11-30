@@ -40,6 +40,7 @@ from av import VideoFrame
 from app.core.config import Settings
 from app.core.events import EventBus
 from app.processing.faces import FrameDetections
+from app.processing.keeper import KeeperGate
 from app.processing.loader import Detectors
 from app.streaming.grabber import LatestFrame, LatestFrameGrabber
 from app.streaming.live_blur import LivePrivacyFilter, PrivacyFilterError
@@ -78,7 +79,10 @@ class Publisher:
     # Newest ORIGINAL picture the live filter has analysed, with the boxes found in it.
     latest_detected: tuple[LatestFrame, FrameDetections] | None = None
     view_task: asyncio.Task[None] | None = None
-    latest_view: LatestFrame | None = None  # newest blurred picture
+    latest_view: LatestFrame | None = None  # newest blurred picture (viewers)
+    # Newest picture for a vision model: everyone blurred, the keeper too (0.10.0). The same
+    # picture as `latest_view` when no keeper face was left unblurred.
+    latest_model: LatestFrame | None = None
     privacy_reason: str | None = None  # why pictures are withheld; None = filter working
     frames_withheld: int = 0
     blur_ms: deque[float] = field(default_factory=lambda: deque(maxlen=BLUR_SAMPLES))
@@ -113,12 +117,17 @@ class _Background:
 
 class StreamManager:
     def __init__(
-        self, settings: Settings, bus: EventBus, detectors: Detectors | None = None
+        self,
+        settings: Settings,
+        bus: EventBus,
+        detectors: Detectors | None = None,
+        keeper: KeeperGate | None = None,
     ) -> None:
         self._settings = settings
         self._bus = bus
-        # Without detectors every live picture is withheld (fail closed).
-        self._privacy = LivePrivacyFilter(settings, detectors)
+        # Without detectors every live picture is withheld (fail closed). Without a keeper
+        # gate everyone is blurred.
+        self._privacy = LivePrivacyFilter(settings, detectors, keeper)
         self._publisher: Publisher | None = None
         self._viewers: dict[str, Viewer] = {}
         self._generation = 0
@@ -183,12 +192,13 @@ class StreamManager:
 
     def latest_blurred_frame(self) -> LatestFrame | None:
         """Newest face-blurred live picture: the ONLY live frame that may leave the server
+        (every face blurred, the keeper's too; `keeper_seen` says the keeper was recognised)
         (vision models such as Gemini or Ollama, viewers). None when there is no stream or
         the privacy filter is unavailable — callers must then answer without a live frame."""
         pub = self._publisher
         if pub is None or pub.privacy_reason is not None:
             return None
-        return pub.latest_view
+        return pub.latest_model
 
     def snapshot(self) -> dict:
         pub = self._publisher
@@ -295,8 +305,8 @@ class StreamManager:
             try:
                 received = datetime.now(captured_at.tzinfo)
                 received_monotonic = time.monotonic()
-                blurred, _regions, found = await loop.run_in_executor(
-                    self._privacy.executor, self._privacy.blur, frame
+                blurred, for_model, _regions, found = await loop.run_in_executor(
+                    self._privacy.executor, self._privacy.blur_with_model, frame
                 )
             except PrivacyFilterError as exc:
                 self._withhold(pub, exc.reason)
@@ -310,6 +320,11 @@ class StreamManager:
             pub.view_delay_ms.append(max(0.0, (now - captured_at).total_seconds() * 1000))
             pub.view_track.push(blurred, captured_at)
             pub.latest_view = LatestFrame(blurred, now, time.monotonic(), captured_at)
+            pub.latest_model = (
+                LatestFrame(for_model, now, pub.latest_view.received_monotonic, captured_at, True)
+                if found.keeper
+                else pub.latest_view
+            )
             # The boxes belong to exactly this original frame object: kept together.
             pub.latest_detected = (
                 LatestFrame(frame, received, received_monotonic, captured_at),

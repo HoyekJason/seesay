@@ -1,11 +1,15 @@
 """VisionLLM interface: answer a question from a few BLURRED frames and their text and labels.
 
 Privacy (rule 3): a provider may only receive `BlurredJpeg` images. There are exactly two ways
-to make one — `from_stored` (stored frames are always face-blurred) and `from_live_blurred`
-(the output of the live privacy filter, `StreamManager.latest_blurred_frame()`). Providers
-check the type and refuse anything else.
+to make one — `from_stored` (stored frames are face-blurred; the enrolled keeper's face, which
+may be left unblurred since 0.10.0, is blurred here from the frame's `keeper_boxes`) and
+`from_live_blurred` (the output of the live privacy filter,
+`StreamManager.latest_blurred_frame()`, which has every face blurred, the keeper's too).
+Providers check the type and refuse anything else. The keeper's name reaches the model only
+as text (`Evidence.keeper`).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, Protocol
@@ -16,9 +20,21 @@ class BlurredJpeg(bytes):
     """JPEG bytes that are known to be face-blurred. Make one only with the two constructors."""
 
     @classmethod
-    def from_stored(cls, jpeg: bytes) -> "BlurredJpeg":
-        """A stored frame: `FramePipeline` writes only blurred images."""
-        return cls(jpeg)
+    def from_stored(
+        cls,
+        jpeg: bytes,
+        keeper_boxes: list[list[int]] | None = None,
+        blur_keeper: Callable[[bytes, list[list[int]]], bytes] | None = None,
+    ) -> "BlurredJpeg":
+        """A stored frame: `FramePipeline` writes only blurred images, except the keeper's
+        face (0.10.0) — pass the frame's `keeper_boxes` and `blur_keeper`
+        (`KeeperGate.model_copy`): they are blurred and the result re-checked. Raises when
+        there are keeper boxes and nothing to blur them with."""
+        if not keeper_boxes:
+            return cls(jpeg)
+        if blur_keeper is None:
+            raise ValueError("a stored frame with the keeper's face needs blur_keeper")
+        return cls(blur_keeper(jpeg, keeper_boxes))
 
     @classmethod
     def from_live_blurred(cls, jpeg: bytes) -> "BlurredJpeg":
@@ -45,6 +61,9 @@ class Evidence:
     labels: tuple[str, ...] = ()
     score: dict | None = None  # search score parts (stored frames)
     rank: int = 1
+    # The enrolled keeper's name when recognised in this picture on the server (0.10.0). The
+    # picture itself has the keeper's face blurred: the model gets the name as text only.
+    keeper: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

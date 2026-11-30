@@ -27,8 +27,26 @@ still pictures over a WebSocket instead of a video track.
 2. **Admit uncertainty.** When evidence is weak (no relevant frame, low OCR confidence, blurry
    frame, model unsure), answer "I'm not sure" / "Je ne suis pas sûr" plus what *is* known.
    Note: "sûr" in "pas sûr" is allowed — the safety filter must whitelist uncertainty phrases.
-3. **No face recognition, ever — and no unblurred face is ever stored or shown.** Detecting that
-   a person is present is fine. Identifying who they are is not.
+3. **No face recognition except the one consenting keeper — and no other unblurred face is
+   ever stored or shown.** Detecting that a person is present is fine. Identifying who they
+   are is not, with one exception (0.10.0, requested by the instructor, **off by default**):
+
+   **Keeper exception** (`processing/keeper.py`, `docs/technical/keeper.md`). One keeper may be
+   enrolled on the dashboard: name, consent checkbox (required), 3 to 5 photos. Only the name
+   and one SFace embedding per photo are stored (`keepers`, `keeper_embeddings`); the photos
+   never are. While the exception is on, each detected face's embedding is computed in
+   memory, compared with the keeper's and discarded — never stored, logged or returned. A face
+   stays unblurred only on a very confident match: SFace cosine ≥ 0.50 against at least 2 of
+   the enrolled faces, face ≥ 60 px wide, YuNet score ≥ 0.8 (OpenCV recommends 0.363; a false
+   match exposes a stranger, a miss only blurs the keeper). Anything else — off, no keeper,
+   SFace not loaded, any error — blurs the face as before. The re-check uses the same rule on
+   the final JPEG. Answers may name the keeper ("Jason is in front of you"); everyone else is
+   "a person". Gemini never gets the keeper's face: live, it gets a copy with the keeper blurred
+   too; stored frames have their `keeper_boxes` blurred and re-checked before sending; the name
+   goes as text. "Delete keeper" removes the name, the embeddings and every stored frame with
+   `keeper_visible`. Known limit: without `API_TOKEN`, anyone on the LAN can enrol or delete the
+   keeper. In the rest of this rule, "faces" means every face except a recognised keeper's
+   while the exception is on.
 
    **Stage 1 — store** (`processing/pipeline.py`, fixed order; everything before step 6 happens
    in memory only):
@@ -188,17 +206,17 @@ multimedia-ai/
 │   │   ├── main.py        FastAPI app, lifespan loads models once
 │   │   ├── core/          config (pydantic-settings), logging, events bus, auth (access token)
 │   │   ├── api/           routers: auth, sessions, stream, publish, events, frames, system
-│   │   │                  questions
+│   │   │                  questions, phone, keeper
 │   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py
 │   │   ├── processing/    quality.py, faces.py, detect.py, enhance.py, ocr.py, loader.py,
-│   │   │                  pipeline.py
+│   │   │                  pipeline.py, keeper.py (keeper exception, 0.10.0)
 │   │   ├── retrieval/     embeddings.py, search.py
 │   │   ├── assistant/     language.py, router.py, prompts.py, safety.py, quota.py, service.py,
 │   │   │                  llm/{base,gemini,mock}.py (+ stt.py)
 │   │   ├── storage/       s3.py
 │   │   ├── database/      models.py, session.py, repositories/{sessions,frames}.py
 │   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py
-│   ├── alembic/           versions/0001_initial.py … 0004_questions.py
+│   ├── alembic/           versions/0001_initial.py … 0009_keeper.py
 │   ├── scripts/           publish_stills.py (plays the phone; measures the server),
 │   │                      enrich_report.py (scene photos: text read vs ground truth),
 │   │                      ask_voice.py (voice chain), evaluate.py + eval_metrics.py
@@ -226,7 +244,9 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - OpenCV 5.0 (`opencv-python`, not the headless build: Ultralytics depends on it), numpy
 - torch 2.15 CPU + torchvision (`requirements-cpu.txt`; `requirements-gpu.txt` holds the CUDA
   build and is not verified yet), Ultralytics YOLO (`yolo11n.pt`, configurable), kept offline
-- OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection
+- OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection (with its 5 landmarks)
+- OpenCV SFace (`face_recognition_sface_2021dec.onnx`, 38.7 MB) — only for the keeper
+  exception (0.10.0); without it everyone is blurred
 - EasyOCR 1.7 (en, fr; `craft_mlt_25k` + `latin_g2`), installed with `--no-deps` because it
   asks for the headless OpenCV build; its real dependencies are in `requirements.txt`
 - sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised) and
@@ -272,6 +292,7 @@ SERVER_SAMPLE_FPS=1
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
 FACE_SCORE_THRESHOLD=0.4     FACE_BOX_PADDING=0.25     PERSON_HEAD_FRACTION=0.30
 PERSON_HEAD_SKIP_HAND_AT_EDGE=true   PERSON_HEAD_EDGE_MARGIN=0.02   PERSON_HEAD_SKIP_TOP_BELOW=0.40
+KEEPER_MIN_COSINE=0.50       KEEPER_MIN_MATCHES=2      KEEPER_MIN_FACE_PX=60   KEEPER_MIN_FACE_SCORE=0.8
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
@@ -341,13 +362,14 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`–`0008`):
+Exist today (migrations `0001`–`0009`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
   thumb_key, width, height, size_bytes, blur_score, brightness, phash, enhanced bool,
-  informative bool, faces_blurred, status active|deleted, expires_at). `blur_score` and
-  `brightness` are the values before enhancement.
+  informative bool, faces_blurred, status active|deleted, expires_at, keeper_visible bool,
+  keeper_boxes jsonb). `blur_score` and `brightness` are the values before enhancement.
+  `keeper_boxes`: the padded boxes where the keeper's face is unblurred (0.10.0).
 - `detected_objects` (frame_id, label, confidence, bbox jsonb)
 - `ocr_results` (frame_id, text, confidence, bbox jsonb, language) — GIN trigram index on text
 - `frame_embeddings` (frame_id, model, embedding vector(512)) — HNSW cosine index; computed
@@ -364,6 +386,9 @@ Exist today (migrations `0001`–`0008`):
 - `answer_sources` (answer_id, frame_id **ON DELETE SET NULL**, kind stored|live,
   captured_at, rank, score, score_parts) — when retention deletes the frame, frame_id
   becomes NULL and rank and score stay; deleting a frame is never blocked
+- `keepers` (id, name, consent_at, exception_enabled default false; at most one row) and
+  `keeper_embeddings` (keeper_id CASCADE, model, embedding vector(128)) — 0.10.0; the only
+  face embeddings ever stored. `alembic downgrade 0008` returns to the 0.9.3 demo schema.
 
 Retention: mark `status=deleted` → delete S3 objects → delete rows. Idempotent; safe to re-run.
 The API hides a frame as soon as `expires_at` passes, even before the job runs.
@@ -394,6 +419,10 @@ GET  /api/phone/settings           the phone's reported settings (0.9.0)
 PUT  /api/phone/settings           {changes} → sent to the phone, applied, confirmed (token only when API_TOKEN is set)
 POST /api/sos                      raise an SOS alert (in memory)   GET /api/sos   active alerts
 POST /api/sos/{id}/seen            mark an alert as seen
+GET  /api/keeper                   the keeper's state (never the embeddings)          (0.10.0)
+POST /api/keeper                   multipart {name, consent, photos 3-5} -> enrol (exception off)
+PUT  /api/keeper/exception         {enabled} — the keeper exception on/off (dashboard and phone)
+DELETE /api/keeper                 keeper, embeddings and keeper_visible frames deleted
 GET  /api/metrics                  aggregates from pipeline_events                       [later]
 ```
 
@@ -511,7 +540,9 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.9.3 (a quick tap-tap is answered in the answer voice; 0.9.2: SOS from the phone); pushed to
+Version 0.10.0 (keeper exception: the one enrolled keeper's face may stay unblurred, off by
+default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
+`v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
@@ -571,3 +602,8 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
 - **Built, checked on the PC only (0.9.2):** SOS from the phone — long press (1.2 s) or the
   VoiceOver action, spoken 3-2-1 countdown a tap cancels, `POST /api/sos`, call offer to the
   keeper (Settings → Emergency, phone only); not yet on the iPhone (section L).
+- **Built, checked on the PC only (0.10.0, branch):** the keeper exception — SFace, enrolment
+  and switch on the dashboard, switch on the phone, migration `0009`; tested with the real
+  models on the 9 usable face photos (keeper unblurred, looking down blurred, wall faces and 8
+  synthetic strangers at 80–400 px blurred) and end to end against the database. `10_02_47`
+  is dropped by the re-check with the keeper on (wall faces). Not yet on the iPhone.

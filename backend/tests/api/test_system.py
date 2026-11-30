@@ -54,6 +54,7 @@ def test_status_reports_models_and_queue(client: TestClient) -> None:
     assert set(body["models_loaded"]) == {
         "yunet",
         "yolo",
+        "sface",
         "easyocr",
         "clip",
         "clip_text",

@@ -35,6 +35,9 @@ class LatestFrame:
     received_monotonic: float
     # When the phone took the picture, on the server's clock (still-picture stream only).
     captured_at: datetime | None = None
+    # Live pictures for a vision model only: the enrolled keeper was recognised in this
+    # picture (0.10.0). The picture itself has every face blurred, the keeper's included.
+    keeper_seen: bool = False
 
     @property
     def capture_time(self) -> datetime:

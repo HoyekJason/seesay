@@ -52,6 +52,7 @@ from app.core.config import Settings
 from app.core.events import EventBus
 from app.database.models import Answer, Frame, Question
 from app.database.repositories import questions as repo
+from app.processing.keeper import KeeperGate
 from app.retrieval.embeddings import TextEmbedder
 from app.retrieval.search import SearchHit, SearchQuery, Weights, search_frames
 from app.storage.s3 import S3Storage
@@ -146,6 +147,7 @@ class QuestionService:
         transcriber: Transcriber | None = None,
         ocr_pauser: OcrPauser | None = None,
         tts: TextToSpeech | None = None,
+        keeper: KeeperGate | None = None,
     ) -> None:
         self._settings = settings
         self._sessions = session_factory
@@ -158,6 +160,7 @@ class QuestionService:
         self._transcriber = transcriber
         self._ocr = ocr_pauser
         self._tts = tts
+        self._keeper = keeper  # the enrolled keeper's name, as text, when recognised (0.10.0)
 
     async def ask(
         self,
@@ -414,6 +417,7 @@ class QuestionService:
                     kind="live",
                     captured_at=live.capture_time,
                     age_s=round(live.age_s(), 2),
+                    keeper=self._keeper_name() if live.keeper_seen else None,
                 )
             ], "ok"
         # No recent live picture: the newest stored keyframe, if it is just as recent.
@@ -475,12 +479,24 @@ class QuestionService:
             *(asyncio.to_thread(self._read_image, frame.object_key) for frame, _, _ in chosen)
         )
         evidence = []
+        keeper_name = self._keeper_name()
         for (frame, hit, rank), jpeg in zip(chosen, images, strict=True):
             if jpeg is None:  # deleted by retention meanwhile
                 continue
+            try:
+                # The keeper's face is unblurred in the stored image: blurred again here.
+                image = await asyncio.to_thread(
+                    BlurredJpeg.from_stored,
+                    jpeg,
+                    frame.keeper_boxes,
+                    self._keeper.model_copy if self._keeper is not None else None,
+                )
+            except Exception:
+                logger.warning("stored frame %s could not be re-blurred: not sent", frame.id)
+                continue
             evidence.append(
                 Evidence(
-                    image=BlurredJpeg.from_stored(jpeg),
+                    image=image,
                     kind="stored",
                     captured_at=frame.captured_at,
                     age_s=round((now - frame.captured_at).total_seconds(), 1),
@@ -489,9 +505,14 @@ class QuestionService:
                     labels=tuple(labels[frame.id][:10]),
                     score=hit.score.as_dict() if hit is not None else None,
                     rank=rank,
+                    keeper=keeper_name if frame.keeper_visible else None,
                 )
             )
         return evidence
+
+    def _keeper_name(self) -> str | None:
+        """The keeper's name while the exception is on. Off: nobody is named, as before."""
+        return self._keeper.active_name if self._keeper is not None else None
 
     def _read_image(self, key: str) -> bytes | None:
         try:

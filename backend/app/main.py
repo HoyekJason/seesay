@@ -14,7 +14,18 @@ import psutil
 from fastapi import FastAPI
 
 from app import __version__
-from app.api import auth, events, frames, phone, publish, questions, sessions, stream, system
+from app.api import (
+    auth,
+    events,
+    frames,
+    keeper,
+    phone,
+    publish,
+    questions,
+    sessions,
+    stream,
+    system,
+)
 from app.assistant.llm import build_provider
 from app.assistant.quota import GeminiQuota
 from app.assistant.service import QuestionService
@@ -23,9 +34,11 @@ from app.core.auth import TokenAuthMiddleware
 from app.core.config import Settings, get_settings
 from app.core.events import EventBus
 from app.core.logging import configure_logging
+from app.database.repositories import keeper as keeper_repo
 from app.database.repositories.frames import DbFrameSink
 from app.database.repositories.questions import count_requests_since
 from app.database.session import create_engine, create_session_factory
+from app.processing.keeper import Keeper, KeeperGate
 from app.processing.loader import (
     load_detectors,
     load_enrichers,
@@ -43,6 +56,21 @@ from app.workers.retention import RetentionJob
 from app.workers.sampler import ServerSampler
 
 logger = logging.getLogger(__name__)
+
+
+async def _load_keeper(state) -> None:
+    """The enrolled keeper (0.10.0) into the gate. If the database cannot be read the gate
+    stays empty: everyone is blurred, which is the safe side."""
+    try:
+        async with state.session_factory() as db:
+            loaded = await keeper_repo.load(db)
+    except Exception as exc:
+        logger.warning("keeper not loaded (database unavailable?): everyone is blurred: %s", exc)
+        return
+    if loaded is not None and len(loaded[1]):
+        row, vectors = loaded
+        state.keeper.set_keeper(Keeper(row.name, vectors, row.exception_enabled))
+        logger.info("keeper loaded: exception %s", "on" if row.exception_enabled else "off")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -64,6 +92,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Models are loaded once, here (seconds) — in a thread so startup stays responsive.
         # If one is missing the backend still runs, but the pipeline stores nothing (rule 3).
         detectors = await asyncio.to_thread(load_detectors, settings)
+        state.detectors = detectors
+        # Keeper exception (0.10.0): off and empty until a keeper is loaded and switched on.
+        state.keeper = KeeperGate(
+            detectors.recognizer,
+            settings.keeper_rule,
+            detectors.recheck,
+            padding=settings.face_box_padding,
+            strength=settings.face_blur_strength,
+            max_rounds=settings.face_recheck_max_rounds,
+        )
+        await _load_keeper(state)
         enrichers = await asyncio.to_thread(load_enrichers, settings)
         state.text_embedder, _ = await asyncio.to_thread(load_text_embedder, settings)
         state.transcriber, _ = await asyncio.to_thread(load_transcriber, settings)
@@ -97,12 +136,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.bus,
             state.analysis,
             state.enrichment,
+            state.keeper,
         )
         state.retention = RetentionJob(
             state.session_factory, state.storage, state.bus, settings.retention_interval_s
         )
         state.retention.start()
-        state.streams = StreamManager(settings, state.bus, detectors)
+        state.streams = StreamManager(settings, state.bus, detectors, state.keeper)
         # The phone's settings (relayed over /ws/publish) and SOS alerts, in memory (0.9.0).
         state.phone = PhoneSettingsHub(state.bus)
         state.alerts = AlertBook(state.bus)
@@ -130,6 +170,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.transcriber,
             state.enrichment,  # OCR is paused while a question is answered
             state.tts,  # ElevenLabs voice (0.9.1), None without a key
+            state.keeper,  # the keeper's name as text when recognised (0.10.0)
         )
         state.process = psutil.Process()
         psutil.cpu_percent(interval=None)  # prime the CPU counters for /status
@@ -168,6 +209,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(events.router)
     app.include_router(questions.router)
     app.include_router(phone.router)
+    app.include_router(keeper.router)
     return app
 
 

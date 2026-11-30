@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.10.0 — unreleased, branch feature/keeper-warnings-arabic (keeper exception)
+
+- feat(processing): keeper exception, requested by the instructor and **off by default**. One
+  keeper is enrolled with a name, consent and 3–5 photos; only the name and one OpenCV SFace
+  embedding per photo are stored, never the photos. While it is on, a face stays unblurred only
+  on a very confident match: cosine ≥ 0.50 against 2 of the enrolled faces (OpenCV recommends
+  0.363), face ≥ 60 px, YuNet score ≥ 0.8. Applied in the live filter, in pipeline step 4 and
+  in the re-check. Every other face is compared in memory, discarded and blurred; no other
+  embedding is ever stored. YuNet boxes now carry the 5 face landmarks.
+- feat(assistant): answers may name the keeper ("Jason is in front of you"); strangers are "a
+  person". Gemini never gets the keeper's face. Live, it gets a copy with the keeper blurred
+  too. Stored frames have their `keeper_boxes` blurred and re-checked before sending (not sent
+  if a face is left). The name goes as text.
+- feat(api): `GET/POST/DELETE /api/keeper`, `PUT /api/keeper/exception`, event
+  `keeper.changed`. Delete removes the keeper, the embeddings and every stored frame that showed
+  the keeper. Known limit: without `API_TOKEN`, anyone on the LAN can enrol or delete.
+- feat(dashboard): Keeper panel (enrol with consent, switch, delete). feat(mobile): Settings →
+  Keeper exception switch (server setting, applied at once).
+- db: migration `0009` (`keepers`, `keeper_embeddings` vector(128), `frames.keeper_visible`,
+  `frames.keeper_boxes`); `alembic downgrade 0008` returns to the 0.9.3 schema.
+- test: rule, pipeline, re-check, live and model copies with a fake recogniser; real photos
+  (keeper unblurred, looking down blurred, wall faces and 8 synthetic strangers at 80–400 px
+  blurred, alone and next to the keeper; everything blurred when off); end to end against the
+  database (only the keeper's 3 embeddings exist). `10_02_29` / `10_02_59` left out of every
+  face test.
+- docs: `docs/technical/keeper.md`, `docs/diagrams/keeper.md`, rule 3 in CLAUDE.md, README
+  privacy section and demo steps (phone picture size 1280 × 720).
+
 ## 0.9.3 — unreleased (quick tap answered in the answer voice)
 
 - fix(mobile): a quick tap-tap (under 0.4 s of recording) is now sent like any question, so the

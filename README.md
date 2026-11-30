@@ -113,8 +113,21 @@ passes the safety filter. Details: `docs/technical/assistant.md`.
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and
   writes only the blurred image and a thumbnail made from it. The stored file is checked again
-  before it is written; if a face is still detectable, the frame is dropped. Nobody is ever
-  identified.
+  before it is written; if a face is still detectable, the frame is dropped.
+- **One exception, off by default: the keeper (0.10.0).** Requested by the course instructor.
+  One person (the user's keeper) can be enrolled on the dashboard with their name, their
+  consent (a required checkbox) and 3 to 5 photos. Only the name and one face embedding per
+  photo are stored — never the photos. While the "Keeper exception" is on, a face that matches
+  the keeper with very high confidence (SFace cosine ≥ 0.50 against at least 2 of the enrolled
+  faces, face ≥ 60 px, YuNet score ≥ 0.8; OpenCV's own threshold is 0.363) stays unblurred in
+  the live view and in stored frames, and answers may say the keeper's name ("Jason is in front
+  of you"). Every other face is compared in memory, discarded at once and blurred as before:
+  nobody else's face embedding is ever kept, and nobody else is ever named — strangers are "a
+  person". Off, no keeper, or any doubt: everyone is blurred. "Delete keeper" removes the name,
+  every embedding and every stored frame that showed the keeper.
+- **Known limit:** like every endpoint, enrolling, switching and deleting the keeper need the
+  access token only when `API_TOKEN` is set. Without a token, anyone on the same network can
+  enrol or delete the keeper.
 - **The live view is blurred too, and never recorded.** Each live picture is face-blurred on
   the server before the dashboard gets it; if it cannot be blurred it is withheld and the
   dashboard shows "privacy filter unavailable". Only the newest picture is held in memory.
@@ -125,8 +138,19 @@ passes the safety filter. Details: `docs/technical/assistant.md`.
 - **30-minute retention.** A stored frame expires after `FRAME_RETENTION_MINUTES` (default 30);
   a job then deletes the image, the thumbnail and the database rows.
 - **Gemini** receives the question and the few frames selected for it — always the blurred
-  version, for stored and for live frames. On the free tier Google may use prompts, so nothing
-  unblurred is ever sent.
+  version, for stored and for live frames, with the keeper's face blurred too (the keeper's
+  name goes as text). On the free tier Google may use prompts, so no face is ever sent.
+
+### Keeper exception for the demo
+
+1. Phone: Settings → Camera → Picture size **1280 × 720**, then Save (at 640 × 480 a face is
+   usually under the 60 px needed for recognition, so the keeper stays blurred).
+2. Dashboard → **Keeper** panel: type the name, choose 3 to 5 photos with one large, clear
+   face each (looking at the camera), tick the consent box, **Enrol keeper**.
+3. Switch **Keeper exception** on (dashboard Keeper panel, or the phone: Settings → Keeper
+   exception). The live view now shows the keeper's face; "What's in front of me?" may answer
+   "Jason is in front of you".
+4. After the demo: switch it off, or **Delete keeper** to remove everything.
 - **Questions and answers are kept** for the evaluation (text only; no audio is stored). When a
   frame an answer used expires, the answer keeps its rank and score but no longer points to it.
 

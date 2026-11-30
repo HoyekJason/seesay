@@ -16,6 +16,7 @@ import numpy as np
 from app.core.config import REPO_ROOT, Settings
 from app.processing.detect import ObjectDetector
 from app.processing.faces import FaceDetector, YuNetFaceDetector
+from app.processing.keeper import FaceRecognizer, SFaceRecognizer
 from app.processing.ocr import TextReader
 from app.retrieval.embeddings import ImageEmbedder, TextEmbedder
 
@@ -29,6 +30,8 @@ class Detectors:
     # Second YuNet instance at the lower re-check threshold, run on the image about to be stored.
     recheck: FaceDetector | None = None
     errors: dict[str, str] = field(default_factory=dict)
+    # SFace, for the keeper exception only (0.10.0). Optional: without it everyone is blurred.
+    recognizer: FaceRecognizer | None = None
 
     @property
     def ready(self) -> bool:
@@ -38,6 +41,7 @@ class Detectors:
         return {
             "yunet": self.faces is not None and self.recheck is not None,
             "yolo": self.persons is not None,
+            "sface": self.recognizer is not None,
         }
 
 
@@ -58,6 +62,7 @@ def load_detectors(settings: Settings) -> Detectors:
     key = (
         str(yunet),
         str(yolo),
+        settings.sface_model,
         settings.device,
         settings.face_score_threshold,
         settings.face_recheck_threshold,
@@ -107,11 +112,22 @@ def _load(settings: Settings, yunet: Path, yolo: Path) -> Detectors:
         persons = None
         errors["yolo"] = f"{type(exc).__name__}: {exc}"
 
+    recognizer: FaceRecognizer | None = None
+    try:
+        recognizer = SFaceRecognizer(weights_path(settings, settings.sface_model))
+    except Exception as exc:
+        # Not fatal: the keeper exception is then unavailable and every face is blurred.
+        logger.warning("model sface not loaded — keeper exception unavailable: %s", exc)
+        errors["sface"] = f"{type(exc).__name__}: {exc}"
+
     _cap_threads(settings.processing_threads)
 
     for name, message in errors.items():
-        logger.warning("model %s not loaded — no frame will be stored: %s", name, message)
-    return Detectors(faces=faces, persons=persons, recheck=recheck, errors=errors)
+        if name != "sface":
+            logger.warning("model %s not loaded — no frame will be stored: %s", name, message)
+    return Detectors(
+        faces=faces, persons=persons, recheck=recheck, errors=errors, recognizer=recognizer
+    )
 
 
 @dataclass(frozen=True)

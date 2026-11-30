@@ -35,6 +35,10 @@ class NewFrame:
     expires_at: datetime
     enhanced: bool = False
     informative: bool = False
+    # Keeper exception (0.10.0): the enrolled keeper's face is unblurred in the stored image,
+    # in these (padded) boxes [x, y, w, h]. Blurred again before any vision model sees it.
+    keeper_visible: bool = False
+    keeper_boxes: list[list[int]] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -200,6 +204,17 @@ async def mark_expired(db: AsyncSession, now: datetime) -> int:
     result = await db.execute(
         update(Frame)
         .where(Frame.status == "active", Frame.expires_at <= now)
+        .values(status="deleted")
+    )
+    return result.rowcount or 0
+
+
+async def mark_keeper_frames_deleted(db: AsyncSession) -> int:
+    """Deleting the keeper (0.10.0) deletes every stored frame that shows their face
+    unblurred: marked here, removed by `run_retention_once` (objects, then rows)."""
+    result = await db.execute(
+        update(Frame)
+        .where(Frame.status == "active", Frame.keeper_visible.is_(True))
         .values(status="deleted")
     )
     return result.rowcount or 0

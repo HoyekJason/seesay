@@ -10,10 +10,14 @@ nothing else stores a frame. The order is fixed by CLAUDE.md rule 3 and must not
        otherwise the pipeline detects by itself. One of the two always happens.
     3. enhancement when the frame is in the recoverable band (CLAHE when dark, unsharp mask
        when soft). It does not move pixels, so the boxes stay valid.
-    4. blur faces + backup head areas on the enhanced picture
+    4. blur faces + backup head areas on the enhanced picture. Keeper exception (0.10.0,
+       processing/keeper.py): when it is on, a face recognised on the ORIGINAL picture as the
+       enrolled keeper (very confident match only) is left unblurred; every other face is
+       blurred as before
     5. re-check: decode the exact JPEG that will be stored, search it again at the lower
        FACE_RECHECK_THRESHOLD, blur anything found and re-encode (at most 2 rounds); a frame
-       that still shows a face is dropped (`face_recheck_failed`)
+       that still shows a face is dropped (`face_recheck_failed`). Same keeper rule: a face
+       found here is left only if it is recognised as the keeper in that final image
     6. write ONLY that final image and the thumbnail made from it        <- `_store`
        plus the frame row and its object labels
     7. discard the original. The enhanced UNBLURRED picture is handed to the enrichment queue
@@ -45,12 +49,14 @@ from app.core.events import EventBus
 from app.database.repositories.frames import NewEvent, NewFrame
 from app.processing.enhance import enhance
 from app.processing.faces import (
+    Box,
     Detection,
     FrameDetections,
     blur_faces,
     blur_region,
     describe_regions,
 )
+from app.processing.keeper import KeeperGate, Split
 from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
@@ -111,6 +117,7 @@ class StoredFrame:
     expires_at: datetime
     enhanced: bool = False
     objects: tuple[Detection, ...] = ()
+    keeper_visible: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +151,9 @@ class _Analysis:
     faces_blurred: int = 0
     enhanced: bool = False
     objects: list[Detection] = field(default_factory=list)  # to store with the frame
+    # Keeper faces left unblurred in the stored image (padded boxes), 0.10.0. A vision model
+    # gets the stored image with these blurred too.
+    keeper_boxes: list[list[int]] = field(default_factory=list)
     # Enhanced UNBLURRED picture, for OCR in the enrichment stage. Memory only.
     ocr_image: np.ndarray | None = None
 
@@ -162,8 +172,10 @@ class FramePipeline:
         bus: EventBus,
         queue: AnalysisQueue,
         enricher: Enricher | None = None,
+        keeper: KeeperGate | None = None,
     ) -> None:
         self._settings = settings
+        self._keeper = keeper  # None: everyone is blurred (no keeper exception)
         self._detectors = detectors
         self._storage = storage
         self._sink = sink
@@ -224,6 +236,8 @@ class FramePipeline:
             expires_at=expires_at,
             enhanced=analysis.enhanced,
             informative=bool(analysis.objects),  # the enrichment adds "or has text"
+            keeper_visible=bool(analysis.keeper_boxes),
+            keeper_boxes=analysis.keeper_boxes or None,
         )
         ocr_image, analysis.ocr_image = analysis.ocr_image, None
         try:
@@ -251,6 +265,7 @@ class FramePipeline:
             expires_at=expires_at,
             enhanced=analysis.enhanced,
             objects=tuple(analysis.objects),
+            keeper_visible=bool(analysis.keeper_boxes),
         )
         self._bus.publish(
             "frame.stored",
@@ -264,6 +279,7 @@ class FramePipeline:
             faces_blurred=stored.faces_blurred,
             enhanced=stored.enhanced,
             objects=sorted({found.label for found in stored.objects}),
+            keeper_visible=stored.keeper_visible,
         )
         # Stage 2: text and embedding, on the enrichment worker. The unblurred picture goes
         # only into that in-memory queue.
@@ -403,6 +419,12 @@ class FramePipeline:
                 )
             )
 
+        # Keeper exception: decided on the ORIGINAL picture, by this pipeline itself (the live
+        # filter's decision is not reused). Off, no keeper or any doubt: every face is blurred.
+        split = self._split(image, faces)
+        faces = list(split.others)
+        keep = split.keeper_faces
+
         # Objects to store: persons at the detector's own threshold (they drive the head blur),
         # every other class from OBJECT_STORE_CONFIDENCE up.
         out.objects = [
@@ -462,6 +484,7 @@ class FramePipeline:
             head_fraction=settings.person_head_fraction,
             strength=settings.face_blur_strength,
             head_rule=settings.head_rule,
+            keep=keep,
         )
         regions, skipped = describe_regions(
             faces,
@@ -470,7 +493,10 @@ class FramePipeline:
             head_fraction=settings.person_head_fraction,
             size=(out.width, out.height),
             rule=settings.head_rule,
+            keep=keep,
         )
+        for item, match in zip(skipped, split.keeper, strict=False):  # keeper items come first
+            item["keeper_matches"], item["keeper_best"] = match.matches, match.best
         out.steps.append(
             _Step(
                 "blur",
@@ -505,6 +531,7 @@ class FramePipeline:
         start = time.perf_counter()
         rounds = regions_added = 0
         recheck_items: list[dict] = []
+        recheck_blurred: list[Box] = []
         try:
             while True:
                 # What a viewer of the stored file would see: the decoded JPEG, not the array
@@ -512,7 +539,11 @@ class FramePipeline:
                 final = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
                 if final is None:
                     raise ValueError("stored JPEG cannot be decoded")
-                remaining = recheck_detector.detect(final)
+                found = recheck_detector.detect(final)
+                # Same keeper rule on the final image: only a face recognised as the keeper
+                # in THESE bytes may stay; everything else is blurred or drops the frame.
+                recheck_split = self._split(final, found)
+                remaining = list(recheck_split.others)
                 if not remaining or rounds >= settings.face_recheck_max_rounds:
                     break
                 rounds += 1
@@ -525,6 +556,7 @@ class FramePipeline:
                     }
                     for box in remaining
                 ]
+                recheck_blurred += remaining
                 regions_added += sum(
                     blur_region(
                         final, box.padded(settings.face_box_padding), settings.face_blur_strength
@@ -548,6 +580,17 @@ class FramePipeline:
             return
         out.steps.append(_Step("recheck", _ms(start), detail=detail))
         out.faces_blurred += regions_added
+        # Keeper faces still unblurred in the stored image: those step 4 kept, minus any the
+        # re-check blurred. Recorded (padded) so a vision model gets them blurred too.
+        pad = settings.face_box_padding
+        out.keeper_boxes = [
+            [b.x, b.y, b.w, b.h]
+            for b in (
+                face.padded(pad)
+                for face in keep
+                if all(face.iou(done) < 0.3 for done in recheck_blurred)
+            )
+        ]
 
         # The thumbnail is made from the FINAL image (after the re-check).
         start = time.perf_counter()
@@ -564,6 +607,11 @@ class FramePipeline:
         encode_step.duration_ms = round(encode_step.duration_ms + _ms(start), 2)  # image + thumb
         encode_step.bytes = len(jpeg)
         out.jpeg, out.thumb = jpeg, thumb.tobytes()
+
+    def _split(self, image: np.ndarray, faces: Sequence[Box]) -> Split:
+        if self._keeper is None:
+            return Split((), tuple(faces))
+        return self._keeper.split(image, faces)
 
     # ------------------------------------------------------------------ events
 

@@ -20,7 +20,8 @@ SYSTEM = """You describe camera pictures for a blind or visually impaired person
 Rules:
 1. Answer ONLY from the pictures given and the text and object labels listed for them. Never
    invent text, objects or layout. Faces in the pictures are blurred on purpose: never try to
-   say who someone is.
+   say who someone is. Only when a picture's notes say "Known person: <name>", you may say
+   that this person (by that name) is in the picture; call anyone else "a person".
 2. The text listed under "Text read by OCR" is an automatic reading: it can be misspelled,
    cut off or incomplete. Read the text in the picture yourself. When the picture shows it
    clearly, say what the picture shows, not the OCR reading; use the OCR text only as a hint.
@@ -107,9 +108,15 @@ def describe_frames(frames: list[Evidence], language: str) -> str:
             or "none read (the picture may still show text: read it yourself if you can)"
         )
         labels = ", ".join(frame.labels) or "none detected"
+        known = (
+            f"\n  Known person: {json.dumps(frame.keeper, ensure_ascii=False)} (the user's "
+            "keeper, recognised on the server; their face is blurred in the picture)"
+            if frame.keeper
+            else ""
+        )
         blocks.append(
             f"{header}\n  Text read by OCR (automatic, may be wrong or incomplete): {texts}\n"
-            f"  Objects detected: {labels}"
+            f"  Objects detected: {labels}{known}"
         )
     return "\n".join(blocks)
 

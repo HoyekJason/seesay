@@ -40,8 +40,12 @@ from tests.processing.helpers import (
 
 FACE = Box(500, 200, 160, 200)
 FACES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "faces"
+# Left out of every test (Nov 30, Jason): these two may show coworkers, who did not consent.
+EXCLUDED_PHOTOS = frozenset({"WIN_20261111_10_02_29_Pro.jpg", "WIN_20261111_10_02_59_Pro.jpg"})
 FACE_PHOTOS = sorted(
-    p for p in FACES_DIR.glob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png"}
+    p
+    for p in FACES_DIR.glob("*")
+    if p.suffix.lower() in {".jpg", ".jpeg", ".png"} and p.name not in EXCLUDED_PHOTOS
 )
 RECHECK_THRESHOLD = 0.3
 

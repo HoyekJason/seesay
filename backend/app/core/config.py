@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-if TYPE_CHECKING:  # only for the type of Settings.head_rule; faces.py does not import config
+if TYPE_CHECKING:  # only for the types of Settings.head_rule / keeper_rule (no import cycle)
     from app.processing.faces import HeadRule
+    from app.processing.keeper import KeeperRule
 
 # backend/app/core/config.py -> repository root
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -181,6 +182,28 @@ class Settings(BaseSettings):
     person_head_skip_hand_at_edge: bool = True
     person_head_edge_margin: float = Field(default=0.02, ge=0, lt=0.5)
     person_head_skip_top_below: float = Field(default=0.40, ge=0, le=1)
+
+    # Keeper exception (0.10.0, processing/keeper.py): the one enrolled, consenting keeper's
+    # face may stay unblurred — only on a very confident SFace match. Off until switched on.
+    sface_model: str = "face_recognition_sface_2021dec.onnx"
+    keeper_min_cosine: float = Field(default=0.50, gt=0, lt=1)  # OpenCV recommends 0.363
+    keeper_min_matches: int = Field(default=2, ge=1, le=5)  # of the 3-5 enrolled faces
+    keeper_min_face_px: int = Field(default=60, ge=20)  # smaller faces are always blurred
+    keeper_min_face_score: float = Field(default=0.8, gt=0, lt=1)  # YuNet score
+    keeper_min_photos: int = Field(default=3, ge=1)
+    keeper_max_photos: int = Field(default=5, ge=1)
+    keeper_photo_max_bytes: int = Field(default=8 * 1024 * 1024, gt=0)
+
+    @property
+    def keeper_rule(self) -> "KeeperRule":
+        from app.processing.keeper import KeeperRule
+
+        return KeeperRule(
+            min_cosine=self.keeper_min_cosine,
+            min_matches=self.keeper_min_matches,
+            min_face_px=self.keeper_min_face_px,
+            min_face_score=self.keeper_min_face_score,
+        )
 
     @property
     def head_rule(self) -> "HeadRule":

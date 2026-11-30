@@ -111,6 +111,10 @@ class Frame(Base):
     faces_blurred: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     status: Mapped[str] = mapped_column(String(10), server_default=text("'active'"))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    # Keeper exception (0.10.0): the one enrolled keeper's face is left unblurred in the stored
+    # image, in these padded boxes [[x, y, w, h], ...]; a vision model gets them blurred.
+    keeper_visible: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    keeper_boxes: Mapped[list | None] = mapped_column(JSONB)
 
 
 class PipelineEvent(Base):
@@ -270,3 +274,31 @@ class AnswerSource(Base):
     rank: Mapped[int] = mapped_column(Integer)
     score: Mapped[float | None] = mapped_column(Float)
     score_parts: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Keeper(Base):
+    """The one enrolled keeper (0.10.0, CLAUDE.md rule 3): a name, the time consent was given
+    and whether the keeper exception is on. Never a photo. At most one row."""
+
+    __tablename__ = "keepers"
+    __table_args__ = (Index("ux_keepers_single", text("(true)"), unique=True),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(60))
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    exception_enabled: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KeeperEmbedding(Base):
+    """One SFace embedding of the keeper, one per enrolment photo (the photo is not kept).
+    The ONLY face embeddings ever stored: nobody else's are."""
+
+    __tablename__ = "keeper_embeddings"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    keeper_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("keepers.id", ondelete="CASCADE"), index=True
+    )
+    model: Mapped[str] = mapped_column(String(60))
+    embedding: Mapped[list[float]] = mapped_column(Vector(128))

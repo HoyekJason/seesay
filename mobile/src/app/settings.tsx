@@ -7,13 +7,21 @@
 //            dashboard);
 //   Camera — picture size, quality, fast capture;
 //   Emergency — the keeper's name and number, offered as a call after an SOS (0.9.2; kept on
-//            the phone only, never reported to the server or the dashboard).
+//            the phone only, never reported to the server or the dashboard);
+//   Keeper exception — the server's switch for the enrolled keeper's unblurred face (0.10.0;
+//            applied at once, enrolment is on the dashboard).
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState, type ReactNode } from 'react'
 import { ScrollView, Switch, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BigButton } from '../components/BigButton'
 import { announce, cue } from '../lib/cues'
+import {
+  faceKeeperSummary,
+  fetchFaceKeeper,
+  setFaceKeeperException,
+  type FaceKeeperState,
+} from '../lib/faceKeeper'
 import { authHeaders, parseServerAddress } from '../lib/server'
 import {
   DEFAULT_SETTINGS,
@@ -103,13 +111,40 @@ export default function SettingsScreen() {
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [cameraSizes, setCameraSizes] = useState<string[]>([])
+  const [faceKeeper, setFaceKeeper] = useState<FaceKeeperState | null>(null)
+  const [faceKeeperBusy, setFaceKeeperBusy] = useState(false)
 
   useFocusEffect(
     useCallback(() => {
-      void loadSettings().then(setSettings)
+      void loadSettings().then((loaded) => {
+        setSettings(loaded)
+        const urls = parseServerAddress(loaded.serverAddress)
+        if (urls) {
+          fetchFaceKeeper(urls, loaded.token)
+            .then(setFaceKeeper)
+            .catch(() => setFaceKeeper(null))
+        }
+      })
       void loadPictureSizes().then(setCameraSizes)
     }, []),
   )
+
+  // A server setting: applied at once (not with Save), and announced.
+  const switchFaceKeeper = async (enabled: boolean) => {
+    const urls = parseServerAddress(settings.serverAddress)
+    if (!urls) return
+    setFaceKeeperBusy(true)
+    try {
+      const state = await setFaceKeeperException(urls, settings.token, enabled)
+      setFaceKeeper(state)
+      announce(faceKeeperSummary(state))
+    } catch (err) {
+      cue('error')
+      announce(err instanceof Error ? err.message : String(err))
+    } finally {
+      setFaceKeeperBusy(false)
+    }
+  }
   const pictureSizes = cameraSizes.length > 0 ? cameraSizes : FALLBACK_SIZES
 
   const update = (patch: Partial<Settings>) => setSettings((current) => ({ ...current, ...patch }))
@@ -330,6 +365,23 @@ export default function SettingsScreen() {
             accessibilityLabel="Emergency contact phone number"
             accessibilityHint="Offered as a call after an SOS. Kept on this phone only."
           />
+        </Group>
+
+        <Group title="Keeper exception">
+          <Help>
+            {faceKeeperSummary(faceKeeper)} This is a server setting: it changes at once. Enrol or delete the keeper on
+            the dashboard.
+          </Help>
+          <View className="flex-row items-center min-h-target gap-3">
+            <Text className="flex-1 text-lead font-bold text-text">Keeper exception</Text>
+            <Switch
+              value={faceKeeper?.exception_enabled === true}
+              disabled={faceKeeperBusy || !faceKeeper?.enrolled || !faceKeeper.available}
+              onValueChange={(enabled) => void switchFaceKeeper(enabled)}
+              accessibilityLabel="Keeper exception"
+              accessibilityHint="When on, the enrolled keeper's face stays unblurred and answers may say their name"
+            />
+          </View>
         </Group>
 
         <BigButton label="Save" color={colors.ready} textColor={colors.onState} height={96} onPress={() => void save()} />
