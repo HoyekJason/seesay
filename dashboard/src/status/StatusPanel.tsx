@@ -47,6 +47,14 @@ export function StatusPanel({ state }: { state: SystemState }) {
                 analysis {status.queue_depth} · enrichment {status.enrichment_queue_depth ?? '?'} · skipped{' '}
                 {status.enrichment_skipped ?? '?'}
               </dd>
+              <dt className="text-muted-foreground">Doors / stairs</dt>
+              <dd>
+                {status.world_detection_running
+                  ? 'on (YOLO-World on keyframes)'
+                  : status.world_detection_enabled
+                    ? 'switched on, model not loaded'
+                    : 'off (WORLD_DETECTION_ENABLED=false)'}
+              </dd>
               <dt className="text-muted-foreground">Models</dt>
               <dd>
                 {Object.entries(status.models_loaded)

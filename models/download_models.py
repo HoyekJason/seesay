@@ -43,9 +43,19 @@ MODELS: dict[str, tuple[str, int]] = {
         "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt",
         4_000_000,
     ),
+    # Ultralytics YOLO-World v2 small (0.13.0): open-vocabulary detector for doors, stairs, paper,
+    # signs and poles on keyframes. models/make_world_model.py sets its vocabulary offline with
+    # the local CLIP below and saves yolov8s-worldv2-seesay.pt (no CLIP at runtime).
+    "yolov8s-worldv2.pt": (
+        "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8s-worldv2.pt",
+        25_923_032,  # exact size
+    ),
     # EasyOCR: text detection (CRAFT) and the Latin-script recognizer (English and French).
     "easyocr/craft_mlt_25k.pth": (EASYOCR + "pre-v1.1.6/craft_mlt_25k.zip", 50_000_000),
     "easyocr/latin_g2.pth": (EASYOCR + "v1.3/latin_g2.zip", 5_000_000),
+    # EasyOCR Arabic recognizer (0.13.1; Arabic + English), used only while the phone's
+    # language is Arabic. 200 MB archive.
+    "easyocr/arabic.pth": (EASYOCR + "pre-v1.1.6/arabic.zip", 50_000_000),
     # CLIP ViT-B/32 (sentence-transformers layout). Only the safetensors weights are fetched,
     # not the duplicate pytorch_model.bin.
     "clip-ViT-B-32/modules.json": (HF + "modules.json", 50),

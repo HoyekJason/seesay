@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.0 — unreleased, branch feature/keeper-warnings-arabic (doors, stairs, paper)
+
+- feat(processing): YOLO-World v2 small on stored keyframes, off by default
+  (`WORLD_DETECTION_ENABLED=false`; shown in `/api/system/status` and the dashboard's status
+  panel). Vocabulary set offline with the local CLIP (`models/make_world_model.py`; no CLIP at
+  runtime): door, stairs, paper, sign, pole, several wordings each, plus background prompts.
+  Own worker, queue of one, on the stored blurred JPEG; labels in `detected_objects` with
+  `source = 'world'` (migration `0010`), found by text search; door / stairs / pole warn with
+  Part 1's rules, marked `source: keyframe` with the keyframe's age, not sent above 2 s.
+- Measured: in the server process live blur p95 went from 592 to 1572 ms — hence off.
+- Known limits: glass doors and paper are not detected on the test photos; YOLOE-11s is the next
+  step (not tried, 600 MB text encoder).
+- test: worker, queue of one, warnings and ages, phrases, search; the real model on 8 Wikimedia
+  Commons photos (doors and stairs found, plain wall below 0.2).
+- docs: `docs/technical/world.md`, `docs/diagrams/world.md`.
+
 ## 0.12.0 — unreleased, branch feature/keeper-warnings-arabic (Arabic)
 
 - feat(assistant): Arabic questions. Arabic script → `ar`; keyword routing in Arabic (MSA and

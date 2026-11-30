@@ -48,7 +48,8 @@ export function ObstaclePanel({ events }: { events: EventStream }) {
                 <span>
                   {item.phrases.en ?? item.label}{' '}
                   <span className="text-muted-foreground">
-                    ({item.reason === 'close' ? `${Math.round(item.area * 100)} % of the view` : `grew ${Math.round((item.growth ?? 0) * 100)} %`})
+                    ({item.reason === 'close' ? `${Math.round(item.area * 100)} % of the view` : `grew ${Math.round((item.growth ?? 0) * 100)} %`}
+                    {item.source === 'keyframe' ? `, keyframe ${item.age_s?.toFixed(1) ?? '?'} s old` : ''})
                   </span>
                 </span>
                 <time className="text-muted-foreground tabular-nums" dateTime={item.at}>

@@ -120,6 +120,15 @@ question is asked or answered. Phone: Settings → Warnings → Obstacle warning
 also switchable from the dashboard. The dashboard lists the recent warnings. It is a helper, not
 a replacement for a cane or a guide dog. Details: `docs/technical/obstacles.md`.
 
+## Doors, stairs and paper (0.13.0, off by default)
+
+`WORLD_DETECTION_ENABLED=true` runs YOLO-World (small) on the stored keyframes, about once a
+second, on its own worker: doors, stairs, poles, paper and signs are stored for search, and
+doors, stairs and poles warn like the other obstacles ("Door ahead.", "Stairs ahead."). Glass
+doors and paper are not detected on the test photos. Off by default because it slowed the live
+view (live blur p95 592 → 1572 ms) when run inside the server; see
+`docs/technical/world.md`. The dashboard's status panel shows whether it is on.
+
 ## Privacy
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and

@@ -94,6 +94,9 @@ export interface ObstacleWarning {
   area: number
   growth: number | null
   phrases: Record<string, string>
+  /** 0.13.0: 'keyframe' for doors / stairs / poles found by YOLO-World, with the keyframe's age. */
+  source?: 'keyframe'
+  age_s?: number
 }
 
 export async function fetchRecentObstacles(fetchImpl: typeof fetch = fetch): Promise<ObstacleWarning[]> {
@@ -116,6 +119,9 @@ export function addObstacle(
     area: typeof event.area === 'number' ? event.area : 0,
     growth: typeof event.growth === 'number' ? event.growth : null,
     phrases: (event.phrases as Record<string, string> | undefined) ?? {},
+    ...(event.source === 'keyframe'
+      ? { source: 'keyframe' as const, age_s: typeof event.age_s === 'number' ? event.age_s : undefined }
+      : {}),
   }
   return [item, ...list].slice(0, max)
 }

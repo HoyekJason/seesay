@@ -65,3 +65,19 @@ describe('addObstacle', () => {
     expect(list[0]?.phrases.en).toBe('Car ahead.')
   })
 })
+
+describe('addObstacle (keyframe warnings, 0.13.0)', () => {
+  it('keeps the keyframe source and age', () => {
+    const [item] = addObstacle([], {
+      type: 'obstacle.warning',
+      label: 'door',
+      reason: 'close',
+      area: 0.3,
+      phrases: { en: 'Door ahead.' },
+      source: 'keyframe',
+      age_s: 0.7,
+    })
+    expect(item?.source).toBe('keyframe')
+    expect(item?.age_s).toBe(0.7)
+  })
+})

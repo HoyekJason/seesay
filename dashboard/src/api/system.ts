@@ -23,6 +23,9 @@ export interface SystemStatus {
   faces_blurred_today?: number | null
   /** 0.9.1: "elevenlabs" when the server has a key, else "device" (the phone's own voice). */
   voice_provider?: string
+  /** 0.13.0: YOLO-World on keyframes (doors, stairs, poles): switched on, and running. */
+  world_detection_enabled?: boolean
+  world_detection_running?: boolean
   elevenlabs_chars_today?: number | null
   elevenlabs_credits_today?: number | null
   elevenlabs_daily_char_limit?: number

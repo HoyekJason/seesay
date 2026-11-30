@@ -152,6 +152,9 @@ class DetectedObject(Base):
     label: Mapped[str] = mapped_column(String(50), index=True)
     confidence: Mapped[float] = mapped_column(Float)
     bbox: Mapped[dict] = mapped_column(JSONB)  # {"x", "y", "w", "h"} in image pixels
+    # Which detector (0.13.0): "yolo" (the pipeline's COCO model) or "world" (YOLO-World on
+    # keyframes: door, stairs, paper, sign, pole).
+    source: Mapped[str] = mapped_column(String(10), server_default=text("'yolo'"))
 
 
 class OcrResult(Base):

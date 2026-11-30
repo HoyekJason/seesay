@@ -148,11 +148,18 @@ CROSS JOIN LATERAL (
 ) f
 LEFT JOIN frame_embeddings e ON e.frame_id = f.id
 LEFT JOIN LATERAL (
-    SELECT o.text,
-           greatest(strict_word_similarity(p.q, o.text), strict_word_similarity(o.text, p.q)) AS sim
-    FROM ocr_results o
-    WHERE o.frame_id = f.id AND p.q <> '' AND char_length(o.text) >= :min_chars
-    ORDER BY sim DESC, o.confidence DESC
+    -- the OCR lines and (0.13.0) the YOLO-World labels: "door", "stairs", "paper" find frames
+    SELECT t.text,
+           greatest(strict_word_similarity(p.q, t.text), strict_word_similarity(t.text, p.q)) AS sim
+    FROM (
+        SELECT o.text, o.confidence FROM ocr_results o
+        WHERE o.frame_id = f.id AND char_length(o.text) >= :min_chars
+        UNION ALL
+        SELECT d.label, d.confidence FROM detected_objects d
+        WHERE d.frame_id = f.id AND d.source = 'world'
+    ) t
+    WHERE p.q <> ''
+    ORDER BY sim DESC, t.confidence DESC
     LIMIT 1
 ) best ON true
 """

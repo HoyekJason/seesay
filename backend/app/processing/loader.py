@@ -223,6 +223,28 @@ def load_text_embedder(settings: Settings) -> tuple[TextEmbedder | None, str | N
     return embedder, None
 
 
+def load_world_detector(settings: Settings):  # -> tuple[WorldDetector | None, str | None]
+    """Blocking (seconds). YOLO-World for keyframes (0.13.0); (None, error) when it is switched
+    off or its model is missing — keyframes are then stored without door / stairs labels."""
+    if not settings.world_detection_enabled:
+        return None, "disabled (WORLD_DETECTION_ENABLED=false)"
+    try:
+        from app.processing.world import WorldDetector
+
+        detector = WorldDetector(
+            weights_path(settings, settings.world_model),
+            settings.world_min_confidence,
+            settings.world_imgsz,
+        )
+        detector.detect(np.zeros((360, 640, 3), np.uint8))  # warm up (the first call is slow)
+    except Exception as exc:
+        logger.warning("model yolo_world not loaded — no door / stairs labels: %s", exc)
+        return None, f"{type(exc).__name__}: {exc}"
+    finally:
+        _cap_threads(settings.processing_threads)
+    return detector, None
+
+
 def load_transcriber(settings: Settings):  # -> tuple[Transcriber | None, str | None]
     """Blocking (seconds). faster-whisper for voice questions; (None, error) when the model is
     missing — voice questions then get "I can't understand audio right now" (503)."""

@@ -233,6 +233,21 @@ class Settings(BaseSettings):
         )
 
     @property
+    def world_obstacle_rule(self) -> "ObstacleRule":
+        """Part 1's rules for doors, stairs and poles found on keyframes (0.13.0)."""
+        from app.streaming.obstacles import ObstacleRule
+
+        return ObstacleRule(
+            classes=frozenset(self.world_warn_classes),
+            min_confidence=self.world_min_confidence,
+            min_area=self.obstacle_min_area,
+            min_growth=self.obstacle_min_growth,
+            growth_pictures=self.obstacle_growth_pictures,
+            approach_min_area=self.obstacle_approach_min_area,
+            cooldown_s=self.obstacle_cooldown_s,
+        )
+
+    @property
     def keeper_rule(self) -> "KeeperRule":
         from app.processing.keeper import KeeperRule
 
@@ -256,6 +271,16 @@ class Settings(BaseSettings):
     # objects: a non-person detection is stored when its confidence reaches this value
     # (persons use PERSON_CONFIDENCE, because they drive the head-area blur)
     object_store_confidence: float = Field(default=0.4, gt=0, lt=1)
+    # YOLO-World on keyframes (0.13.0, processing/world.py): doors, stairs, paper, signs,
+    # poles; its own worker, on the stored blurred image, never on live pictures.
+    # Off by default (Nov 30): with YOLO-World in the server process, live blur p95 went from
+    # 592 to 1572 ms. Off = nothing is loaded and nothing changes (WORLD_DETECTION_ENABLED).
+    world_detection_enabled: bool = False
+    world_model: str = "yolov8s-worldv2-seesay.pt"  # models/make_world_model.py
+    world_min_confidence: float = Field(default=0.2, gt=0, lt=1)
+    world_imgsz: int = Field(default=640, ge=320, le=1280)
+    world_warn_classes: list[str] = ["door", "stairs", "pole"]  # paper and sign: search only
+    world_warning_max_age_s: float = Field(default=2.0, gt=0)  # older keyframes do not warn
 
     # enrichment (stage 2: OCR + embedding, on its own worker)
     ocr_languages: list[str] = ["en", "fr"]

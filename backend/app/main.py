@@ -44,16 +44,19 @@ from app.processing.loader import (
     load_enrichers,
     load_text_embedder,
     load_transcriber,
+    load_world_detector,
 )
 from app.processing.pipeline import FramePipeline
 from app.storage.s3 import S3Storage
 from app.streaming.alerts import AlertBook
 from app.streaming.manager import StreamManager
+from app.streaming.obstacles import ObstacleMonitor
 from app.streaming.phone_settings import PhoneSettingsHub
 from app.workers.analysis import AnalysisQueue
 from app.workers.enrichment import EnrichmentQueue, OcrPolicy
 from app.workers.retention import RetentionJob
 from app.workers.sampler import ServerSampler
+from app.workers.world import WorldQueue
 
 logger = logging.getLogger(__name__)
 
@@ -106,11 +109,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         enrichers = await asyncio.to_thread(load_enrichers, settings)
         state.text_embedder, _ = await asyncio.to_thread(load_text_embedder, settings)
         state.transcriber, _ = await asyncio.to_thread(load_transcriber, settings)
+        world_detector, state.world_error = await asyncio.to_thread(load_world_detector, settings)
         state.models_loaded = {
             **detectors.loaded(),
             **enrichers.loaded(),
             "clip_text": state.text_embedder is not None,
             "whisper": state.transcriber is not None,
+            "yolo_world": world_detector is not None,
         }
         state.analysis = AnalysisQueue(settings.analysis_workers, settings.analysis_queue_size)
         sink = DbFrameSink(state.session_factory)
@@ -128,6 +133,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ),
         )
         state.enrichment.start()
+        # YOLO-World on stored keyframes (0.13.0): own worker, queue of one.
+        state.world = (
+            WorldQueue(
+                world_detector,
+                sink,
+                state.bus,
+                ObstacleMonitor(settings.world_obstacle_rule),
+                settings.world_warning_max_age_s,
+            )
+            if world_detector is not None
+            else None
+        )
+        if state.world is not None:
+            state.world.start()
         state.pipeline = FramePipeline(
             settings,
             detectors,
@@ -137,6 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.analysis,
             state.enrichment,
             state.keeper,
+            state.world,
         )
         state.retention = RetentionJob(
             state.session_factory, state.storage, state.bus, settings.retention_interval_s
@@ -147,6 +167,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state.phone = PhoneSettingsHub(state.bus)
         state.alerts = AlertBook(state.bus)
         state.streams.on_obstacle = state.phone.notify  # obstacle warnings to the phone (0.11.0)
+        if state.world is not None:  # keyframe warnings (0.13.0): same phone, same recent list
+            state.world.on_obstacle = state.phone.notify
+            state.world.recent = state.streams.obstacles.recent
         state.streams.start()
         # All processing is on the server: it samples the live stream into the pipeline.
         state.sampler = ServerSampler(state.streams, state.pipeline, settings.server_sample_fps)
@@ -188,6 +211,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await state.sampler.stop()
             await state.streams.shutdown()  # close every peer connection
             await state.enrichment.stop()
+            if state.world is not None:
+                await state.world.stop()
             await state.retention.stop()
             state.analysis.shutdown()
             if state.tts is not None and hasattr(state.tts, "close"):

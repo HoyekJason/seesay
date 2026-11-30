@@ -37,6 +37,10 @@ _NAMES: dict[str, tuple[str, str, str, str]] = {
     "chair": ("Chair", "Une chaise", "كرسي", "يقترب"),
     "bench": ("Bench", "Un banc", "مقعد", "يقترب"),
     "dog": ("Dog", "Un chien", "كلب", "يقترب"),
+    # From YOLO-World on keyframes (0.13.0)
+    "door": ("Door", "Une porte", "باب", "يقترب"),
+    "stairs": ("Stairs", "Un escalier", "درج", "يقترب"),
+    "pole": ("Pole", "Un poteau", "عمود", "يقترب"),
 }
 
 

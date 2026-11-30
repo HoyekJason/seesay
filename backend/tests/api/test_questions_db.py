@@ -157,6 +157,9 @@ async def _seed(app) -> World:
                          bbox={"x": 1, "y": 1, "w": 10, "h": 5}, language=None))  # fmt: skip
         db.add(DetectedObject(frame_id=exit_frame.id, label="door", confidence=0.8,
                               bbox={"x": 1, "y": 1, "w": 10, "h": 5}))  # fmt: skip
+        # YOLO-World label on a keyframe (0.13.0): found by a text query
+        db.add(DetectedObject(frame_id=plain.id, label="stairs", confidence=0.43,
+                              bbox={"x": 1, "y": 1, "w": 10, "h": 5}, source="world"))  # fmt: skip
         db.add(FrameEmbedding(frame_id=meaning.id, model="fake", embedding=QUERY_VECTOR))
         db.add(OcrResult(frame_id=expired.id, text="EXIT", confidence=0.9,
                          bbox={"x": 1, "y": 1, "w": 10, "h": 5}, language=None))  # fmt: skip
@@ -249,6 +252,18 @@ def test_search_filters_by_object_label_and_time_range(app_world) -> None:
         str(world.exit_frame),
         str(world.plain_frame),
     }
+
+
+def test_search_finds_yolo_world_labels_by_text_but_not_the_pipelines_own_labels(app_world) -> None:
+    client, world = app_world
+    session = str(world.session_id)
+    stairs = client.get("/api/frames/search", params={"q": "stairs", "session_id": session}).json()
+    first = stairs["items"][0]
+    assert first["frame"]["id"] == str(world.plain_frame)
+    assert first["matched_text"] == "stairs" and first["score"]["text"] == 1.0
+    # "door" is only a COCO-pipeline label here (source yolo): a filter, not text
+    doors = client.get("/api/frames/search", params={"q": "door", "session_id": session}).json()
+    assert all(item["score"]["text"] == 0 for item in doors["items"])
 
 
 # ------------------------------------------------------------------ questions: now

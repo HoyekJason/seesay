@@ -214,13 +214,15 @@ multimedia-ai/
 │   │   ├── streaming/     manager.py, stills.py, live_blur.py, tracks.py, grabber.py,
 │   │   │                  obstacles.py (0.11.0), phone_settings.py, alerts.py
 │   │   ├── processing/    quality.py, faces.py, detect.py, enhance.py, ocr.py, loader.py,
-│   │   │                  pipeline.py, keeper.py (keeper exception, 0.10.0)
+│   │   │                  pipeline.py, keeper.py (keeper exception, 0.10.0),
+│   │   │                  world.py (YOLO-World on keyframes, 0.13.0)
 │   │   ├── retrieval/     embeddings.py, search.py
 │   │   ├── assistant/     language.py, router.py, prompts.py, safety.py, quota.py, service.py,
 │   │   │                  llm/{base,gemini,mock}.py (+ stt.py)
 │   │   ├── storage/       s3.py
 │   │   ├── database/      models.py, session.py, repositories/{sessions,frames}.py
-│   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py
+│   │   └── workers/       analysis.py (queue), sampler.py, enrichment.py, retention.py,
+│   │                      world.py (0.13.0)
 │   ├── alembic/           versions/0001_initial.py … 0009_keeper.py
 │   ├── scripts/           publish_stills.py (plays the phone; measures the server),
 │   │                      enrich_report.py (scene photos: text read vs ground truth),
@@ -250,6 +252,9 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - torch 2.15 CPU + torchvision (`requirements-cpu.txt`; `requirements-gpu.txt` holds the CUDA
   build and is not verified yet), Ultralytics YOLO (`yolo11n.pt`, configurable), kept offline
 - OpenCV YuNet (`face_detection_yunet_2023mar.onnx`) for face detection (with its 5 landmarks)
+- YOLO-World v2 small (`yolov8s-worldv2.pt`, 25.9 MB; vocabulary set offline into
+  `yolov8s-worldv2-seesay.pt` by `models/make_world_model.py`) — doors, stairs, paper, signs,
+  poles on keyframes (0.13.0), off by default (`WORLD_DETECTION_ENABLED`)
 - OpenCV SFace (`face_recognition_sface_2021dec.onnx`, 38.7 MB) — only for the keeper
   exception (0.10.0); without it everyone is blurred
 - EasyOCR 1.7 (en, fr; `craft_mlt_25k` + `latin_g2`), installed with `--no-deps` because it
@@ -306,6 +311,7 @@ KEEPER_MIN_COSINE=0.50       KEEPER_MIN_MATCHES=2      KEEPER_MIN_FACE_PX=60   K
 OBSTACLE_CLASSES=["person","car","bicycle","motorcycle","bus","truck","chair","bench","dog"]
 OBSTACLE_MIN_AREA=0.15       OBSTACLE_MIN_GROWTH=0.30  OBSTACLE_GROWTH_PICTURES=3   OBSTACLE_COOLDOWN_S=8
 OBSTACLE_APPROACH_MIN_AREA=0.05
+WORLD_DETECTION_ENABLED=false WORLD_MIN_CONFIDENCE=0.2  WORLD_WARNING_MAX_AGE_S=2   # 0.13.0
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
@@ -375,7 +381,7 @@ Remote access (tunnels) is set up on the GPU laptop only, never on the office PC
 
 ## Database (summary — Alembic is the source of truth)
 
-Exist today (migrations `0001`–`0009`):
+Exist today (migrations `0001`–`0010`):
 
 - `devices`, `sessions` (start/end/status; `strategy` is always `server_only`)
 - `frames` (id uuid, session_id, source, captured_at, received_at, bucket, object_key,
@@ -383,7 +389,7 @@ Exist today (migrations `0001`–`0009`):
   informative bool, faces_blurred, status active|deleted, expires_at, keeper_visible bool,
   keeper_boxes jsonb). `blur_score` and `brightness` are the values before enhancement.
   `keeper_boxes`: the padded boxes where the keeper's face is unblurred (0.10.0).
-- `detected_objects` (frame_id, label, confidence, bbox jsonb)
+- `detected_objects` (frame_id, label, confidence, bbox jsonb, source yolo|world — 0.13.0)
 - `ocr_results` (frame_id, text, confidence, bbox jsonb, language) — GIN trigram index on text
 - `frame_embeddings` (frame_id, model, embedding vector(512)) — HNSW cosine index; computed
   from the stored blurred image only
@@ -564,8 +570,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.12.0 (Arabic; 0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default)
-on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
+Version 0.13.0 (doors / stairs / paper with YOLO-World, off by default; 0.12.0: Arabic;
+0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
@@ -640,3 +646,6 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   vs 0.66 for base, 2.5 s median), phone messages and RTL, dashboard RTL, evaluation with 5
   Arabic questions and 5 searches (`eval/results/*-arabic.md`); not yet on the iPhone
   (`mobile/README.md`, section N). OCR does not read Arabic script.
+- **Built, measured on the PC (0.13.0, branch, off by default):** YOLO-World on keyframes —
+  doors and stairs found on Commons photos, glass doors and paper not; in the server process
+  live blur p95 592 → 1572 ms, so `WORLD_DETECTION_ENABLED=false` (`docs/technical/world.md`).

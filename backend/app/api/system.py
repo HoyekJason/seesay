@@ -58,6 +58,10 @@ class SystemStatus(BaseModel):
     elevenlabs_chars_today: int | None = None
     elevenlabs_credits_today: int | None = None
     elevenlabs_daily_char_limit: int = 0
+    # YOLO-World on keyframes (0.13.0): switched on (WORLD_DETECTION_ENABLED), and running.
+    world_detection_enabled: bool = False
+    world_detection_running: bool = False
+    world_detection_skipped: int = 0  # keyframes replaced while waiting (queue of one)
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -132,6 +136,9 @@ async def system_status(
         elevenlabs_chars_today=tts_chars,
         elevenlabs_credits_today=tts_credits,
         elevenlabs_daily_char_limit=settings.elevenlabs_daily_char_limit,
+        world_detection_enabled=settings.world_detection_enabled,
+        world_detection_running=getattr(state, "world", None) is not None,
+        world_detection_skipped=getattr(getattr(state, "world", None), "skipped", 0),
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

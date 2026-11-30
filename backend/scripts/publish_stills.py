@@ -100,11 +100,26 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
                         "SELECT coalesce(sum(duration_ms), 0) FROM pipeline_events "
                         "WHERE session_id = CAST(:s AS uuid) "
                         "AND step NOT IN ('store', 'total', 'ocr', 'embedding', 'enriched', "
-                        "'enrichment_skipped', 'ocr_skipped_unchanged')"
+                        "'enrichment_skipped', 'ocr_skipped_unchanged', 'world', "
+                        "'world_skipped')"
                     ),
                     {"s": session_id},
                 )
             ).scalar_one()
+            # YOLO-World (0.13.0): its own keyframe worker, `world` steps.
+            world = (
+                await conn.execute(
+                    text(
+                        "SELECT coalesce(sum(duration_ms) FILTER (WHERE step = 'world'), 0), "
+                        "count(*) FILTER (WHERE step = 'world'), "
+                        "count(*) FILTER (WHERE step = 'world_skipped'), "
+                        "percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) "
+                        "  FILTER (WHERE step = 'world') "
+                        "FROM pipeline_events WHERE session_id = CAST(:s AS uuid)"
+                    ),
+                    {"s": session_id},
+                )
+            ).one()
             # Stage 2: the enrichment worker runs the `ocr` and `embedding` steps; `enriched`
             # holds the time from "frame stored" to "frame enriched".
             enrich = (
@@ -145,6 +160,13 @@ async def pipeline_report(session_id: str, elapsed_s: float) -> None:
         ocr_runs,
         ocr_unchanged,
     ) = enrich
+    world_ms, world_runs, world_skipped, world_median = world
+    if world_runs or world_skipped:
+        print(
+            f"YOLO-World keyframe worker busy: {world_ms / elapsed_s:.0f} ms per second "
+            f"({world_ms / elapsed_s / 10:.0f} % of one worker); {world_runs} keyframes, "
+            f"median {world_median or 0:.0f} ms, {world_skipped} replaced while waiting"
+        )
     enrich_per_second = enrich_ms / elapsed_s
     print(
         f"enrichment worker busy: {enrich_per_second:.0f} ms per second "

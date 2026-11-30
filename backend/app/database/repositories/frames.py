@@ -86,6 +86,33 @@ class DbFrameSink:
                 )
             db.add_all(PipelineEvent(**asdict(event)) for event in events)
 
+    async def save_world(
+        self, frame_id: UUID, detections: Sequence[Detection], events: list[NewEvent]
+    ) -> bool:
+        """YOLO-World labels for a stored keyframe (0.13.0), `source = 'world'`. Returns False,
+        writing only the events (without a frame reference), when the frame is already gone."""
+        async with self._session_factory() as db, db.begin():
+            exists = await db.scalar(
+                select(Frame.id).where(Frame.id == frame_id, Frame.status == "active")
+            )
+            if exists is not None:
+                db.add_all(
+                    DetectedObject(
+                        frame_id=frame_id,
+                        label=found.label,
+                        confidence=round(found.confidence, 3),
+                        bbox=_bbox(found.box),
+                        source="world",
+                    )
+                    for found in detections
+                )
+            for event in events:
+                data = asdict(event)
+                if exists is None:
+                    data["frame_id"] = None
+                db.add(PipelineEvent(**data))
+        return exists is not None
+
     async def save_enrichment(
         self,
         frame_id: UUID,

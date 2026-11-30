@@ -61,11 +61,16 @@ from app.processing.loader import Detectors
 from app.processing.quality import Quality, assess, hamming
 from app.workers.analysis import AnalysisQueue
 from app.workers.enrichment import EnrichmentJob
+from app.workers.world import WorldJob
 
 logger = logging.getLogger(__name__)
 
 Source = Literal["server"]
 JPEG = "image/jpeg"
+
+
+class WorldSubmitter(Protocol):
+    def submit(self, job: WorldJob) -> None: ...
 
 
 class FrameStorage(Protocol):
@@ -173,9 +178,11 @@ class FramePipeline:
         queue: AnalysisQueue,
         enricher: Enricher | None = None,
         keeper: KeeperGate | None = None,
+        world: WorldSubmitter | None = None,
     ) -> None:
         self._settings = settings
         self._keeper = keeper  # None: everyone is blurred (no keeper exception)
+        self._world = world  # YOLO-World on stored keyframes (0.13.0); None: not run
         self._detectors = detectors
         self._storage = storage
         self._sink = sink
@@ -297,6 +304,16 @@ class FramePipeline:
                 )
             )
         del ocr_image
+        # YOLO-World (0.13.0): the stored, face-blurred JPEG, on its own worker (queue of 1).
+        if self._world is not None:
+            self._world.submit(
+                WorldJob(
+                    frame_id=frame_id,
+                    session_id=inp.session_id,
+                    stored_jpeg=analysis.jpeg,
+                    captured_at=inp.captured_at,
+                )
+            )
         return IngestResult(True, None, stored, self._timings(analysis))
 
     # ------------------------------------------------------------------ storage (rule 3)
