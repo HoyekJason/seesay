@@ -511,7 +511,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.9.2 (SOS from the phone: long press, countdown, call offer); pushed to
+Version 0.9.3 (a quick tap-tap is answered in the answer voice; 0.9.2: SOS from the phone); pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
 
