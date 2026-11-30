@@ -13,6 +13,11 @@ Results:
 - a `world` step with its duration goes to `pipeline_events` (busy time per second).
 
 A failure is recorded and the frame stays stored without these labels.
+
+The detector runs in its own one-thread process (processing/world_process.py) so it uses an
+idle core instead of the live filter's threads. While a question is being answered the worker
+is paused (`pause` / `resume`, counted like the OCR pause): keyframes keep replacing the waiting
+one and the newest is analysed afterwards.
 """
 
 import asyncio
@@ -78,6 +83,9 @@ class WorldQueue:
         self._task: asyncio.Task[None] | None = None
         self.skipped = 0
         self.busy_ms_total = 0.0
+        self._pauses = 0
+        self._resumed = asyncio.Event()
+        self._resumed.set()
         # Forwards a warning to the phone (set by the app: PhoneSettingsHub.notify).
         self.on_obstacle: Callable[[dict[str, Any]], Awaitable[None]] | None = None
         # The live warnings' recent list (StreamManager.obstacles.recent), shared.
@@ -98,6 +106,23 @@ class WorldQueue:
                 await self._task
             self._task = None
         self._executor.shutdown(wait=False, cancel_futures=True)
+        close = getattr(self._detector, "close", None)
+        if close is not None:  # the YOLO-World process
+            await asyncio.to_thread(close)
+
+    @property
+    def paused(self) -> bool:
+        return self._pauses > 0
+
+    def pause(self) -> None:
+        """A question is being answered: no detection until `resume` (calls are counted)."""
+        self._pauses += 1
+        self._resumed.clear()
+
+    def resume(self) -> None:
+        self._pauses = max(0, self._pauses - 1)
+        if not self._pauses:
+            self._resumed.set()
 
     def submit(self, job: WorldJob) -> None:
         """Queue of one: the newest keyframe replaces a waiting one."""
@@ -119,6 +144,7 @@ class WorldQueue:
         while True:
             await self._wake.wait()
             self._wake.clear()
+            await self._resumed.wait()  # paused while a question is answered
             job, self._waiting = self._waiting, None
             if job is None:
                 continue
@@ -172,6 +198,9 @@ class WorldQueue:
         return found
 
     def _detect(self, jpeg: bytes) -> tuple[list[Detection], tuple[int, int]]:
+        detect_jpeg = getattr(self._detector, "detect_jpeg", None)
+        if detect_jpeg is not None:  # the one-thread process decodes the JPEG itself
+            return detect_jpeg(jpeg)
         image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError("stored JPEG cannot be decoded")

@@ -278,6 +278,9 @@ class Settings(BaseSettings):
     world_detection_enabled: bool = False
     world_model: str = "yolov8s-worldv2-seesay.pt"  # models/make_world_model.py
     world_min_confidence: float = Field(default=0.2, gt=0, lt=1)
+    # In its own process limited to one thread (processing/world_process.py); false = in the
+    # server process (measured too slow for the live view, Nov 30).
+    world_separate_process: bool = True
     world_imgsz: int = Field(default=640, ge=320, le=1280)
     world_warn_classes: list[str] = ["door", "stairs", "pole"]  # paper and sign: search only
     world_warning_max_age_s: float = Field(default=2.0, gt=0)  # older keyframes do not warn

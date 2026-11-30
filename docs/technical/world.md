@@ -61,12 +61,21 @@ MobileCLIP text encoder once).
 
 `python -m scripts.publish_stills --seconds 60 --fps 2 --images tests/fixtures/world`
 
-| | Before (0.12.0) | In-process YOLO-World (0.13.0) |
-|---|---|---|
-| live blur median / p95 | 327 / **592 ms** | 723 / **1572 ms** (+166 %) |
-| dashboard viewer | 1.97 fps | 1.18 fps |
-| backend CPU (all cores) | 47.5 % | 46.8 % |
-| YOLO-World worker busy | — | 632 ms per second (739 ms per keyframe) |
+| | Before (0.12.0) | In the server process | Own process, 1 thread |
+|---|---|---|---|
+| live blur median / p95 | 327 / **592 ms** | 723 / **1572 ms** (+166 %) | 709 / **2242 ms** (+279 %) |
+| dashboard viewer | 1.97 fps | 1.18 fps | 1.08 fps |
+| backend CPU (server process, all cores) | 47.5 % | 46.8 % | 24.2 % (+ the child) |
+| YOLO-World per keyframe (median) | — | 739 ms | 890 ms |
+| OCR enrichment worker busy | 130 % | 148 % | 153 % |
 
-In the server process YOLO-World shares the 2 torch threads (`PROCESSING_THREADS`) with the
-live filter's YOLO: far over the +30 % limit, hence off by default.
+- **In the server process** YOLO-World shared the 2 torch threads (`PROCESSING_THREADS`) with
+  the live filter's YOLO.
+- **In its own process** (`WORLD_SEPARATE_PROCESS=true`, the default; `OMP/MKL/OPENBLAS = 1`,
+  `torch.set_num_threads(1)` set again after Ultralytics loads — it resets them — and checked:
+  the child reports 1 thread) it was worse. This office PC has **4 physical cores** (8
+  logical): "47 % of all cores" was already about 3.8 logical cores, OCR alone keeps 1.5 busy,
+  and a ninth busy thread shares a physical core with the live filter. There was no idle core
+  to use. The worker is also paused while a question is answered (like OCR).
+- Both runs are far over the +30 % limit, so **`WORLD_DETECTION_ENABLED=false`** stays the
+  default. To try: the GPU laptop (`DEVICE=cuda`), or YOLO-World only while OCR is idle.

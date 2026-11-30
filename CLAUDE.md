@@ -647,5 +647,6 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   Arabic questions and 5 searches (`eval/results/*-arabic.md`); not yet on the iPhone
   (`mobile/README.md`, section N). OCR does not read Arabic script.
 - **Built, measured on the PC (0.13.0, branch, off by default):** YOLO-World on keyframes —
-  doors and stairs found on Commons photos, glass doors and paper not; in the server process
-  live blur p95 592 → 1572 ms, so `WORLD_DETECTION_ENABLED=false` (`docs/technical/world.md`).
+  doors and stairs found on Commons photos, glass doors and paper not; live blur p95 592 ms →
+  1572 ms in the server process and 2242 ms in its own one-thread process (4 physical cores,
+  no idle one), so `WORLD_DETECTION_ENABLED=false` (`docs/technical/world.md`).

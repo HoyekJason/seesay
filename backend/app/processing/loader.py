@@ -229,6 +229,15 @@ def load_world_detector(settings: Settings):  # -> tuple[WorldDetector | None, s
     if not settings.world_detection_enabled:
         return None, "disabled (WORLD_DETECTION_ENABLED=false)"
     try:
+        if settings.world_separate_process:
+            from app.processing.world_process import WorldProcess
+
+            # one thread, in its own process; warmed up there
+            return WorldProcess(
+                weights_path(settings, settings.world_model),
+                settings.world_min_confidence,
+                settings.world_imgsz,
+            ), None
         from app.processing.world import WorldDetector
 
         detector = WorldDetector(

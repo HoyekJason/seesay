@@ -61,6 +61,21 @@ from app.workers.world import WorldQueue
 logger = logging.getLogger(__name__)
 
 
+class Pausers:
+    """Pause several background workers together while a question is answered."""
+
+    def __init__(self, *workers) -> None:
+        self._workers = [w for w in workers if w is not None]
+
+    def pause(self) -> None:
+        for worker in self._workers:
+            worker.pause()
+
+    def resume(self) -> None:
+        for worker in self._workers:
+            worker.resume()
+
+
 async def _load_keeper(state) -> None:
     """The enrolled keeper (0.10.0) into the gate. If the database cannot be read the gate
     stays empty: everyone is blurred, which is the safe side."""
@@ -192,7 +207,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.quota,
             state.bus,
             state.transcriber,
-            state.enrichment,  # OCR is paused while a question is answered
+            # OCR and (0.13.0) YOLO-World are paused while a question is answered
+            Pausers(state.enrichment, state.world),
             state.tts,  # ElevenLabs voice (0.9.1), None without a key
             state.keeper,  # the keeper's name as text when recognised (0.10.0)
         )

@@ -9,7 +9,9 @@
   Own worker, queue of one, on the stored blurred JPEG; labels in `detected_objects` with
   `source = 'world'` (migration `0010`), found by text search; door / stairs / pole warn with
   Part 1's rules, marked `source: keyframe` with the keyframe's age, not sent above 2 s.
-- Measured: in the server process live blur p95 went from 592 to 1572 ms — hence off.
+- Measured: in the server process live blur p95 went from 592 to 1572 ms; in its own
+  one-thread process (`WORLD_SEPARATE_PROCESS`, default, paused while a question is answered)
+  2242 ms — the office PC has 4 physical cores and no idle one. Hence off by default.
 - Known limits: glass doors and paper are not detected on the test photos; YOLOE-11s is the next
   step (not tried, 600 MB text encoder).
 - test: worker, queue of one, warnings and ages, phrases, search; the real model on 8 Wikimedia

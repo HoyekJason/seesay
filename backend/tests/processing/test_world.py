@@ -226,7 +226,10 @@ def world():
         pytest.skip(f"YOLO-World not available: {error}")
     if not FIXTURES.is_dir() or not any(FIXTURES.glob("*.jpg")):
         pytest.skip(f"no Commons photos in {FIXTURES}")
-    return detector
+    yield detector
+    close = getattr(detector, "close", None)
+    if close is not None:  # the one-thread process
+        close()
 
 
 def _labels(world, name: str) -> dict[str, float]:
@@ -257,3 +260,45 @@ def test_known_limit_paper_is_not_found_on_these_photos(world, name: str) -> Non
     """Documented limit (Nov 30): paper scores below 0.2 here. If this starts failing, the
     model got better: update docs/technical/world.md."""
     assert "paper" not in _labels(world, name)
+
+
+# ------------------------------------------------------------------ pause and process
+
+
+def test_the_worker_waits_while_a_question_is_answered() -> None:
+    q, sink, _ = queue([])
+
+    async def run():
+        q.start()
+        q.pause()
+        q.submit(job())
+        await asyncio.sleep(0.2)
+        before = len(sink.saved)  # nothing analysed while paused
+        q.resume()
+        await asyncio.sleep(0.3)
+        after = len(sink.saved)
+        await q.stop()
+        return before, after
+
+    before, after = asyncio.run(run())
+    assert before == 0 and after == 1
+
+
+def test_the_separate_process_uses_one_thread_and_finds_a_door() -> None:
+    """The real child process (spawned): one torch thread, same results as in-process."""
+    from app.processing.loader import weights_path
+    from app.processing.world_process import WorldProcess
+
+    settings = Settings(_env_file=None)
+    model = weights_path(settings, settings.world_model)
+    photo = FIXTURES / "door_near.jpg"
+    if not model.is_file() or not photo.is_file():
+        pytest.skip("YOLO-World model or Commons photos missing")
+    process = WorldProcess(model, settings.world_min_confidence, settings.world_imgsz)
+    try:
+        assert process.child_threads == 1
+        found, size = process.detect_jpeg(photo.read_bytes())
+        assert size[0] > 0 and any(d.label == "door" and d.confidence >= 0.2 for d in found)
+    finally:
+        process.close()
+    assert not process.alive

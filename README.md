@@ -126,7 +126,8 @@ a replacement for a cane or a guide dog. Details: `docs/technical/obstacles.md`.
 second, on its own worker: doors, stairs, poles, paper and signs are stored for search, and
 doors, stairs and poles warn like the other obstacles ("Door ahead.", "Stairs ahead."). Glass
 doors and paper are not detected on the test photos. Off by default because it slowed the live
-view (live blur p95 592 → 1572 ms) when run inside the server; see
+view on the office PC (live blur p95 592 → 1572 ms inside the server, 2242 ms in its own
+one-thread process: 4 physical cores, none idle); see
 `docs/technical/world.md`. The dashboard's status panel shows whether it is on.
 
 ## Privacy
