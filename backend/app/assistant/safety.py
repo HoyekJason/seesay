@@ -61,9 +61,7 @@ _AR_NO_DANGER = r"(?:و|ف)?(?:بلا|دون|بدون|بغير|لا)\s+(?:أي\s
 _LB_NO = r"(?:و|ف)?(?:ما\s*في|مافيه?|ما\s*فيه)\s+"
 _LB_NO_DANGER = _LB_NO + r"(?:أي\s+|اي\s+|شي\s+|ولا\s+)?(?:خطر|خطورة)\w*"
 _LB_NOTHING_TO_FEAR = _LB_NO + r"شي\s+(?:ب)?ي?خو+ف\w*"
-_LB_YOU_CAN_CROSS = (
-    r"(?:فيك|فيكي|فيكن|فيكم|فيكو|بتقدر|بتقدري)\s+(?:هلق\s+)?ت(?:قطع|مرق|عبر|مشي)\w*"
-)
+_LB_YOU_CAN_CROSS = r"(?:فيك|فيكي|فيكن|فيكم|فيكو|بتقدر|بتقدري)\s+(?:هلق\s+)?ت(?:قطع|مرق|عبر|مشي)\w*"
 _LB_CLEAR_WAY = r"سالك(?:ة)?"
 _LB_DONT_FEAR = r"(?:ما|لا)\s+(?:تخاف|تخافي|تخافو|تخف)"
 # Arabic short vowels, other marks and the tatweel: removed before matching (0.12.0)
