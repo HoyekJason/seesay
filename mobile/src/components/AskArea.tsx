@@ -28,6 +28,7 @@ import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useSta
 import { AccessibilityInfo, Linking, Pressable, Text, View } from 'react-native'
 import { BigButton } from './BigButton'
 import { playAnswerAudio, type AnswerPlayback } from '../lib/answerAudio'
+import { prepareRecording } from '../lib/recording'
 import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
 import type { Settings } from '../lib/settings'
@@ -313,11 +314,25 @@ export function AskArea({
       if (!permission.granted) return fail(message('noMic', words))
       // VoiceOver first, so its voice is not recorded or taken for speech.
       if (screenReader) await announceAndWait(message('listening', words))
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true })
+      // Release whatever may still hold the audio session, allow recording, prepare (one
+      // retry after resetting the audio mode) — lib/recording.ts, 0.13.3.
+      await prepareRecording({
+        stopPlayback: () => {
+          playback.current?.stop()
+          playback.current = null
+        },
+        stopSpeech: () => Speech.stop(),
+        isRecording: () => recorder.isRecording,
+        stopRecorder: () => recorder.stop(),
+        setRecordingMode: (on) => setAudioModeAsync({ allowsRecording: on, playsInSilentMode: true }),
+        prepare: () => recorder.prepareToRecordAsync(),
+        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      })
       cue('listen') // rising tone; the detector ignores its first 300 ms
-      await recorder.prepareToRecordAsync()
       recorder.record()
     } catch (err) {
+      // Back to playback, so later sounds do not stay on the recording (earpiece) route.
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
       return fail(`${message('failed', words)} ${err instanceof Error ? err.message : ''}`.trim())
     } finally {
       startingRef.current = false

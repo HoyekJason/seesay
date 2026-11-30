@@ -16,6 +16,10 @@
   area's own refs at that moment (`isBusy()`), not from the last render, which lagged; a
   question that starts stops any warning at once (speech cut, cue sounds silenced), so a
   warning can no longer cut an answer off.
+- fix(mobile): "prepareToRecordAsync has failed" — before preparing the recorder the app now
+  releases the answer's player, waits for the phone's speech to stop and stops a recorder left
+  recording, then allows recording; a failed prepare resets the audio mode and retries once
+  (`lib/recording.ts`); a final failure switches the audio mode back to playback.
 
 ## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
 
