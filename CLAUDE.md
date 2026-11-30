@@ -577,7 +577,7 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.13.2 (Lebanese Arabic style; 0.13.1: Arabic OCR, off by default; 0.13.0: doors /
+Version 0.13.3 (fixes from the iPhone test; 0.13.2: Lebanese Arabic style; 0.13.1: Arabic OCR, off by default; 0.13.0: doors /
 stairs / paper with YOLO-World, off by default; 0.12.0: Arabic;
 0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Describe the World",
     "slug": "describe-the-world",
-    "version": "0.13.2",
+    "version": "0.13.3",
     "platforms": ["ios", "android"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",

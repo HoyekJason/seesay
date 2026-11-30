@@ -37,6 +37,12 @@ office scene photos.
 | paper (letter, card) | — / 0.17 | **no** |
 | office glass doors (3 photos) | ≤ 0.06 | **no** |
 
+**Keyframe age (iPhone test, Dec 1):** on the office PC a keyframe is 2.5-3.5 s old when
+YOLO-World has finished with it (storage pipeline ~1.4 s + detection ~1.2 s + up to 1 s until
+the next sample), so most door / stairs warnings are dropped by `WORLD_WARNING_MAX_AGE_S=2`
+(logged: "keyframe warning door dropped: 3.4 s old"); the dashboard still shows the keyframe's
+labels (`frame.world`). Raising the limit, or a faster machine, lets them through.
+
 **Known limits:** glass doors are not detected (Gemini answers about them when asked); paper is
 not found on these photos; open and closed doors are not told apart (Gemini does that). The next
 step to try is **YOLOE-11s** (27.8 MB; not tried — setting its vocabulary needs its 600 MB

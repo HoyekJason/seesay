@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
+
+- fix(mobile): obstacle warnings — the phrase was often lost after the beep. Now one warning at a
+  time (`lib/warningSpeaker.ts`): playback audio mode first (after a failed recording iOS could
+  keep the recording route, i.e. the quiet earpiece), the beep, the beep allowed to END (they
+  used to start together), then the phrase — queued for VoiceOver
+  (`announceForAccessibilityWithOptions`, a plain announcement is dropped while VoiceOver
+  talks) or the phone's voice. Door / stairs / pole have their phrases in en / fr / ar / ar-lb
+  (tested). Found on the server: most keyframe warnings were never sent on the office PC — the
+  keyframe was 2.5-3.5 s old when YOLO-World finished (pipeline 1.4 s + detection 1.2 s), over
+  `WORLD_WARNING_MAX_AGE_S=2`; the dashboard showed the keyframe's `door` label, not a warning.
+
 ## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
 
 - feat: "Arabic style" setting, Standard (default) or Lebanese, on the phone (Settings →

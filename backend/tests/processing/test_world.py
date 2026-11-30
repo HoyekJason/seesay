@@ -303,3 +303,15 @@ def test_the_separate_process_uses_one_thread_and_finds_a_door() -> None:
     finally:
         process.close()
     assert not process.alive
+
+
+@pytest.mark.parametrize("label", ["door", "stairs", "pole"])
+def test_keyframe_labels_have_phrases_in_every_wording(label: str) -> None:
+    """iPhone test (Dec 1): door / stairs were never spoken — they do have their phrases."""
+    for reason in ("close", "approaching"):
+        texts = phrases(label, reason)
+        assert set(texts) == {"en", "fr", "ar", "ar-lb"}
+        assert all(text and label not in ("", None) for text in texts.values())
+    assert phrases("door", "close")["en"] == "Door ahead."
+    assert phrases("stairs", "close")["fr"] == "Un escalier devant vous."
+    assert phrases("pole", "close")["ar-lb"] == "عمود قدامك."

@@ -12,6 +12,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
 import { useFocusEffect, useRouter } from 'expo-router'
+import { setAudioModeAsync } from 'expo-audio'
 import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Text, View } from 'react-native'
@@ -20,6 +21,7 @@ import { AskArea, type AskAreaHandle } from '../components/AskArea'
 import { BigButton } from '../components/BigButton'
 import { announce, cue, playSound } from '../lib/cues'
 import { warningToSay, type ObstacleWarning } from '../lib/obstacles'
+import { WarningSpeaker } from '../lib/warningSpeaker'
 import { setLiveStats } from '../lib/liveStats'
 import { applyChanges, reportOf } from '../lib/remoteSettings'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
@@ -178,24 +180,44 @@ export default function MainScreen() {
    * while a question is asked or answered or during an SOS; then it is simply dropped (it is
    * about now, so it is not worth saying late).
    */
-  const onObstacle = useCallback((warning: ObstacleWarning) => {
-    const current = settingsRef.current
-    const lang = appLanguage(current.questionLanguage)
-    const text = warningToSay(warning, {
-      enabled: current.obstacleWarnings,
-      busy: busy.current || askRef.current?.sosActive() === true,
-      language: wording(lang, current.arabicStyle), // Lebanese phrases with that style
-    })
-    if (!text) return
-    playSound('obstacle')
-    void AccessibilityInfo.isScreenReaderEnabled()
-      .then((screenReader) => {
-        if (busy.current) return // a question started meanwhile
-        if (screenReader) announce(text)
-        else Speech.speak(text, { language: speechLanguage(lang), rate: current.speechRate, volume: current.speechVolume })
+  const warningBusy = useCallback(() => busy.current || askRef.current?.sosActive() === true, [])
+  // One warning at a time; the beep ends before the phrase starts (lib/warningSpeaker.ts).
+  const warnings = useRef(
+    new WarningSpeaker({
+      isBusy: warningBusy,
+      setPlaybackMode: () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined),
+      playBeep: () => playSound('obstacle'),
+      screenReader: () => AccessibilityInfo.isScreenReaderEnabled().catch(() => false),
+      announceQueued: (text) => AccessibilityInfo.announceForAccessibilityWithOptions(text, { queue: true }),
+      speak: (text, done) => {
+        const { questionLanguage, speechRate, speechVolume } = settingsRef.current
+        Speech.speak(text, {
+          language: speechLanguage(appLanguage(questionLanguage)),
+          rate: speechRate,
+          volume: speechVolume,
+          onDone: done,
+          onStopped: done,
+          onError: done,
+        })
+      },
+      stopSpeech: () => void Speech.stop(),
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    }),
+  ).current
+
+  const onObstacle = useCallback(
+    (warning: ObstacleWarning) => {
+      const current = settingsRef.current
+      const lang = appLanguage(current.questionLanguage)
+      const text = warningToSay(warning, {
+        enabled: current.obstacleWarnings,
+        busy: warningBusy(),
+        language: wording(lang, current.arabicStyle), // Lebanese phrases with that style
       })
-      .catch(() => announce(text))
-  }, [])
+      if (text) void warnings.say(text)
+    },
+    [warningBusy, warnings],
+  )
 
   /** The dashboard changed settings: apply at once, save, confirm with the values now used. */
   const onSettingsChange = useCallback((id: string, changes: Record<string, unknown>) => {
