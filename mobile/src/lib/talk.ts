@@ -119,13 +119,40 @@ const WORDS = {
   },
 } as const
 
-export function talkLook(phase: TalkPhase, language: 'en' | 'fr'): TalkLook {
-  const [word, line, hint] = WORDS[language][phase]
+/** Arabic (0.12.0): what VoiceOver reads only — the words on screen stay in English. */
+const SPOKEN_AR: Record<TalkPhase, readonly [string, string, string]> = {
+  ready: ['جاهز', 'المس لطرح سؤال', 'يبدأ الاستماع'],
+  listening: ['أستمع', 'تكلّم، ثم توقّف أو المس للإرسال', 'يرسل سؤالك الآن'],
+  thinking: ['أفكر', 'الجواب في الطريق', 'لا يحدث شيء أثناء تحضير الجواب'],
+  speaking: ['أتكلم', 'المس للإيقاف', 'يوقف الجواب'],
+  problem: ['مشكلة', 'المس للمحاولة مرة أخرى', 'يبدأ الاستماع من جديد'],
+}
+
+/** The VoiceOver hint of the Ask area in the app's language. */
+export function talkHint(phase: TalkPhase, language: 'en' | 'fr' | 'ar'): string {
+  return language === 'ar' ? SPOKEN_AR[phase][2] : talkLook(phase, language).hint
+}
+
+const ARABIC_LETTER = /[\u0600-\u06FF]/g
+const LATIN_LETTER = /[A-Za-zÀ-ÿ]/g
+
+/** 'rtl' for text that is mostly Arabic (an Arabic answer on screen), else 'ltr'. */
+export function textDirection(text: string): 'rtl' | 'ltr' {
+  const arabic = text.match(ARABIC_LETTER)?.length ?? 0
+  const latin = text.match(LATIN_LETTER)?.length ?? 0
+  return arabic > 0 && arabic >= latin ? 'rtl' : 'ltr'
+}
+
+export function talkLook(phase: TalkPhase, language: 'en' | 'fr' | 'ar'): TalkLook {
+  const [word, line, hint] = WORDS[language === 'fr' ? 'fr' : 'en'][phase]
   return { color: COLORS[phase], icon: ICONS[phase], word, line, hint }
 }
 
 /** The full spoken label of the Ask area: the state word, then the detail when there is one. */
-export function talkLabel(state: TalkState, language: 'en' | 'fr'): string {
-  const look = talkLook(state.phase, language)
-  return state.detail ? `${look.word}. ${state.detail}` : `${look.word}. ${look.line}`
+export function talkLabel(state: TalkState, language: 'en' | 'fr' | 'ar'): string {
+  const [word, line] = language === 'ar' ? SPOKEN_AR[state.phase] : (() => {
+    const look = talkLook(state.phase, language)
+    return [look.word, look.line] as const
+  })()
+  return state.detail ? `${word}. ${state.detail}` : `${word}. ${line}`
 }

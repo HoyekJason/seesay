@@ -43,25 +43,43 @@ class MockProvider:
         texts = [t.text for t in best.texts]
         labels = list(best.labels)
         uncertain = context.weak_evidence or not (texts or labels)
-        fr = language == "fr"
+        fr, ar = language == "fr", language == "ar"
         when = "" if best.kind == "live" else f" ({age_text(best.age_s, language)})"
         if texts:
             said = ", ".join(f'"{t}"' for t in texts[:3])
-            body = f"Le texte lu est {said}{when}." if fr else f"The text reads {said}{when}."
+            body = (
+                f"النص المكتوب هو {said}{when}."
+                if ar
+                else f"Le texte lu est {said}{when}."
+                if fr
+                else f"The text reads {said}{when}."
+            )
         elif labels:
             seen = ", ".join(labels[:3])
-            body = f"Je vois : {seen}{when}." if fr else f"I can see: {seen}{when}."
+            body = (
+                f"أرى: {seen}{when}."
+                if ar
+                else f"Je vois : {seen}{when}."
+                if fr
+                else f"I can see: {seen}{when}."
+            )
         else:
             body = (
-                f"Je ne distingue rien de précis{when}."
+                f"لا أستطيع تمييز شيء محدد{when}."
+                if ar
+                else f"Je ne distingue rien de précis{when}."
                 if fr
                 else f"I can't make out anything specific{when}."
             )
-        prefix = f"{NOT_SURE['fr' if fr else 'en']}. " if uncertain else ""
+        prefix = f"{NOT_SURE.get(language, NOT_SURE['en'])}. " if uncertain else ""
         # The keeper's name, given as text by the server (0.10.0), comes first.
         keeper = next((f.keeper for f in frames if f.keeper), None)
         if keeper:
             prefix = (
-                f"{keeper} est devant vous. " if fr else f"{keeper} is in front of you. "
+                f"{keeper} أمامك. "
+                if ar
+                else f"{keeper} est devant vous. "
+                if fr
+                else f"{keeper} is in front of you. "
             ) + prefix
         return Answer(prefix + body, uncertain, self.name, self.model)

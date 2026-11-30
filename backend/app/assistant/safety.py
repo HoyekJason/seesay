@@ -8,7 +8,9 @@ Rewritten (any sentence that contains one of these is removed):
 - English: safe, safer, safest, safely, safety
 - French: sûr / sûre / sûrs / sûres, sûreté, sans danger, sans risque(s), en sécurité,
   en toute sécurité, sécuritaire(s), sécurisé(e)(s)
-- Arabic: آمن and its forms (آمنة, آمنًا, الآمن, ...), أمان / بأمان / الأمان
+- Arabic: آمن and its forms (آمنة, آمنًا, الآمن, ...), أمان / بأمان / الأمان, مأمون, and
+  (0.12.0) the equivalents of "sans danger": بلا خطر, دون خطر, بدون خطر, لا خطر. Arabic short
+  vowels and the tatweel are removed before matching, so a vowelled "آمِنٌ" is caught too.
 
 Allowed (masked before the check):
 - uncertainty: "not sure", "pas sûr(e)", "je ne suis pas sûr";
@@ -30,6 +32,7 @@ FALLBACK = {
     "en": "I can only describe what the camera sees; please rely on your cane or guide dog.",
     "fr": "Je peux seulement décrire ce que voit la caméra ; fiez-vous à votre canne ou à "
     "votre chien guide.",
+    "ar": "أستطيع فقط وصف ما تراه الكاميرا؛ اعتمد على عصاك أو كلبك المرشد.",
 }
 
 _FLAGS = re.IGNORECASE | re.UNICODE
@@ -45,12 +48,17 @@ _FR_BLOCKED = (
     r"(?:sûr(?:e|s|es)?|sûreté|sans\s+danger|sans\s+risques?|en\s+(?:toute\s+)?sécurité"
     r"|sécuritaires?|sécurisée?s?)"
 )
-_AR_BLOCKED = r"(?:و|ف|ب|ال|لل)?(?:آمن|أمان|الأمان)\w*"
+_AR_BLOCKED = r"(?:و|ف|ب|ال|لل)?(?:آمن|أمان|الأمان|مأمون)\w*"
+# "without danger" / "no danger" (0.12.0): the Arabic form of "sans danger"
+_AR_NO_DANGER = r"(?:و|ف)?(?:بلا|دون|بدون|بغير|لا)\s+(?:أي\s+)?(?:خطر|خطورة|مخاطر)\w*"
+# Arabic short vowels, other marks and the tatweel: removed before matching (0.12.0)
+_AR_MARKS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
 
 BLOCKED = [
     re.compile(_W + r"safe(?:ly|r|st|ty)?" + _E, _FLAGS),
     re.compile(_W + _FR_BLOCKED + _E, _FLAGS),
     re.compile(_W + _AR_BLOCKED, _FLAGS),
+    re.compile(_W + _AR_NO_DANGER, _FLAGS),
 ]
 
 ALLOWED = [
@@ -91,7 +99,7 @@ def _mask_allowed(sentence: str) -> str:
 
 def claims_safety(text: str) -> bool:
     """True when the text contains a blocked word outside an allowed phrase."""
-    masked = _mask_allowed(unicodedata.normalize("NFKC", text))
+    masked = _mask_allowed(_AR_MARKS.sub("", unicodedata.normalize("NFKC", text)))
     return any(pattern.search(masked) for pattern in BLOCKED)
 
 

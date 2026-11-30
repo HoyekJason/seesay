@@ -95,8 +95,13 @@ export function sosMessage(
   result: SosResult,
   keeperName: string,
   hasNumber: boolean,
-  language: 'en' | 'fr',
+  language: 'en' | 'fr' | 'ar',
 ): string {
+  if (language === 'ar') {
+    const whoAr = keeperName.trim() || 'جهة الاتصال'
+    const sentAr = result.sent ? 'أُرسل تنبيه الطوارئ.' : 'تعذّر إرسال تنبيه الطوارئ.'
+    return hasNumber ? `${sentAr} المس زر الاتصال للاتصال بـ ${whoAr}.` : `${sentAr} لا يوجد رقم طوارئ في الإعدادات.`
+  }
   const who = keeperName.trim() || (language === 'fr' ? 'votre contact' : 'your contact')
   if (language === 'fr') {
     const sent = result.sent ? 'Alerte SOS envoyée.' : "L'alerte SOS n'a pas pu être envoyée."

@@ -36,7 +36,7 @@ class PhoneSettingsChanges(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    questionLanguage: Literal["auto", "en", "fr"] | None = None
+    questionLanguage: Literal["auto", "en", "fr", "ar"] | None = None
     pictureSize: str | None = Field(default=None, max_length=32)
     quality: float | None = Field(default=None, ge=0.1, le=1.0)
     silenceMs: Literal[1000, 1500, 2000, 3000] | None = None

@@ -9,6 +9,11 @@ tout à l'heure, avant, précédent, que j'ai passé.
 "I didn't hear", "what did you say", "répète", "redis", "je n'ai pas entendu". The last answer
 is said again word for word, without a model call. "past" is checked first, so "repeat what
 was written earlier" is a question about the past, not a repeat.
+
+Arabic (0.12.0), Modern Standard Arabic and common Lebanese forms, matched after
+`normalise` (no short vowels, one alef form, ى → ي), with an optional و / ف in front:
+- past: سابقا, في وقت سابق, من قبل, قبل قليل, منذ قليل, قبل شوي, من شوي, مررت, مرقت, السابق;
+- repeat: أعد, كرر, عيدها, لم أسمع, ما سمعت, ماذا قلت, شو قلت, مرة أخرى.
 """
 
 import re
@@ -34,9 +39,32 @@ PAST_KEYWORDS: tuple[str, ...] = (
     "before",
     "avant",
 )
+# Arabic (0.12.0): written in the normalised form (see `normalise`).
+PAST_KEYWORDS_AR: tuple[str, ...] = (
+    "في وقت سابق",
+    "قبل قليل",
+    "منذ قليل",
+    "قبل شوي",
+    "من شوي",
+    "من قبل",
+    "اللي مرقت",
+    "الذي مررت",
+    "التي مررت",
+    "مررت",
+    "مرقت",
+    "سابقا",
+    "السابقه",
+    "السابقة",
+    "السابق",
+    "قبل",
+)
+_AR_PREFIX = r"(?:و|ف)?"
 _PAST = [
     (keyword, re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?![\w'])"))
     for keyword in PAST_KEYWORDS
+] + [
+    (keyword, re.compile(r"(?<!\w)" + _AR_PREFIX + re.escape(keyword) + r"(?!\w)"))
+    for keyword in PAST_KEYWORDS_AR
 ]
 
 
@@ -67,9 +95,28 @@ REPEAT_KEYWORDS: tuple[str, ...] = (
     "one more time",
     "encore une fois",
 )
+REPEAT_KEYWORDS_AR: tuple[str, ...] = (
+    "لم اسمع",
+    "ما سمعت",
+    "ما سمعتك",
+    "ماذا قلت",
+    "شو قلت",
+    "مرة اخري",
+    "مرة ثانية",
+    "مره ثانيه",
+    "اعد",
+    "اعيد",
+    "اعيدي",
+    "كرر",
+    "كرري",
+    "عيدها",  # bare "عيد" / "عيدي" left out: in MSA they also mean "holiday" (signs)
+)
 _REPEAT = [
     (keyword, re.compile(r"(?<!\w)" + re.escape(keyword) + r"(?![\w'])"))
     for keyword in REPEAT_KEYWORDS
+] + [
+    (keyword, re.compile(r"(?<!\w)" + _AR_PREFIX + re.escape(keyword) + r"(?!\w)"))
+    for keyword in REPEAT_KEYWORDS_AR
 ]
 
 

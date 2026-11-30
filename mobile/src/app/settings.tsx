@@ -44,6 +44,7 @@ const LANGUAGES: [QuestionLanguage, string][] = [
   ['auto', 'Detect'],
   ['en', 'English'],
   ['fr', 'Français'],
+  ['ar', 'العربية'],
 ]
 const MIC_LABELS: Record<MicLevel, [string, string]> = {
   quiet: ['Quiet place', 'Soft speech counts. For a quiet room.'],

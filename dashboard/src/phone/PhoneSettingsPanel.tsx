@@ -129,8 +129,8 @@ export function PhoneSettingsPanel({ events }: { events: EventStream }) {
         <Choice
           label="Language"
           value={s.questionLanguage}
-          options={['auto', 'en', 'fr'] as const}
-          format={(v) => ({ auto: 'Detect', en: 'English', fr: 'Français' })[v]}
+          options={['auto', 'en', 'fr', 'ar'] as const}
+          format={(v) => ({ auto: 'Detect', en: 'English', fr: 'Français', ar: 'العربية' })[v]}
           onChange={(questionLanguage) => void change({ questionLanguage })}
           disabled={disabled}
         />

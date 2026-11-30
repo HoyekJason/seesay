@@ -32,10 +32,10 @@ button.**
 - Audio: .m4a/AAC from expo-audio (or anything PyAV reads), decoded **in memory** and dropped
   after transcription — never written. Max `QUESTION_MAX_AUDIO_BYTES` (2 MB, 413 above) and
   `QUESTION_MAX_AUDIO_S` (30 s, 422 above).
-- **Language:** if the app sends `lang` (the user chose English or French), it is given to
-  Whisper. Otherwise Whisper detects it; if it detects a language other than English or French,
-  the more likely of the two is chosen and the audio is transcribed again in it. The language
-  used (given or detected) chooses the answer's language.
+- **Language:** if the app sends `lang` (the user chose English, French or Arabic), it is
+  given to Whisper. Otherwise Whisper detects it among the three (the most likely of them);
+  the language used (given or detected) chooses the answer's language. Arabic is transcribed
+  by its own model (0.12.0, below).
 - **Hints (0.8.1):** a few typical questions are given to Whisper as context before the audio
   (faster-whisper `hotwords`; `STT_HINTS_EN`, `STT_HINTS_FR`; empty = none), only in the
   question's language. When the language is not given it is detected first
@@ -58,6 +58,40 @@ button.**
   transcription ms. Never the audio.
 - One transcription at a time (lock); it runs in a worker thread, never on the event loop.
   Loaded once at startup (`models_loaded.whisper`); without a model, voice questions get 503.
+
+## Arabic (0.12.0)
+
+- **Speech to text, Arabic only:** `oddadmix/whisper-small-arabic-dialectal` (Apache-2.0,
+  huggingface.co, pinned revision `2c7d170`). It is OpenAI's whisper-small **fine-tuned** on
+  Arabic speech, dialects included (Lebanese among them) — an example of **transfer learning**:
+  a model trained on 680 000 hours of many languages is adapted to one language family with
+  far less data, keeping what it learned about speech in general. Converted to CTranslate2
+  int8 (`whisper-small-arabic-dialectal-ct2`, 248 MB; the 967 MB original was deleted) with
+  `download_models.py --arabic`. Folder: `WHISPER_ARABIC_MODEL`; without it Arabic falls back
+  to the main model with `language="ar"`. English and French stay on base.
+- **Routing:** the app's language (Settings → Language → العربية) is given to Whisper; in
+  Detect mode the base model detects among English, French and Arabic, and Arabic audio is
+  then transcribed by the Arabic model. `questions.stt.model` says which model wrote it.
+- **Measured (Nov 30, office PC, CPU):** 7 synthetic clips made with ElevenLabs (5 in Modern
+  Standard Arabic, 2 in Lebanese). Word error rate 0.36 with the dialectal model, 0.66 with
+  base and `language="ar"`; all 7 detected as Arabic in Detect mode; time median 2.5 s
+  (language given) and 3.1 s (detected), against 0.8 s / 1.5 s for base. The word error
+  rate counts spelling variants as errors: "عالباب" heard as "على الباب" (same words) is two
+  errors. Synthetic voices are a best case; real Lebanese speech is not measured.
+- **Answers:** in Modern Standard Arabic, even for a question asked in a dialect (prompt). The
+  fixed sentences ("I'm not sure", "I didn't catch that", ...) and the safety filter's
+  fallback have Arabic versions. The safety filter removes Arabic short vowels before
+  matching, and also blocks بلا / دون / بدون / لا خطر ("without danger") and مأمون.
+- **Voice:** ElevenLabs Flash v2.5 speaks Arabic (`language_code = ar`). The phone's own voice
+  (fallback) uses `ar-SA` — to be checked on the iPhone (it needs an Arabic voice installed:
+  Settings → Accessibility → Spoken Content → Voices → Arabic).
+- **Search:** unchanged — the multilingual CLIP text encoder already maps Arabic queries into
+  the image space. It was trained by **knowledge distillation**: a multilingual student model
+  learned to give the same vectors as the English CLIP teacher for translated sentences, so
+  an Arabic query lands next to the English one (and the images) without any Arabic image
+  data.
+- **Not covered:** OCR does not read Arabic script (EasyOCR's Latin model); Arabic signs are
+  only described by Gemini from the picture.
 
 ## API
 

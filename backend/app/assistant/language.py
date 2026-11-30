@@ -1,15 +1,24 @@
-"""Question language: English or French (Arabic is out of scope for now).
+"""Question language: English, French or Arabic (0.12.0).
 
-A small word list is enough for spoken questions: French accents and common French words
-against common English words. A tie (or no known word) gives English. Voice questions later
-take Whisper's own language instead.
+Arabic is told by its script: a question with more Arabic letters than Latin letters is
+Arabic. Otherwise a small word list is enough for spoken questions: French accents and common
+French words against common English words. A tie (or no known word) gives English. Voice
+questions take Whisper's own language instead.
 """
 
 import re
 import unicodedata
 from typing import Literal
 
-Language = Literal["en", "fr"]
+Language = Literal["en", "fr", "ar"]
+LANGUAGES: tuple[Language, ...] = ("en", "fr", "ar")
+
+ARABIC_LETTER = re.compile(r"[\u0620-\u064A\u066E-\u06D3\u06FA-\u06FF]")
+LATIN_LETTER = re.compile(r"[a-zA-Zàâæçéèêëîïôœùûüÿ]")
+# Arabic short vowels and other marks (tashkeel), the tatweel, and the alef forms: removed or
+# unified so keyword matching does not depend on how the question was written or transcribed.
+_AR_MARKS = re.compile(r"[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]")
+_AR_ALEF = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ى": "ي"})  # noqa: RUF001 (Arabic letters)
 
 FRENCH_CHARS = re.compile(r"[àâæçéèêëîïôœùûüÿ]")
 WORD = re.compile(r"[a-zàâæçéèêëîïôœùûüÿ]+")
@@ -148,10 +157,18 @@ ENGLISH_WORDS = frozenset(
 
 def normalise(text: str) -> str:
     text = unicodedata.normalize("NFC", text).lower()
-    return text.replace("’", "'").replace("`", "'")  # noqa: RUF001 (curly apostrophe)
+    text = text.replace("’", "'").replace("`", "'")  # noqa: RUF001 (curly apostrophe)
+    return _AR_MARKS.sub("", text).translate(_AR_ALEF)
+
+
+def is_arabic(text: str) -> bool:
+    arabic = len(ARABIC_LETTER.findall(text))
+    return arabic > 0 and arabic >= len(LATIN_LETTER.findall(text))
 
 
 def detect_language(text: str) -> Language:
+    if is_arabic(text):
+        return "ar"
     text = normalise(text)
     words = WORD.findall(text.replace("'", " "))
     french = sum(word in FRENCH_WORDS for word in words) + 2 * len(FRENCH_CHARS.findall(text))

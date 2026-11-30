@@ -33,7 +33,16 @@ import type { ServerUrls } from '../lib/server'
 import type { Settings } from '../lib/settings'
 import { createSilenceDetector, MIC_LEVEL_DB, METER_EVERY_MS } from '../lib/silence'
 import { sendSos, SOS_LONG_PRESS_MS, sosMessage, startCountdown, telUrl, type Countdown } from '../lib/sos'
-import { INITIAL_TALK, talkLabel, talkLook, talkReducer, tapAction, type TalkPhase } from '../lib/talk'
+import {
+  INITIAL_TALK,
+  talkHint,
+  talkLabel,
+  talkLook,
+  talkReducer,
+  tapAction,
+  textDirection,
+  type TalkPhase,
+} from '../lib/talk'
 import { colors } from '../lib/theme'
 import {
   appLanguage,
@@ -342,7 +351,8 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     }
   }, [blocker, lang, startListening, stopAndSend])
 
-  const sosText = (fr: string, en: string) => (lang === 'fr' ? fr : en)
+  // Arabic (0.12.0) only for what is spoken or announced; screen labels stay English.
+  const sosText = (fr: string, en: string, ar: string = en) => (lang === 'fr' ? fr : lang === 'ar' ? ar : en)
 
   /** Long press: stop whatever is going on and start the 3-2-1 countdown. */
   const startSos = useCallback(async () => {
@@ -367,7 +377,11 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         setSos({ kind: 'countdown', left })
         const line =
           left === 3
-            ? sosText(`SOS dans ${left}. Touchez pour annuler.`, `SOS in ${left}. Tap to cancel.`)
+            ? sosText(
+                `SOS dans ${left}. Touchez pour annuler.`,
+                `SOS in ${left}. Tap to cancel.`,
+                `طوارئ خلال ${left}. المس للإلغاء.`,
+              )
             : String(left)
         void Speech.stop()
         speakText(line, { language: speechLanguage(lang) })
@@ -398,13 +412,13 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
   const cancelSos = useCallback(() => {
     endSos()
     void Speech.stop()
-    const text = sosText('SOS annulé.', 'SOS cancelled.')
+    const text = sosText('SOS annulé.', 'SOS cancelled.', 'أُلغي تنبيه الطوارئ.')
     announce(text)
     speakText(text, { language: speechLanguage(lang) })
   }, [endSos, lang, speakText]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const callKeeper = useCallback((url: string) => {
-    void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.')))
+    void Linking.openURL(url).catch(() => announce(sosText("L'appel n'a pas pu être lancé.", 'The call could not be started.', 'تعذّر بدء الاتصال.')))
   }, [lang]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useImperativeHandle(
@@ -480,9 +494,9 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={talkLabel(shown, lang)}
-      accessibilityHint={`${look.hint}. ${sosText('Appui long : SOS', 'Long press: SOS')}`}
+      accessibilityHint={`${talkHint(shown.phase, lang)}. ${sosText('Appui long : SOS', 'Long press: SOS', 'ضغطة طويلة: طوارئ')}`}
       accessibilityState={{ busy: shown.phase === 'thinking' }}
-      accessibilityActions={[{ name: 'sos', label: sosText('Envoyer un SOS', 'Send SOS') }]}
+      accessibilityActions={[{ name: 'sos', label: sosText('Envoyer un SOS', 'Send SOS', 'إرسال تنبيه طوارئ') }]}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === 'sos') void startSos()
       }}
@@ -504,7 +518,12 @@ export function AskArea({ ref, getUrls, getSessionId, settings, blocker, onPhase
         {look.word}
       </Text>
       {detail ? (
-        <Text className="text-lead font-semibold text-center text-onState" numberOfLines={8} adjustsFontSizeToFit>
+        <Text
+          className="text-lead font-semibold text-center text-onState"
+          numberOfLines={8}
+          adjustsFontSizeToFit
+          style={{ writingDirection: textDirection(detail) }}
+        >
           {detail}
         </Text>
       ) : null}

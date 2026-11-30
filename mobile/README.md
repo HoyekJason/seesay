@@ -163,6 +163,28 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## Arabic (iPhone, 0.12.0) — section N
+
+1. iPhone: Settings → Accessibility → Spoken Content → Voices → Arabic: download a voice
+   (e.g. Majed) — needed for the phone's own voice (the fallback).
+2. App: Settings → Language → العربية, Save. Stream.
+3. Tap and ask "ما الذي أمامي؟". Expected: Arabic tones/announcements ("أستمع إليك."), then an
+   answer in Modern Standard Arabic in the ElevenLabs voice; the answer text on screen reads
+   right to left.
+4. Ask in Lebanese: "شو مكتوب عالباب؟", and a past question: "شو كان مكتوب قبل شوي؟".
+   Expected: answered (the dashboard shows the transcript, the model
+   `whisper-small-arabic-dialectal-ct2` and `intent past` for the second one).
+5. Say "عيدها" or "ما سمعت". Expected: the last answer again, no Gemini call.
+6. Dashboard → Phone settings → Speak the answers off, then on; and stop the server's
+   ElevenLabs (remove the key) once: the phone's own Arabic voice must speak the answer.
+   Report whether it was heard, and in which voice.
+7. Language Detect: ask in Arabic. Expected: detected as Arabic (dashboard), answered in Arabic.
+8. VoiceOver on: the Ask area is read in Arabic ("جاهز. المس لطرح سؤال"); the SOS countdown
+   is spoken in Arabic.
+
+Report: what Whisper heard for each question (dashboard), whether the Arabic answers were
+correct and natural, and whether the iPhone's Arabic voice works as the fallback.
+
 ## Obstacle warnings (iPhone, 0.11.0) — section M
 
 1. Settings → Warnings → Obstacle warnings is on (default). Stream; open the dashboard.

@@ -1,6 +1,7 @@
 """Download the model weights the backend needs into models/weights/ (git-ignored).
 
     backend\\.venv\\Scripts\\python.exe models\\download_models.py
+    backend\\.venv\\Scripts\\python.exe models\\download_models.py --arabic   (0.12.0, below)
 
 Standard library only. Hosts: github.com (YuNet, YOLO, EasyOCR) and huggingface.co (CLIP,
 multilingual CLIP, faster-whisper).
@@ -180,5 +181,59 @@ def main() -> int:
     return 1 if failed else 0
 
 
+# Arabic speech-to-text (0.12.0): oddadmix/whisper-small-arabic-dialectal (Apache-2.0), a
+# fine-tune of whisper-small on Arabic dialects including Lebanese. Downloaded only with
+# --arabic (967 MB), pinned to the revision that was checked, converted to CTranslate2 int8
+# (about 250 MB) with the backend's ct2-transformers-converter, and the original deleted.
+ARABIC_REPO = "oddadmix/whisper-small-arabic-dialectal"
+ARABIC_REVISION = "2c7d1709280da5ebd70be4bf7e00cf6f1b904b9a"
+ARABIC_FILES = {
+    "config.json": 1000,
+    "generation_config.json": 1000,
+    "tokenizer.json": 3_000_000,
+    "tokenizer_config.json": 1000,
+    "processor_config.json": 100,
+    "model.safetensors": 966_995_080,  # exact size
+}
+ARABIC_TARGET = "whisper-small-arabic-dialectal-ct2"  # WHISPER_ARABIC_MODEL
+
+
+def arabic() -> int:
+    import os
+    import shutil
+    import subprocess
+
+    target = WEIGHTS_DIR / ARABIC_TARGET
+    if (target / "model.bin").is_file():
+        print(f"ok       {ARABIC_TARGET} (already converted)")
+        return 0
+    source = WEIGHTS_DIR / "hf-whisper-small-arabic-dialectal"  # deleted after the conversion
+    source.mkdir(parents=True, exist_ok=True)
+    base = f"https://huggingface.co/{ARABIC_REPO}/resolve/{ARABIC_REVISION}/"
+    for name, min_size in ARABIC_FILES.items():
+        path = source / name
+        if not (path.exists() and path.stat().st_size >= min_size):
+            print(f"download {name} <- {base}{name}")
+            fetch(base + name, path)
+        if path.stat().st_size < min_size:
+            print(f"FAILED   {name}: only {path.stat().st_size} bytes")
+            return 1
+    scripts = Path(__file__).resolve().parents[1] / "backend" / ".venv" / "Scripts"
+    converter = scripts / "ct2-transformers-converter.exe"
+    if not converter.is_file():
+        converter = Path(shutil.which("ct2-transformers-converter") or "ct2-transformers-converter")
+    print("convert  -> CTranslate2 int8")
+    subprocess.run(
+        [str(converter), "--model", str(source), "--output_dir", str(target),
+         "--quantization", "int8", "--copy_files", "tokenizer.json"],
+        check=True,
+        env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
+    )  # fmt: skip
+    shutil.rmtree(source)  # the 967 MB original is not needed any more
+    size = sum(p.stat().st_size for p in target.iterdir())
+    print(f"ok       {ARABIC_TARGET} ({size / 1e6:.1f} MB); original deleted")
+    return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(arabic() if "--arabic" in sys.argv[1:] else main())

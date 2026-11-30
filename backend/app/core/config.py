@@ -150,6 +150,11 @@ class Settings(BaseSettings):
     # models
     # base on the office CPU (0.65-1.3 s per question; small 2.5 s); small or larger on a GPU
     whisper_model: str = "base"
+    # Arabic questions only (0.12.0): a CTranslate2 folder under MODELS_DIR. Default: the
+    # dialectal fine-tune of whisper-small (oddadmix/whisper-small-arabic-dialectal, int8).
+    # "faster-whisper-small" is the fallback (stock small with language="ar"); empty = Arabic
+    # uses WHISPER_MODEL too. English and French always use WHISPER_MODEL.
+    whisper_arabic_model: str = "whisper-small-arabic-dialectal-ct2"
     device: Device = "cpu"
     yolo_model: str = "yolo11n.pt"
 

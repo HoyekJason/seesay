@@ -296,7 +296,7 @@ class QuestionService:
         timer.steps["stt_decode"] = min(transcript.decode_ms, whole)
         timer.steps["stt"] = round(whole - timer.steps["stt_decode"], 2)
         stt = {
-            "model": self._transcriber.model_name,
+            "model": transcript.model or self._transcriber.model_name,
             "text": transcript.text,
             "language": transcript.language,
             "language_given": transcript.language_given,
@@ -307,10 +307,8 @@ class QuestionService:
             "transcribe_ms": transcript.transcribe_ms,
             # Whisper was given hint phrases for this language (STT_HINTS_EN / _FR).
             "hints": bool(
-                (
-                    self._settings.stt_hints_fr
-                    if transcript.language == "fr"
-                    else self._settings.stt_hints_en
+                {"fr": self._settings.stt_hints_fr, "en": self._settings.stt_hints_en}.get(
+                    transcript.language, ""
                 ).strip()
             ),
         }

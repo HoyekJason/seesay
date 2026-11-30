@@ -42,7 +42,7 @@ export const MIC_LEVELS: MicLevel[] = ['quiet', 'normal', 'noisy']
 export const SPEECH_RATE_CHOICES = [0.75, 1, 1.25, 1.5]
 export const SPEECH_VOLUME_CHOICES = [0.5, 0.75, 1]
 
-export type QuestionLanguage = 'auto' | 'en' | 'fr'
+export type QuestionLanguage = 'auto' | 'en' | 'fr' | 'ar'
 
 export const DEFAULT_SETTINGS: Settings = {
   serverAddress: '',
@@ -84,7 +84,9 @@ export function sanitize(value: unknown): Settings {
     quality: Math.min(1, Math.max(0.1, quality)),
     skipProcessing: raw.skipProcessing === true,
     questionLanguage:
-      raw.questionLanguage === 'en' || raw.questionLanguage === 'fr' ? raw.questionLanguage : 'auto',
+      raw.questionLanguage === 'en' || raw.questionLanguage === 'fr' || raw.questionLanguage === 'ar'
+        ? raw.questionLanguage
+        : 'auto',
     silenceMs: oneOf(raw.silenceMs, SILENCE_CHOICES_MS, DEFAULT_SETTINGS.silenceMs),
     micLevel: oneOf(raw.micLevel, MIC_LEVELS, DEFAULT_SETTINGS.micLevel),
     maxQuestionMs: oneOf(raw.maxQuestionMs, MAX_QUESTION_CHOICES_MS, DEFAULT_SETTINGS.maxQuestionMs),

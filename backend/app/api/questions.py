@@ -40,14 +40,14 @@ router = APIRouter(prefix="/api/questions", tags=["questions"])
 class QuestionIn(BaseModel):
     text: str = Field(min_length=1)
     session_id: UUID | None = None
-    lang: Literal["en", "fr"] | None = None  # detected from the text when not given
+    lang: Literal["en", "fr", "ar"] | None = None  # detected from the text when not given
     tts: bool = False  # the client wants the answer as ElevenLabs audio (0.9.1)
 
 
 class VoiceFields(BaseModel):
     session_id: UUID | None = None
-    lang: Literal["en", "fr"] | None = None  # given to Whisper; detected when missing
-    app_lang: Literal["en", "fr"] | None = None  # for "I didn't catch that"
+    lang: Literal["en", "fr", "ar"] | None = None  # given to Whisper; detected when missing
+    app_lang: Literal["en", "fr", "ar"] | None = None  # for "I didn't catch that"
     tts: bool = False  # the phone wants the answer as ElevenLabs audio (0.9.1)
 
 

@@ -63,12 +63,20 @@ function AnswerCard({ item, onSource }: { item: AnswerItem; onSource: (frameId: 
   return (
     <li className="space-y-2 rounded-lg border p-3">
       <p className="flex flex-wrap items-baseline gap-2">
-        <span className="font-semibold">“{item.question}”</span>
+        {/* dir="auto": Arabic questions and answers read right to left (0.12.0) */}
+        <span className="font-semibold">
+          “<bdi dir="auto" lang={item.language}>{item.question}</bdi>”
+        </span>
         <time dateTime={item.asked_at} className="ml-auto text-xs text-muted-foreground">
           {new Date(item.asked_at).toLocaleTimeString()}
         </time>
       </p>
-      <p className="text-lg leading-snug">→ {item.answer}</p>
+      <p className="text-lg leading-snug">
+        →{' '}
+        <bdi dir="auto" lang={item.language}>
+          {item.answer}
+        </bdi>
+      </p>
       <p className="flex flex-wrap gap-1.5">
         <Badge variant="outline">{item.language}</Badge>
         <Badge variant="outline">{item.input ?? 'text'}</Badge>
@@ -195,6 +203,7 @@ export function QuestionHistory({ events }: { events: EventStream }) {
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Ask in English or French, e.g. What was written on the wall earlier?"
             maxLength={500}
+            dir="auto"
             className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
           />
           <Button type="submit" disabled={asking || !draft.trim()}>

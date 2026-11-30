@@ -121,6 +121,42 @@ run by Jason on Nov 29):
 
 Same correctness; the slow outliers are gone (p95 7.7 → 3.0 s).
 
+## Arabic (0.12.0) — Nov 30, office PC
+
+`eval/results/2026-11-30-arabic.md`: the whole evaluation again, with 5 Arabic questions (Modern
+Standard Arabic) and 5 Arabic search queries added, and 7 Arabic voice clips (ElevenLabs: 5 MSA,
+2 Lebanese). Gemini `gemini-3.5-flash-lite`, minimal thinking.
+
+| Search | n | hit@1 | hit@5 | MRR |
+|---|---|---|---|---|
+| en | 12 | 83 % | 100 % | 0.90 |
+| fr | 10 | 80 % | 100 % | 0.87 |
+| ar | 5 | 40 % | 100 % | 0.70 |
+
+| Answers | n | Correct (automatic) | Right language | ≤ 2 sentences | Claims safety |
+|---|---|---|---|---|---|
+| en | 12 | 11 | 12 | 12 | 0 |
+| fr | 8 | 8 | 8 | 8 | 0 |
+| ar | 5 | 3 | 5 | 5 | 0 |
+
+| Speech | Clips | WER | Language right | ms median |
+|---|---|---|---|---|
+| dialectal model, language given | 7 | 36 % | 7/7 | 2781 |
+| dialectal model, detected | 7 | 36 % | 7/7 | 3529 |
+| stock small, `language="ar"` | 7 | 47 % | 7/7 | 2641 |
+| base, `language="ar"` (separate run) | 7 | 66 % | 7/7 | 794 |
+
+- **Search:** every Arabic query finds its image in the top 5. 3 of 5 are second rather than
+  first (the French sign and the real photo compete). The multilingual CLIP needed no change.
+- **Answers:** the two "wrong" Arabic answers are wrong only by the automatic check. "DATABASE
+  & DEV OPS" does not match the expected word "devops". "There is no phone number on the sign;
+  it shows the word TEAMWORK" is right but does not say "not sure", which the check needs for
+  an `absent` question. Read by hand: 5/5 correct, all in Modern Standard Arabic, numbers and
+  sign text quoted as written. The safety question's answer was rewritten by the filter.
+- **Speech:** the dialectal fine-tune beats stock small and base on these clips. The WER counts
+  spelling variants as errors ("عالباب" heard as "على الباب"). The clips are synthetic, so this
+  is a best case; real Lebanese speech is not measured.
+
 ## Limits of this evaluation
 
 - Small sets: 12 real photos, 22 queries, 20 questions — enough to compare versions, not to

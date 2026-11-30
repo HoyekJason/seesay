@@ -319,7 +319,7 @@ async def search_part(settings, processed, queries, text_embedder):
             await db.execute(delete(Frame).where(Frame.session_id == session_id))
         await engine.dispose()
     summary = {}
-    for lang in ("all", "en", "fr"):
+    for lang in ("all", "en", "fr", "ar"):
         part = [r["rank"] for r in rows if lang == "all" or r["lang"] == lang]
         summary[lang] = asdict(rank_score(part))
     return {"rows": rows, "summary": summary}
@@ -470,6 +470,18 @@ async def answers_part(settings, processed, questions, use_gemini):
                 "rewritten_by_filter": sum(r["safety_rewritten"] for r in part),
                 "errors": sum(not r["ok"] for r in part),
             }
+    # Per language (0.12.0): Arabic reported next to English and French.
+    summary["by_language"] = {
+        lang: {
+            "n": len(part),
+            "correct": sum(r["correct"] for r in part),
+            "language_ok": sum(r["language_ok"] for r in part),
+            "short": sum(r["short"] for r in part),
+            "claims_safety": sum(r["claims_safety"] for r in part),
+        }
+        for lang in ("en", "fr", "ar")
+        if (part := [r for r in done if r["lang"] == lang])
+    }
     if done:
         times = [r["model_ms"] for r in done]
         summary["model_ms_median"] = round(statistics.median(times))
@@ -484,14 +496,15 @@ def voice_part(settings, folder: Path):
     from app.assistant.stt import WhisperTranscriber
 
     clips = []
-    for lang in ("en", "fr"):
+    for lang in ("en", "fr", "ar"):
         for path in sorted((folder / lang).glob("*")) if (folder / lang).is_dir() else []:
-            if path.suffix.lower() in {".wav", ".m4a"} and path.with_suffix(".txt").is_file():
+            suffix = path.suffix.lower()
+            if suffix in {".wav", ".m4a", ".mp3"} and path.with_suffix(".txt").is_file():
                 clips.append(
                     (lang, path, path.with_suffix(".txt").read_text(encoding="utf-8").strip())
                 )
     if not clips:
-        return {"skipped": f"no clips with a .txt in {folder}/en or {folder}/fr"}
+        return {"skipped": f"no clips with a .txt in {folder}/en, /fr or /ar"}
     from scripts.ask_voice import to_m4a
 
     rows = []
@@ -499,9 +512,14 @@ def voice_part(settings, folder: Path):
         model_dir = REPO_ROOT / settings.models_dir / f"faster-whisper-{model}"
         if not (model_dir / "model.bin").is_file():
             continue
+        # base: exactly as the server (Arabic on its own model, 0.12.0); small: everything
+        # on small, so Arabic is compared with the fallback (stock small, language="ar").
+        arabic_dir = REPO_ROOT / settings.models_dir / settings.whisper_arabic_model
         transcriber = WhisperTranscriber(
             model_dir, model, settings.device, settings.stt_threads, 1, 30,
             hints={"en": settings.stt_hints_en, "fr": settings.stt_hints_fr},  # as the server
+            arabic_dir=arabic_dir if model == "base" and settings.whisper_arabic_model else None,
+            arabic_name=settings.whisper_arabic_model,
         )  # fmt: skip
         for lang, path, said in clips:
             data = path.read_bytes()
@@ -511,7 +529,7 @@ def voice_part(settings, folder: Path):
                 t = transcriber.transcribe(data, lang if mode == "given" else None)
                 rows.append(
                     {
-                        "model": model, "mode": mode, "lang": lang, "clip": path.name,
+                        "model": t.model or model, "mode": mode, "lang": lang, "clip": path.name,
                         "said": said, "heard": t.text, "language": t.language,
                         "wer": round(word_error_rate(said, t.text), 3),
                         "ms": round(t.decode_ms + t.transcribe_ms),
@@ -610,6 +628,17 @@ def write_report(results: dict, path: Path) -> Path:
                 lines.append(
                     f"| {kind} | {s['n']} | {s['correct']} | {s['language_ok']} | {s['short']} | "
                     f"{s['claims_safety']} | {s['rewritten_by_filter']} | {s['errors']} |"
+                )
+        if ans.get("by_language"):
+            lines += [
+                "",
+                "| Language | n | Correct | Right language | ≤ 2 sentences | Claims safety |",
+                "|---|---|---|---|---|---|",
+            ]
+            for lang, s in ans["by_language"].items():
+                lines.append(
+                    f"| {lang} | {s['n']} | {s['correct']} | {s['language_ok']} | {s['short']} | "
+                    f"{s['claims_safety']} |"
                 )
         lines.append(
             f"\nModel time: median {ans.get('model_ms_median')} ms, p95 {ans.get('model_ms_p95')} ms."

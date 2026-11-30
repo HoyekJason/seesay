@@ -2,7 +2,7 @@
 // Pure helpers are tested in phone.test.ts.
 
 export interface PhoneSettings {
-  questionLanguage?: 'auto' | 'en' | 'fr'
+  questionLanguage?: 'auto' | 'en' | 'fr' | 'ar'
   pictureSize?: string
   quality?: number
   skipProcessing?: boolean

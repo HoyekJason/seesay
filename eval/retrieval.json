@@ -1,5 +1,6 @@
 {
   "_note": "Search queries and the image(s) each one should find (any of them counts). Images: the 12 real scene photos (tests/fixtures/scenes) and the 6 synthetic French signs (eval/synthetic). Drafted by Claude on Nov 25 - to be checked by Jason.",
+  "_note_ar": "Arabic (0.12.0): 5 queries in Arabic. No change to search: the multilingual CLIP text encoder covers Arabic. Drafted by Claude on Nov 30 - to be checked by Jason.",
   "queries": [
     {"q": "fire exit sign", "lang": "en", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg", "fr_sortie_de_secours.jpg"]},
     {"q": "emergency phone numbers", "lang": "en", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
@@ -22,6 +23,11 @@
     {"q": "accès interdit au public", "lang": "fr", "expect": ["fr_acces_interdit.jpg"]},
     {"q": "fermer la porte", "lang": "fr", "expect": ["fr_fermer_la_porte.jpg"]},
     {"q": "bureau de gestion informatique", "lang": "fr", "expect": ["b5f55205-0837-4d45-aeca-074b730ca6ca.jpg"]},
-    {"q": "travail d'équipe", "lang": "fr", "expect": ["2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"]}
+    {"q": "travail d'équipe", "lang": "fr", "expect": ["2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"]},
+    {"q": "مخرج الطوارئ", "lang": "ar", "expect": ["fr_sortie_de_secours.jpg", "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "أرقام الطوارئ", "lang": "ar", "expect": ["07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "قاعة اجتماعات", "lang": "ar", "expect": ["fr_salle_reunion.jpg", "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg"]},
+    {"q": "ممنوع التدخين", "lang": "ar", "expect": ["fr_defense_de_fumer.jpg", "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"]},
+    {"q": "حمام الرجال", "lang": "ar", "expect": ["fr_toilettes.jpg"]}
   ]
 }

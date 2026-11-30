@@ -165,6 +165,20 @@ a replacement for a cane or a guide dog. Details: `docs/technical/obstacles.md`.
 - **Questions and answers are kept** for the evaluation (text only; no audio is stored). When a
   frame an answer used expires, the answer keeps its rank and score but no longer points to it.
 
+## Arabic (0.12.0)
+
+Settings → Language → العربية (or Detect). Arabic questions are transcribed by
+`oddadmix/whisper-small-arabic-dialectal`, whisper-small **fine-tuned** on Arabic dialects
+including Lebanese: a **transfer-learning** example (a multilingual model adapted to one
+language family with little data). English and French stay on Whisper base. Answers are in
+Modern Standard Arabic, spoken by ElevenLabs; the phone's spoken and announced messages are in
+Arabic too (screen labels stay English/French) and Arabic text is shown right to left on the
+phone and the dashboard. Search needs no change: the multilingual CLIP text encoder was trained
+by **knowledge distillation** (a multilingual student copies the English CLIP teacher's
+vectors for translated sentences), so Arabic queries find the same images. Model:
+`python models\download_models.py --arabic` (967 MB download, converted to 248 MB int8, the
+original deleted). Details and measurements: `docs/technical/voice.md`.
+
 ## Voice
 
 Spoken answers use the voice of [ElevenLabs](https://elevenlabs.io) when the server has an

@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.12.0 — unreleased, branch feature/keeper-warnings-arabic (Arabic)
+
+- feat(assistant): Arabic questions. Arabic script → `ar`; keyword routing in Arabic (MSA and
+  Lebanese; short vowels removed and alef forms unified before matching); answers in Modern
+  Standard Arabic; Arabic fixed sentences, "not sure" phrase and ages; safety-filter fallback in
+  Arabic. The filter now removes Arabic short vowels before matching (a vowelled "آمِنٌ" was
+  missed) and also blocks بلا / دون / بدون / لا خطر ("without danger") and مأمون.
+- feat(stt): Arabic speech on its own model, `oddadmix/whisper-small-arabic-dialectal`
+  (Apache-2.0, whisper-small fine-tuned on Arabic dialects incl. Lebanese), CTranslate2 int8
+  (`WHISPER_ARABIC_MODEL`, `download_models.py --arabic`: 967 MB download → 248 MB, original
+  deleted). English and French stay on base. Detect mode chooses among en / fr / ar. On 7
+  synthetic clips: WER 0.36 vs 0.66 for base with `language="ar"`, 2.5 s median.
+- feat(mobile): Arabic in Settings (العربية) and from the dashboard; spoken and announced
+  messages in Arabic (VoiceOver label and hint of the Ask area, "I didn't hear anything", SOS,
+  obstacle warnings); screen labels stay English/French; phone voice `ar-SA`; answers on
+  screen right to left.
+- feat(dashboard): Arabic questions, answers and OCR text right to left (`dir="auto"`); Arabic in
+  the phone's language choice.
+- eval: 5 Arabic questions and 5 Arabic search queries, reported per language next to English
+  and French; Arabic voice clips in the speech table; metrics read Arabic words. Nov 30
+  (`eval/results/2026-11-30-arabic.md`): search ar hit@1 40 %, hit@5 100 %; answers ar 3/5 by
+  the automatic check, 5/5 read by hand; speech WER 36 % (dialectal) vs 47 % (small).
+- docs: `docs/technical/voice.md` (transfer learning, knowledge distillation), README Arabic
+  section, `mobile/README.md` section N.
+
 ## 0.11.0 — unreleased, branch feature/keeper-warnings-arabic (obstacle warnings)
 
 - feat(streaming): obstacle warnings from the live filter's YOLO result (no second inference).

@@ -238,8 +238,22 @@ def load_transcriber(settings: Settings):  # -> tuple[Transcriber | None, str | 
             settings.stt_beam_size,
             settings.question_max_audio_s,
             hints={"en": settings.stt_hints_en, "fr": settings.stt_hints_fr},
+            arabic_dir=(
+                REPO_ROOT / settings.models_dir / settings.whisper_arabic_model
+                if settings.whisper_arabic_model
+                else None
+            ),
+            arabic_name=settings.whisper_arabic_model or None,
         )
+        if transcriber.arabic_error:
+            logger.warning(
+                "Arabic speech model not loaded — Arabic uses %s: %s",
+                settings.whisper_model,
+                transcriber.arabic_error,
+            )
         _warm_up_transcriber(transcriber)
+        if transcriber.arabic_model_name:
+            _warm_up_transcriber(transcriber, "ar")
     except Exception as exc:
         logger.warning("model whisper not loaded — voice questions are refused: %s", exc)
         return None, f"{type(exc).__name__}: {exc}"
@@ -248,7 +262,7 @@ def load_transcriber(settings: Settings):  # -> tuple[Transcriber | None, str | 
     return transcriber, None
 
 
-def _warm_up_transcriber(transcriber) -> None:
+def _warm_up_transcriber(transcriber, language: str = "en") -> None:
     import io
     import wave
 
@@ -258,4 +272,4 @@ def _warm_up_transcriber(transcriber) -> None:
         out.setsampwidth(2)
         out.setframerate(16_000)
         out.writeframes(bytes(2 * 16_000))  # one second of silence (16-bit zeros)
-    transcriber.transcribe(buffer.getvalue(), "en")
+    transcriber.transcribe(buffer.getvalue(), language)

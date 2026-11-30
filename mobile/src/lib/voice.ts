@@ -54,14 +54,18 @@ export interface AnswerResponse {
   audio_base64?: string | null
 }
 
-/** BCP 47 voice for expo-speech. */
+/** Language of the app's spoken and announced messages (0.12.0: Arabic too). */
+export type AppLanguage = 'en' | 'fr' | 'ar'
+
+/** BCP 47 voice for expo-speech (Arabic: the iPhone's Arabic voice, e.g. Majed). */
 export function speechLanguage(language: string): string {
-  return language === 'fr' ? 'fr-FR' : 'en-US'
+  return language === 'fr' ? 'fr-FR' : language === 'ar' ? 'ar-SA' : 'en-US'
 }
 
-/** Language of the app's own messages ("I didn't catch that") — English unless set to French. */
-export function appLanguage(setting: QuestionLanguage): 'en' | 'fr' {
-  return setting === 'fr' ? 'fr' : 'en'
+/** Language of the app's own messages ("I didn't catch that") — English unless set to French
+ * or Arabic. Screen labels stay English / French; only what is spoken or announced is Arabic. */
+export function appLanguage(setting: QuestionLanguage): AppLanguage {
+  return setting === 'fr' ? 'fr' : setting === 'ar' ? 'ar' : 'en'
 }
 
 const MESSAGES = {
@@ -87,11 +91,22 @@ const MESSAGES = {
     noMic: 'L’application a besoin du micro pour entendre votre question.',
     thinking: 'Je réfléchis.',
   },
+  ar: {
+    listening: 'أستمع إليك.',
+    nothingHeard: 'لم أسمع شيئًا.',
+    stillThinking: 'ما زلت أفكر.',
+    stopped: 'توقفت.',
+    sending: 'أرسل سؤالك.',
+    failed: 'تعذّر إرسال السؤال.',
+    noServer: 'أدخل أولًا عنوان الخادم في الإعدادات.',
+    noMic: 'يحتاج التطبيق إلى الميكروفون ليسمع سؤالك.',
+    thinking: 'أفكر.',
+  },
 } as const
 
 export type MessageKey = keyof (typeof MESSAGES)['en']
 
-export function message(key: MessageKey, language: 'en' | 'fr'): string {
+export function message(key: MessageKey, language: AppLanguage): string {
   return MESSAGES[language][key]
 }
 

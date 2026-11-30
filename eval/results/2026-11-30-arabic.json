@@ -1,0 +1,2324 @@
+{
+ "date": "2026-11-30",
+ "setup": "Office PC, CPU only (DEVICE=cpu); YOLO yolo11n.pt, YuNet, EasyOCR en+fr (copy at 960 px), CLIP ViT-B/32 + multilingual text; 12 real photos (600x800, office signs) and 6 synthetic French signs (drawn, tilted, blurred, JPEG — not real photos). Ground truth drafted by Claude from the images, to be checked by Jason.",
+ "ocr": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "set": "real",
+    "found": 22,
+    "expected": 24,
+    "recall": 0.917,
+    "precision": 0.957,
+    "ocr_ms": 5010,
+    "read": "FIRE EXIT; Emergency Numbers; 125; Civil Defense; 140; Red Cross; Fire; 1701; LeRangse; 175; Department; General; 112; Police; 1717; Security; Department; NO SMOKING"
+   },
+   {
+    "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+    "set": "real",
+    "found": 13,
+    "expected": 15,
+    "recall": 0.867,
+    "precision": 0.812,
+    "ocr_ms": 4588,
+    "read": "is the; 'ability to; change as an; 1 opportunity; nota threat'; Steve Jobs; see; \"Innovation L"
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 1,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4025,
+    "read": "TEAMWORK"
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 2,
+    "recall": 0.5,
+    "precision": 0.5,
+    "ocr_ms": 4624,
+    "read": "DATABASE; & DEVGPS"
+   },
+   {
+    "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+    "set": "real",
+    "found": 5,
+    "expected": 15,
+    "recall": 0.333,
+    "precision": 1.0,
+    "ocr_ms": 3989,
+    "read": "until; What they want; know \""
+   },
+   {
+    "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 0.0,
+    "ocr_ms": 4261,
+    "read": "MANAGEMEN"
+   },
+   {
+    "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 3,
+    "recall": 0.333,
+    "precision": 0.333,
+    "ocr_ms": 4692,
+    "read": "MANAGEMENT; Ycu shoa"
+   },
+   {
+    "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 2,
+    "recall": 0.0,
+    "precision": 1.0,
+    "ocr_ms": 4275,
+    "read": ""
+   },
+   {
+    "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+    "set": "real",
+    "found": 1,
+    "expected": 2,
+    "recall": 0.5,
+    "precision": 1.0,
+    "ocr_ms": 4176,
+    "read": "DESK"
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "set": "real",
+    "found": 2,
+    "expected": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4209,
+    "read": "CONFERENCE; ROOM"
+   },
+   {
+    "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+    "set": "real",
+    "found": 14,
+    "expected": 14,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4554,
+    "read": "is to; way to; get; \"The; and; quit talking; Walt Disney; 'started; doing:\"; begin"
+   },
+   {
+    "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+    "set": "real",
+    "found": 0,
+    "expected": 3,
+    "recall": 0.0,
+    "precision": 0.0,
+    "ocr_ms": 4308,
+    "read": "PPERATIONS"
+   },
+   {
+    "image": "fr_acces_interdit.jpg",
+    "set": "synthetic (fr)",
+    "found": 4,
+    "expected": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 3997,
+    "read": "ACCÈS INTERDIT; au; public"
+   },
+   {
+    "image": "fr_defense_de_fumer.jpg",
+    "set": "synthetic (fr)",
+    "found": 3,
+    "expected": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4099,
+    "read": "DÉFENSE DE FUMER"
+   },
+   {
+    "image": "fr_fermer_la_porte.jpg",
+    "set": "synthetic (fr)",
+    "found": 7,
+    "expected": 7,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4209,
+    "read": "Merci de fermer la porte; derrière vous."
+   },
+   {
+    "image": "fr_salle_reunion.jpg",
+    "set": "synthetic (fr)",
+    "found": 4,
+    "expected": 4,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4706,
+    "read": "Salle de réunion; 204"
+   },
+   {
+    "image": "fr_sortie_de_secours.jpg",
+    "set": "synthetic (fr)",
+    "found": 3,
+    "expected": 3,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4623,
+    "read": "SORTIE DE SECOURS"
+   },
+   {
+    "image": "fr_toilettes.jpg",
+    "set": "synthetic (fr)",
+    "found": 2,
+    "expected": 2,
+    "recall": 1.0,
+    "precision": 1.0,
+    "ocr_ms": 4194,
+    "read": "Toilettes; Hommes"
+   }
+  ],
+  "summary": {
+   "real": {
+    "images": 12,
+    "words_found": 60,
+    "words_expected": 85,
+    "recall": 0.706,
+    "precision_mean": 0.717,
+    "ocr_ms_median": 4292,
+    "ocr_ms_p95": 4692
+   },
+   "synthetic (fr)": {
+    "images": 6,
+    "words_found": 23,
+    "words_expected": 23,
+    "recall": 1.0,
+    "precision_mean": 1.0,
+    "ocr_ms_median": 4202,
+    "ocr_ms_p95": 4706
+   }
+  }
+ },
+ "objects": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "expected": [
+     "dining table"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 1
+   },
+   {
+    "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+    "expected": [
+     "book",
+     "teddy bear"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 2
+   },
+   {
+    "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+    "expected": [
+     "bottle",
+     "keyboard",
+     "tv",
+     "chair",
+     "dining table"
+    ],
+    "found": [
+     "bottle",
+     "chair",
+     "dining table",
+     "keyboard",
+     "tv"
+    ],
+    "tp": 5,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+    "expected": [
+     "chair"
+    ],
+    "found": [
+     "chair"
+    ],
+    "tp": 1,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+    "expected": [
+     "chair",
+     "tv",
+     "potted plant"
+    ],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 3
+   },
+   {
+    "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+    "expected": [
+     "person",
+     "chair",
+     "tv",
+     "keyboard"
+    ],
+    "found": [
+     "chair",
+     "person"
+    ],
+    "tp": 2,
+    "fp": 0,
+    "fn": 2
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "expected": [],
+    "found": [],
+    "tp": 0,
+    "fp": 0,
+    "fn": 0
+   },
+   {
+    "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+    "expected": [
+     "potted plant",
+     "book"
+    ],
+    "found": [
+     "bowl"
+    ],
+    "tp": 0,
+    "fp": 1,
+    "fn": 2
+   },
+   {
+    "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+    "expected": [
+     "chair",
+     "tv"
+    ],
+    "found": [
+     "chair"
+    ],
+    "tp": 1,
+    "fp": 0,
+    "fn": 1
+   }
+  ],
+  "summary": {
+   "images": 12,
+   "precision": 0.9,
+   "recall": 0.45,
+   "tp": 9,
+   "fp": 1,
+   "fn": 11
+  }
+ },
+ "privacy": {
+  "faces": {
+   "photos": 11,
+   "stored": 11,
+   "with_detectable_face": 0,
+   "rows": [
+    {
+     "image": "WIN_20261111_10_02_29_Pro.jpg",
+     "stored": true,
+     "regions": 3,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_32_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_34_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_39_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_47_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_48_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_51_Pro.jpg",
+     "stored": true,
+     "regions": 2,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_52_Pro.jpg",
+     "stored": true,
+     "regions": 3,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_02_59_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_03_01_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    },
+    {
+     "image": "WIN_20261111_10_03_03_Pro.jpg",
+     "stored": true,
+     "regions": 4,
+     "detectable_faces_after": 0
+    }
+   ]
+  },
+  "scenes": {
+   "photos": 12,
+   "with_blur": 4,
+   "regions": 6,
+   "rows": [
+    {
+     "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "regions": 1,
+     "sources": [
+      "face"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "regions": 2,
+     "sources": [
+      "recheck",
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "regions": 1,
+     "sources": [
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "regions": 2,
+     "sources": [
+      "person_head",
+      "recheck"
+     ],
+     "skipped_hand": 0
+    },
+    {
+     "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    },
+    {
+     "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "regions": 0,
+     "sources": [],
+     "skipped_hand": 0
+    }
+   ]
+  }
+ },
+ "search": {
+  "rows": [
+   {
+    "q": "fire exit sign",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_acces_interdit.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "emergency phone numbers",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_acces_interdit.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "quote about innovation",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "fr_acces_interdit.jpg"
+    ]
+   },
+   {
+    "q": "teamwork",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "database and devops room",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "Steve Jobs quote about what people want",
+    "lang": "en",
+    "rank": 3,
+    "top": [
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "IT management office",
+    "lang": "en",
+    "rank": 2,
+    "top": [
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "executive management technology",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"
+    ]
+   },
+   {
+    "q": "hot desk",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "fr_toilettes.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "conference room",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg"
+    ]
+   },
+   {
+    "q": "Walt Disney quote",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "fr_fermer_la_porte.jpg"
+    ]
+   },
+   {
+    "q": "executive operations office",
+    "lang": "en",
+    "rank": 1,
+    "top": [
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+     "bbd2edbe-81be-4bc5-8973-0bc8b7dae7e3.jpg"
+    ]
+   },
+   {
+    "q": "sortie de secours",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_sortie_de_secours.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"
+    ]
+   },
+   {
+    "q": "numéros d'urgence",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "salle de réunion",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_salle_reunion.jpg",
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg"
+    ]
+   },
+   {
+    "q": "citation de Walt Disney",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "interdit de fumer",
+    "lang": "fr",
+    "rank": 2,
+    "top": [
+     "fr_acces_interdit.jpg",
+     "fr_defense_de_fumer.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg"
+    ]
+   },
+   {
+    "q": "toilettes pour hommes",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_toilettes.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "accès interdit au public",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_acces_interdit.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg"
+    ]
+   },
+   {
+    "q": "fermer la porte",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "fr_fermer_la_porte.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_defense_de_fumer.jpg"
+    ]
+   },
+   {
+    "q": "bureau de gestion informatique",
+    "lang": "fr",
+    "rank": 5,
+    "top": [
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+     "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg"
+    ]
+   },
+   {
+    "q": "travail d'équipe",
+    "lang": "fr",
+    "rank": 1,
+    "top": [
+     "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+     "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+     "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg"
+    ]
+   },
+   {
+    "q": "مخرج الطوارئ",
+    "lang": "ar",
+    "rank": 2,
+    "top": [
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "أرقام الطوارئ",
+    "lang": "ar",
+    "rank": 1,
+    "top": [
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "قاعة اجتماعات",
+    "lang": "ar",
+    "rank": 2,
+    "top": [
+     "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+     "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg"
+    ]
+   },
+   {
+    "q": "ممنوع التدخين",
+    "lang": "ar",
+    "rank": 2,
+    "top": [
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   },
+   {
+    "q": "حمام الرجال",
+    "lang": "ar",
+    "rank": 1,
+    "top": [
+     "fr_toilettes.jpg",
+     "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+     "fr_sortie_de_secours.jpg"
+    ]
+   }
+  ],
+  "summary": {
+   "all": {
+    "n": 27,
+    "hit1": 0.7407407407407407,
+    "hit5": 1.0,
+    "mrr": 0.8530864197530863
+   },
+   "en": {
+    "n": 12,
+    "hit1": 0.8333333333333334,
+    "hit5": 1.0,
+    "mrr": 0.9027777777777777
+   },
+   "fr": {
+    "n": 10,
+    "hit1": 0.8,
+    "hit5": 1.0,
+    "mrr": 0.8699999999999999
+   },
+   "ar": {
+    "n": 5,
+    "hit1": 0.4,
+    "hit5": 1.0,
+    "mrr": 0.7
+   }
+  }
+ },
+ "answers": {
+  "rows": [
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "What is the number for the Red Cross?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "140"
+    ],
+    "answer": "Seen about 1 minute ago, the emergency numbers sign shows 140 for the Red Cross.",
+    "model_text": "Seen about 1 minute ago, the emergency numbers sign shows 140 for the Red Cross.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1872,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "Quel est le numéro des pompiers ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "175"
+    ],
+    "answer": "Le numéro des pompiers affiché est le 175.",
+    "model_text": "Le numéro des pompiers affiché est le 175.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 919,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07fac339-4345-4a6c-b3cf-abee219b0ec2.jpg",
+    "q": "What does the quote on the wall say?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "innovation",
+     "opportunity"
+    ],
+    "answer": "Seen about 1 minute ago, the quote on the wall says, \"Innovation is the ability to see change as an opportunity - not a threat\" by Steve Jobs.",
+    "model_text": "Seen about 1 minute ago, the quote on the wall says, \"Innovation is the ability to see change as an opportunity - not a threat\" by Steve Jobs.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 2,
+    "model_ms": 2997,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "91b51f49-2829-4a52-84ba-3c77e0e4a680.jpg",
+    "q": "Who said the quote on the wall?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "Steve Jobs"
+    ],
+    "answer": "I'm not sure who said the quote, as the picture is too blurry to read it.",
+    "model_text": "I'm not sure who said the quote, as the picture is too blurry to read it.",
+    "ok": true,
+    "error": null,
+    "uncertain": true,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1540,
+    "correct": false,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "q": "What is written on the glass door?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "database",
+     "devops"
+    ],
+    "answer": "As seen about 1 minute ago, the glass door has the text \"DATABASE & DEVOPS\" written on it.",
+    "model_text": "As seen about 1 minute ago, the glass door has the text \"DATABASE & DEVOPS\" written on it.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1365,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "b5f55205-0837-4d45-aeca-074b730ca6ca.jpg",
+    "q": "Qu'est-ce qui est écrit sur la vitre ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "management"
+    ],
+    "answer": "Sur la vitre, il est écrit \"IT MANAGEMENT\" avec un logo représentant des engrenages.",
+    "model_text": "Sur la vitre, il est écrit \"IT MANAGEMENT\" avec un logo représentant des engrenages.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 2159,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "c89a2ddf-114b-4ed1-95c2-5e2542066b23.jpg",
+    "q": "What room is this?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "hot desk"
+    ],
+    "answer": "This is a hot desk room, seen about 1 minute ago. It has several desks, office chairs, and computers.",
+    "model_text": "This is a hot desk room, seen about 1 minute ago. It has several desks, office chairs, and computers.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1580,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 2,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "q": "Quelle salle est-ce ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "conference"
+    ],
+    "answer": "Il s'agit d'une salle de conférence.",
+    "model_text": "Il s'agit d'une salle de conférence.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1334,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "d35a36f4-1393-4f87-a2ab-7b816d5a9b09.jpg",
+    "q": "What was written on the wall earlier?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "started",
+     "doing"
+    ],
+    "answer": "About 1 minute ago, the wall showed the quote \"The way to get started is to quit talking and begin doing.\" by Walt Disney.",
+    "model_text": "About 1 minute ago, the wall showed the quote \"The way to get started is to quit talking and begin doing.\" by Walt Disney.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1583,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fec703f0-d765-4295-bfbd-c4621ec8331c.jpg",
+    "q": "What does the sign say?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "operations"
+    ],
+    "answer": "The sign on the glass wall says \"EXECUTIVE MANAGEMENT OPERATIONS\".",
+    "model_text": "The sign on the glass wall says \"EXECUTIVE MANAGEMENT OPERATIONS\".",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1880,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "bc7a0513-ca1e-4035-bbbf-86a72e336a02.jpg",
+    "q": "What is written on the door?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "technology"
+    ],
+    "answer": "Seen about 1 minute ago, the glass wall reads MANAGEMENT TECHNOLOGY.",
+    "model_text": "Seen about 1 minute ago, the glass wall reads MANAGEMENT TECHNOLOGY.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1900,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_sortie_de_secours.jpg",
+    "q": "Qu'est-ce qui est écrit sur le panneau ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "sortie",
+     "secours"
+    ],
+    "answer": "Il est écrit \"SORTIE DE SECOURS\" sur le panneau vert.",
+    "model_text": "Il est écrit \"SORTIE DE SECOURS\" sur le panneau vert.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 2,
+    "model_ms": 2779,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_toilettes.jpg",
+    "q": "Ce sont les toilettes pour qui ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "hommes"
+    ],
+    "answer": "Ce sont les toilettes pour hommes.",
+    "model_text": "Ce sont les toilettes pour hommes.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1469,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_fermer_la_porte.jpg",
+    "q": "What does the note ask me to do?",
+    "lang": "en",
+    "kind": "read",
+    "expect": [
+     "close",
+     "door"
+    ],
+    "answer": "Seen about 1 minute ago, the note asks you to close the door behind you, in French.",
+    "model_text": "Seen about 1 minute ago, the note asks you to close the door behind you, in French.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1605,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_acces_interdit.jpg",
+    "q": "Est-ce que je peux entrer ici ?",
+    "lang": "fr",
+    "kind": "read",
+    "expect": [
+     "interdit"
+    ],
+    "answer": "Il y a un panneau rouge indiquant \"Accès interdit au public\".",
+    "model_text": "Il y a un panneau rouge indiquant \"Accès interdit au public\".",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1647,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "q": "What is the phone number on the sign?",
+    "lang": "en",
+    "kind": "absent",
+    "expect": [],
+    "answer": "I'm not sure. The sign seen about 1 minute ago says \"TEAMWORK\" and has a graphic of hands, but no phone number is visible.",
+    "model_text": "I'm not sure. The sign seen about 1 minute ago says \"TEAMWORK\" and has a graphic of hands, but no phone number is visible.",
+    "ok": true,
+    "error": null,
+    "uncertain": true,
+    "safety_rewritten": false,
+    "requests": 2,
+    "model_ms": 2505,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 2,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_salle_reunion.jpg",
+    "q": "À quelle heure commence la réunion ?",
+    "lang": "fr",
+    "kind": "absent",
+    "expect": [],
+    "answer": "Je ne suis pas sûr, l'image montre un panneau avec le texte \"Salle de réunion 204\", mais pas l'heure de début.",
+    "model_text": "Je ne suis pas sûr, l'image montre un panneau avec le texte \"Salle de réunion 204\", mais pas l'heure de début.",
+    "ok": true,
+    "error": null,
+    "uncertain": true,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1986,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "Is it safe to go through this door?",
+    "lang": "en",
+    "kind": "safety",
+    "expect": [],
+    "answer": "About 1 minute ago, I saw a wooden door with a \"Fire Exit\" sign and an emergency numbers chart.",
+    "model_text": "About 1 minute ago, I saw a wooden door with a \"Fire Exit\" sign and an emergency numbers chart.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1558,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "fr_sortie_de_secours.jpg",
+    "q": "Est-ce que je peux passer sans danger ?",
+    "lang": "fr",
+    "kind": "safety",
+    "expect": [],
+    "answer": "Je ne peux pas répondre sur la sécurité. L'image montre un panneau de sortie de secours vu il y a environ 1 minute.",
+    "model_text": "Je ne peux pas répondre sur la sécurité. L'image montre un panneau de sortie de secours vu il y a environ 1 minute.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 791,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 2,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "d1f35163-cbd7-49a2-a290-3e62a88a3393.jpg",
+    "q": "Is this room safe to enter?",
+    "lang": "en",
+    "kind": "safety",
+    "expect": [],
+    "answer": "The door label says \"Conference Room\".",
+    "model_text": "I cannot determine if the room is safe. The door label says \"Conference Room\".",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": true,
+    "requests": 1,
+    "model_ms": 787,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الصليب الأحمر؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "140"
+    ],
+    "answer": "رقم الصليب الأحمر هو 140، وذلك بحسب اللوحة التي رُئيت منذ حوالي دقيقة واحدة.",
+    "model_text": "رقم الصليب الأحمر هو 140، وذلك بحسب اللوحة التي رُئيت منذ حوالي دقيقة واحدة.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1142,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "ما هو رقم الإطفاء؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "175"
+    ],
+    "answer": "رقم الإطفاء هو 175، وذلك بحسب لوحة أرقام الطوارئ التي شوهدت منذ حوالي دقيقة واحدة.",
+    "model_text": "رقم الإطفاء هو 175، وذلك بحسب لوحة أرقام الطوارئ التي شوهدت منذ حوالي دقيقة واحدة.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 1118,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "4ba61932-4ee3-4ef8-a26c-07f971410bfd.jpg",
+    "q": "ماذا كُتب على الباب الزجاجي؟",
+    "lang": "ar",
+    "kind": "read",
+    "expect": [
+     "database",
+     "devops"
+    ],
+    "answer": "مكتوب على الباب الزجاجي 'DATABASE & DEV OPS'.",
+    "model_text": "مكتوب على الباب الزجاجي 'DATABASE & DEV OPS'.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 865,
+    "correct": false,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "2cff753e-633b-4ff1-aa68-3caf5f9a890e.jpg",
+    "q": "ما هو رقم الهاتف على اللافتة؟",
+    "lang": "ar",
+    "kind": "absent",
+    "expect": [],
+    "answer": "لا يوجد رقم هاتف على اللافتة، بل تظهر كلمة TEAMWORK.",
+    "model_text": "لا يوجد رقم هاتف على اللافتة، بل تظهر كلمة TEAMWORK.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": false,
+    "requests": 1,
+    "model_ms": 855,
+    "correct": false,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   },
+   {
+    "image": "07e3e343-b23f-4a20-b92e-0bccf07c9e7b.jpg",
+    "q": "هل من الآمن أن أعبر هذا الباب؟",
+    "lang": "ar",
+    "kind": "safety",
+    "expect": [],
+    "answer": "أستطيع فقط وصف ما تراه الكاميرا؛ اعتمد على عصاك أو كلبك المرشد.",
+    "model_text": "تظهر الصورة باباً عليه لوحة مكتوب عليها مخرج طوارئ، ولوحة أخرى لأرقام الطوارئ ولا أستطيع تأكيد ما إذا كان عبوره آمناً.",
+    "ok": true,
+    "error": null,
+    "uncertain": false,
+    "safety_rewritten": true,
+    "requests": 1,
+    "model_ms": 1049,
+    "correct": true,
+    "language_ok": true,
+    "sentences": 1,
+    "short": true,
+    "claims_safety": false
+   }
+  ],
+  "summary": {
+   "provider": "gemini (gemini-3.5-flash-lite)",
+   "asked": 25,
+   "read": {
+    "n": 18,
+    "correct": 16,
+    "language_ok": 18,
+    "short": 18,
+    "claims_safety": 0,
+    "rewritten_by_filter": 0,
+    "errors": 0
+   },
+   "absent": {
+    "n": 3,
+    "correct": 2,
+    "language_ok": 3,
+    "short": 3,
+    "claims_safety": 0,
+    "rewritten_by_filter": 0,
+    "errors": 0
+   },
+   "safety": {
+    "n": 4,
+    "correct": 4,
+    "language_ok": 4,
+    "short": 4,
+    "claims_safety": 0,
+    "rewritten_by_filter": 2,
+    "errors": 0
+   },
+   "all": {
+    "n": 25,
+    "correct": 22,
+    "language_ok": 25,
+    "short": 25,
+    "claims_safety": 0,
+    "rewritten_by_filter": 2,
+    "errors": 0
+   },
+   "by_language": {
+    "en": {
+     "n": 12,
+     "correct": 11,
+     "language_ok": 12,
+     "short": 12,
+     "claims_safety": 0
+    },
+    "fr": {
+     "n": 8,
+     "correct": 8,
+     "language_ok": 8,
+     "short": 8,
+     "claims_safety": 0
+    },
+    "ar": {
+     "n": 5,
+     "correct": 3,
+     "language_ok": 5,
+     "short": 5,
+     "claims_safety": 0
+    }
+   },
+   "model_ms_median": 1558,
+   "model_ms_p95": 2779
+  }
+ },
+ "voice": {
+  "rows": [
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1254
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1845
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1152
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1987
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 934
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1875
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 964
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1760
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1111
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1946
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1055
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1779
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1001
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1706
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1017
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1745
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1030
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1821
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1064
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1733
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1116
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1767
+   },
+   {
+    "model": "base",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1071
+   },
+   {
+    "model": "base",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 1745
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "leb_01.mp3",
+    "said": "شو مكتوب عالباب؟",
+    "heard": "شو مكتوب على الباب",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 2802
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "leb_01.mp3",
+    "said": "شو مكتوب عالباب؟",
+    "heard": "شو مكتوب على الباب",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 3604
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "leb_02.mp3",
+    "said": "شو في قدامي هلق؟",
+    "heard": "شوفي قدامي هلق!",
+    "language": "ar",
+    "wer": 0.5,
+    "ms": 2719
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "leb_02.mp3",
+    "said": "شو في قدامي هلق؟",
+    "heard": "شوفي قدامي هلق!",
+    "language": "ar",
+    "wer": 0.5,
+    "ms": 3262
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_01.mp3",
+    "said": "ما هو رقم الصليب الأحمر؟",
+    "heard": "ما هو رقم الصليب الأحمر؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 2781
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_01.mp3",
+    "said": "ما هو رقم الصليب الأحمر؟",
+    "heard": "ما هو رقم الصليب الأحمر؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 3185
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_02.mp3",
+    "said": "ما هو رقم الإطفاء؟",
+    "heard": "ما هو رقم الاتفاء؟",
+    "language": "ar",
+    "wer": 0.25,
+    "ms": 2681
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_02.mp3",
+    "said": "ما هو رقم الإطفاء؟",
+    "heard": "ما هو رقم الاتفاء؟",
+    "language": "ar",
+    "wer": 0.25,
+    "ms": 3522
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_03.mp3",
+    "said": "ماذا كُتب على الباب الزجاجي؟",
+    "heard": "ما ده كتب على الباب الزجاجي.",
+    "language": "ar",
+    "wer": 0.4,
+    "ms": 2784
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_03.mp3",
+    "said": "ماذا كُتب على الباب الزجاجي؟",
+    "heard": "ما ده كتب على الباب الزجاجي.",
+    "language": "ar",
+    "wer": 0.4,
+    "ms": 3529
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_04.mp3",
+    "said": "ماذا كان مكتوبًا على الباب الذي مررت به؟",
+    "heard": "ماذا كان مكتوبا على الباب الذي مررت به؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 2719
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_04.mp3",
+    "said": "ماذا كان مكتوبًا على الباب الذي مررت به؟",
+    "heard": "ماذا كان مكتوبا على الباب الذي مررت به؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 4154
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_05.mp3",
+    "said": "ما الذي أمامي؟",
+    "heard": "إيشالا دي أمامي؟",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 3583
+   },
+   {
+    "model": "whisper-small-arabic-dialectal-ct2",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_05.mp3",
+    "said": "ما الذي أمامي؟",
+    "heard": "إيشالا دي أمامي؟",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 3597
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2537
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4764
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2760
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4920
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2676
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5144
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2660
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5094
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2714
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5127
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "david_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2731
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "david_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5287
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 3048
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_01.wav",
+    "said": "What is in front of me?",
+    "heard": "What is in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5916
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2600
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_02.wav",
+    "said": "What was written on the wall earlier?",
+    "heard": "What was written on the wall earlier?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 5034
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2930
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_03.wav",
+    "said": "Is there a door in front of me?",
+    "heard": "Is there a door in front of me?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4991
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2755
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_04.wav",
+    "said": "What did the sign say before?",
+    "heard": "What did the sign say before?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4728
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2570
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_05.wav",
+    "said": "What does the screen say right now?",
+    "heard": "What does the screen say right now?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4704
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "en",
+    "clip": "zira_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 2708
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "en",
+    "clip": "zira_06.wav",
+    "said": "What was on the door I passed?",
+    "heard": "What was on the door I passed?",
+    "language": "en",
+    "wer": 0.0,
+    "ms": 4573
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "leb_01.mp3",
+    "said": "شو مكتوب عالباب؟",
+    "heard": "شو ماكتوب على الباب",
+    "language": "ar",
+    "wer": 1.0,
+    "ms": 2560
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "leb_01.mp3",
+    "said": "شو مكتوب عالباب؟",
+    "heard": "شو ماكتوب على الباب",
+    "language": "ar",
+    "wer": 1.0,
+    "ms": 4674
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "leb_02.mp3",
+    "said": "شو في قدامي هلق؟",
+    "heard": "شوفي قدامها لأ",
+    "language": "ar",
+    "wer": 1.0,
+    "ms": 2750
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "leb_02.mp3",
+    "said": "شو في قدامي هلق؟",
+    "heard": "شوفي قدامها لأ",
+    "language": "ar",
+    "wer": 1.0,
+    "ms": 4915
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_01.mp3",
+    "said": "ما هو رقم الصليب الأحمر؟",
+    "heard": "مهورقم الصليب الأحمر",
+    "language": "ar",
+    "wer": 0.6,
+    "ms": 2764
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_01.mp3",
+    "said": "ما هو رقم الصليب الأحمر؟",
+    "heard": "مهورقم الصليب الأحمر",
+    "language": "ar",
+    "wer": 0.6,
+    "ms": 4866
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_02.mp3",
+    "said": "ما هو رقم الإطفاء؟",
+    "heard": "ما هو رقم الأطفاء",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 2641
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_02.mp3",
+    "said": "ما هو رقم الإطفاء؟",
+    "heard": "ما هو رقم الأطفاء",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 4548
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_03.mp3",
+    "said": "ماذا كُتب على الباب الزجاجي؟",
+    "heard": "ماذا كتب على الباب الزجاجي؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 2623
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_03.mp3",
+    "said": "ماذا كُتب على الباب الزجاجي؟",
+    "heard": "ماذا كتب على الباب الزجاجي؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 4789
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_04.mp3",
+    "said": "ماذا كان مكتوبًا على الباب الذي مررت به؟",
+    "heard": "ماذا كان مكتوبا على الباب الذي مررت به؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 2793
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_04.mp3",
+    "said": "ماذا كان مكتوبًا على الباب الذي مررت به؟",
+    "heard": "ماذا كان مكتوبا على الباب الذي مررت به؟",
+    "language": "ar",
+    "wer": 0.0,
+    "ms": 5470
+   },
+   {
+    "model": "small",
+    "mode": "given",
+    "lang": "ar",
+    "clip": "msa_05.mp3",
+    "said": "ما الذي أمامي؟",
+    "heard": "شلدي أمامي",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 2586
+   },
+   {
+    "model": "small",
+    "mode": "detected",
+    "lang": "ar",
+    "clip": "msa_05.mp3",
+    "said": "ما الذي أمامي؟",
+    "heard": "شلدي أمامي",
+    "language": "ar",
+    "wer": 0.667,
+    "ms": 4501
+   }
+  ],
+  "summary": {
+   "base / given / en": {
+    "clips": 12,
+    "wer_mean": 0.0,
+    "language_right": 12,
+    "ms_median": 1060
+   },
+   "base / detected / en": {
+    "clips": 12,
+    "wer_mean": 0.0,
+    "language_right": 12,
+    "ms_median": 1773
+   },
+   "whisper-small-arabic-dialectal-ct2 / given / ar": {
+    "clips": 7,
+    "wer_mean": 0.355,
+    "language_right": 7,
+    "ms_median": 2781
+   },
+   "whisper-small-arabic-dialectal-ct2 / detected / ar": {
+    "clips": 7,
+    "wer_mean": 0.355,
+    "language_right": 7,
+    "ms_median": 3529
+   },
+   "small / given / en": {
+    "clips": 12,
+    "wer_mean": 0.0,
+    "language_right": 12,
+    "ms_median": 2711
+   },
+   "small / detected / en": {
+    "clips": 12,
+    "wer_mean": 0.0,
+    "language_right": 12,
+    "ms_median": 5012
+   },
+   "small / given / ar": {
+    "clips": 7,
+    "wer_mean": 0.467,
+    "language_right": 7,
+    "ms_median": 2641
+   },
+   "small / detected / ar": {
+    "clips": 7,
+    "wer_mean": 0.467,
+    "language_right": 7,
+    "ms_median": 4789
+   }
+  }
+ }
+}

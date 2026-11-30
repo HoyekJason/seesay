@@ -1,12 +1,16 @@
-"""Speech-to-text with faster-whisper (CTranslate2), English and French.
+"""Speech-to-text with faster-whisper (CTranslate2): English, French and Arabic (0.12.0).
 
 - Model from WHISPER_MODEL ("small" or "base"; folder `faster-whisper-<name>` under MODELS_DIR,
   fetched by models/download_models.py). Fully offline. DEVICE honoured: int8 on the CPU,
   float16 on CUDA.
-- Language: when the app knows it, it is passed to Whisper. Otherwise Whisper detects it; if it
-  detects neither English nor French, the more likely of the two is used and the audio is
-  transcribed again in that language (Arabic and others are out of scope). The detected
-  language then chooses the answer's language.
+- Language: when the app knows it, it is passed to Whisper. Otherwise the main model detects
+  it among English, French and Arabic (the most likely of the three); the detected language
+  chooses the answer's language.
+- Arabic (0.12.0) is transcribed by its own model (WHISPER_ARABIC_MODEL): by default
+  oddadmix/whisper-small-arabic-dialectal, a fine-tune of whisper-small on Arabic dialects
+  including Lebanese (Apache-2.0) — an example of transfer learning — converted to CTranslate2
+  int8. Without it, Arabic uses the main model with language="ar". English and French always
+  use the main model (base).
 - The audio (.m4a / AAC from expo-audio, or any format PyAV reads) is decoded in memory and
   never written anywhere; only the transcript is stored.
 - Confidence: a transcript counts as "not understood" when it is empty, when the mean
@@ -32,9 +36,12 @@ from typing import Protocol
 
 import numpy as np
 
-SUPPORTED = ("en", "fr")
+SUPPORTED = ("en", "fr", "ar")
 SAMPLE_RATE = 16_000
 REQUIRED_FILES = ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt")
+# A converted Hugging Face model writes its vocabulary as JSON: model.bin and tokenizer.json
+# are what faster-whisper needs.
+REQUIRED_ARABIC_FILES = ("model.bin", "config.json", "tokenizer.json")
 
 
 class AudioError(ValueError):
@@ -44,7 +51,7 @@ class AudioError(ValueError):
 @dataclass(frozen=True, slots=True)
 class Transcript:
     text: str
-    language: str  # en | fr
+    language: str  # en | fr | ar
     language_probability: float | None  # None when the language was given by the app
     language_given: bool
     avg_logprob: float | None  # mean over the segments, weighted by length
@@ -52,6 +59,7 @@ class Transcript:
     audio_s: float
     decode_ms: float
     transcribe_ms: float
+    model: str = ""  # the model that wrote the text (the Arabic one for Arabic, 0.12.0)
 
     def understood(self, min_avg_logprob: float, max_no_speech_prob: float) -> bool:
         if not self.text.strip():
@@ -96,20 +104,38 @@ class WhisperTranscriber:
         beam_size: int,
         max_audio_s: float,
         hints: dict[str, str] | None = None,
+        arabic_dir: Path | None = None,
+        arabic_name: str | None = None,
     ) -> None:
         missing = [name for name in REQUIRED_FILES if not (model_dir / name).is_file()]
         if missing:
             raise FileNotFoundError(f"faster-whisper model not found in {model_dir}: {missing}")
         from faster_whisper import WhisperModel  # heavy import
 
-        self._model = WhisperModel(
-            str(model_dir),
-            device=device,
-            compute_type="float16" if device == "cuda" else "int8",
-            cpu_threads=threads,
-            local_files_only=True,
-        )
+        def load(path: Path):
+            return WhisperModel(
+                str(path),
+                device=device,
+                compute_type="float16" if device == "cuda" else "int8",
+                cpu_threads=threads,
+                local_files_only=True,
+            )
+
+        self._model = load(model_dir)
         self.model_name = model_name
+        # Arabic model (0.12.0): optional; a missing one is reported, not fatal.
+        self._arabic = None
+        self.arabic_model_name: str | None = None
+        self.arabic_error: str | None = None
+        if arabic_dir is not None:
+            gone = [n for n in REQUIRED_ARABIC_FILES if not (arabic_dir / n).is_file()]
+            try:
+                if gone:
+                    raise FileNotFoundError(f"Arabic model not found in {arabic_dir}: {gone}")
+                self._arabic = load(arabic_dir)
+                self.arabic_model_name = arabic_name or arabic_dir.name
+            except Exception as exc:
+                self.arabic_error = f"{type(exc).__name__}: {exc}"
         self._beam_size = beam_size
         self._max_audio_s = max_audio_s
         self._hints = {lang: text.strip() for lang, text in (hints or {}).items() if text.strip()}
@@ -120,12 +146,16 @@ class WhisperTranscriber:
         samples = decode_audio(audio, self._max_audio_s)
         decode_ms = (time.perf_counter() - start) * 1000
         given = language in SUPPORTED
+        probability = None
         with self._lock:
             start = time.perf_counter()
-            if not given and self._hints:
-                # Hints are in one language: detect first, then transcribe in that language
-                # with its own hints. Mixed English + French hints made Whisper write some
-                # English questions in French (Nov 26).
+            if given:
+                detected = language
+            else:
+                # Detect first (the main model), then transcribe in that language with its
+                # own hints and, for Arabic, its own model. Mixed English + French hints made
+                # Whisper write some English questions in French (Nov 26). A language other
+                # than the three: the most likely of them.
                 detected, probability, all_probs = self._model.detect_language(
                     samples, vad_filter=True
                 )
@@ -133,16 +163,10 @@ class WhisperTranscriber:
                     probs = dict(all_probs or [])
                     detected = max(SUPPORTED, key=lambda code: probs.get(code, 0.0))
                     probability = probs.get(detected)
-                text, info, avg, no_speech = self._run(samples, detected)
-            else:
-                text, info, avg, no_speech = self._run(samples, language if given else None)
-                detected, probability = info.language, info.language_probability
-            if not given and detected not in SUPPORTED:
-                # Out of scope language detected: use the more likely of English and French.
-                probs = dict(info.all_language_probs or [])
-                detected = max(SUPPORTED, key=lambda code: probs.get(code, 0.0))
-                probability = probs.get(detected)
-                text, info, avg, no_speech = self._run(samples, detected)
+            model, used = self._model, self.model_name
+            if detected == "ar" and self._arabic is not None:
+                model, used = self._arabic, self.arabic_model_name or "arabic"
+            text, _info, avg, no_speech = self._run(samples, detected, model)
             transcribe_ms = (time.perf_counter() - start) * 1000
         return Transcript(
             text=text,
@@ -154,14 +178,15 @@ class WhisperTranscriber:
             audio_s=round(samples.size / SAMPLE_RATE, 2),
             decode_ms=round(decode_ms, 1),
             transcribe_ms=round(transcribe_ms, 1),
+            model=used,
         )
 
     def hints_for(self, language: str | None) -> str | None:
         """The hint text for that language; none while the language is unknown."""
         return None if language is None else self._hints.get(language)
 
-    def _run(self, samples: np.ndarray, language: str | None):
-        segments, info = self._model.transcribe(
+    def _run(self, samples: np.ndarray, language: str | None, model=None):
+        segments, info = (model or self._model).transcribe(
             samples,
             language=language,
             hotwords=self.hints_for(language),

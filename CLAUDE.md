@@ -164,6 +164,10 @@ the boolean `frames.informative`.
   pas entendu" (and no "past" keyword) → the session's last answer is said again word for
   word: no evidence, no model call, no quota (`status = repeated`; `nothing_to_repeat`
   when nothing was answered yet). Migration `0007` allows `intent = repeat`.
+- Arabic (0.12.0): the same three intents with Arabic keywords (MSA and Lebanese), matched
+  after removing short vowels and unifying alef forms: past — سابقا, في وقت سابق, من قبل,
+  قبل قليل, قبل شوي, مررت, مرقت, ...; repeat — أعد, كرر, عيدها, لم أسمع, ما سمعت, شو قلت.
+  Language: Arabic script → `ar`. Answers in Modern Standard Arabic.
 - Keyword rules ONLY — no model call for routing. A question without a "past" keyword
   (including an ambiguous one) is "now". A "now" question without a live picture at most
   2 s old (or a stored keyframe that recent) gets "I don't have a current view".
@@ -255,6 +259,10 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
 - google-genai 3.4 (Gemini)
 - ElevenLabs text-to-speech over HTTPS (httpx; 0.9.1): `eleven_flash_v2_5`, free plan
   (non-commercial, "Voice by ElevenLabs"); the phone's expo-speech is the fallback
+- Arabic speech (0.12.0): `oddadmix/whisper-small-arabic-dialectal` (Apache-2.0, whisper-small
+  fine-tuned on Arabic dialects incl. Lebanese — transfer learning), converted to CTranslate2
+  int8 (`whisper-small-arabic-dialectal-ct2`, 248 MB; `download_models.py --arabic`), Arabic
+  only; English and French stay on `WHISPER_MODEL`
 - faster-whisper 1.2 (CTranslate2; `base` 145 MB and `small` 484 MB in `models/weights`);
   measured on the office CPU: base 0.65–1.3 s per question, small 2.5 s — `base` is the
   default (`WHISPER_MODEL`), `small` or larger on the GPU laptop (`docs/technical/voice.md`)
@@ -288,6 +296,7 @@ VISION_PROVIDER=mock         # gemini | ollama | mock (mock until a Gemini key i
 GEMINI_API_KEY=...           GEMINI_MODEL=...
 OLLAMA_URL=http://localhost:11434   OLLAMA_MODEL=qwen3-vl
 WHISPER_MODEL=base           DEVICE=cpu        # cpu | cuda
+WHISPER_ARABIC_MODEL=whisper-small-arabic-dialectal-ct2    # Arabic questions only (0.12.0)
 YOLO_MODEL=yolo11n.pt        MODELS_DIR=models/weights
 SERVER_SAMPLE_FPS=1
 FRAME_RETENTION_MINUTES=30   RETENTION_INTERVAL_S=60
@@ -515,6 +524,10 @@ There is no upload endpoint and no WebRTC publish offer: frames enter only throu
   filter. The phone plays the `obstacle` sound and says the phrase (VoiceOver when running,
   else the phone's voice), never while asking/answering or during an SOS (dropped, not
   queued). Settings → Warnings, on by default, also switchable from the dashboard.
+- Arabic (0.12.0): Settings → Language → العربية. Spoken and announced messages (states for
+  VoiceOver, "I didn't hear anything", SOS, obstacle warnings) are in Arabic; screen labels
+  stay English/French (decided by Jason, Nov 30). Arabic text is shown right to left. The
+  phone's own voice uses `ar-SA` (needs an Arabic voice on the iPhone; to be checked).
 - Keep the screen awake while streaming (`expo-keep-awake`).
 
 ---
@@ -551,7 +564,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.11.0 (obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
+Version 0.12.0 (Arabic; 0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default)
+on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation
 results: `docs/technical/evaluation.md` and `eval/results/`.
@@ -621,3 +635,8 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   the live filter's YOLO result, `obstacle.warning` to the phone and the dashboards, phone
   sound + phrase (en/fr/ar) and setting, dashboard panel and switch; unit-tested only, not yet
   on the iPhone (`mobile/README.md`, section M).
+- **Built, checked on the PC only (0.12.0, branch):** Arabic — detection, routing, MSA
+  answers, safety filter, the dialectal Whisper model (7 synthetic ElevenLabs clips: WER 0.36
+  vs 0.66 for base, 2.5 s median), phone messages and RTL, dashboard RTL, evaluation with 5
+  Arabic questions and 5 searches (`eval/results/*-arabic.md`); not yet on the iPhone
+  (`mobile/README.md`, section N). OCR does not read Arabic script.

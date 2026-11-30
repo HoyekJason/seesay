@@ -27,6 +27,7 @@ def transcriber(hints: dict[str, str]) -> tuple[WhisperTranscriber, FakeWhisper]
     whisper = FakeWhisper()
     t = WhisperTranscriber.__new__(WhisperTranscriber)  # no model files needed
     t._model, t._beam_size = whisper, 1
+    t.model_name, t._arabic, t.arabic_model_name = "fake", None, None
     t._hints = {lang: text.strip() for lang, text in hints.items() if text.strip()}
     return t, whisper
 

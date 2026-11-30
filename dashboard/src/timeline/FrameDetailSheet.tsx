@@ -81,7 +81,9 @@ export function FrameDetailSheet({ frameId, refreshKey, onClose }: Props) {
                   <ul className="space-y-1">
                     {shown.texts.map((line, index) => (
                       <li key={`${index}-${line.text}`}>
-                        <span lang={line.language ?? undefined}>{line.text}</span>{' '}
+                        <bdi dir="auto" lang={line.language ?? undefined}>
+                          {line.text}
+                        </bdi>{' '}
                         <span className="text-sm text-muted-foreground">
                           {Math.round(line.confidence * 100)}%{line.confidence < 0.6 ? ' · uncertain' : ''}
                         </span>

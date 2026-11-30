@@ -4,7 +4,8 @@ Rules given to the model (and enforced afterwards where possible):
 - answer only from the frames, their OCR text and their object labels; never invent;
 - the OCR text is a hint that may be wrong: read the picture itself and trust it (0.7.1 —
   the evaluation showed the model repeating OCR errors such as "DEVGPS");
-- 1 to 2 short sentences, in the question's language;
+- 1 to 2 short sentences, in the question's language (Arabic: Modern Standard Arabic, even
+  for a question asked in a dialect, 0.12.0);
 - "I'm not sure" / "Je ne suis pas sûr" when the evidence is weak, plus what IS known;
 - for past frames, say how long ago they were seen;
 - never say that something is safe (the safety filter enforces it anyway).
@@ -14,7 +15,11 @@ import json
 
 from app.assistant.llm.base import Context, Evidence
 
-LANGUAGE_NAME = {"en": "English", "fr": "French"}
+LANGUAGE_NAME = {
+    "en": "English",
+    "fr": "French",
+    "ar": "Modern Standard Arabic (fusha), even if the question is in a dialect",
+}
 
 SYSTEM = """You describe camera pictures for a blind or visually impaired person.
 Rules:
@@ -34,38 +39,45 @@ Rules:
    You are a helper, not a replacement for a cane or a guide dog.
 Reply with JSON only: {{"answer": "<what to say>", "uncertain": <true|false>}}"""
 
-NOT_SURE = {"en": "I'm not sure", "fr": "Je ne suis pas sûr"}
+NOT_SURE = {"en": "I'm not sure", "fr": "Je ne suis pas sûr", "ar": "لست متأكدًا"}
 
 FIXED = {
     "no_live_frame": {
         "en": "I don't have a current view from the camera right now.",
         "fr": "Je n'ai pas d'image actuelle de la caméra pour le moment.",
+        "ar": "ليست لديّ صورة حالية من الكاميرا الآن.",
     },
     "no_evidence": {
         "en": "I'm not sure: I haven't seen anything matching that in the last {minutes} minutes.",
         "fr": "Je ne suis pas sûr : je n'ai rien vu de tel dans les {minutes} dernières minutes.",
+        "ar": "لست متأكدًا: لم أرَ شيئًا كهذا خلال آخر {minutes} دقيقة.",
     },
     "not_understood": {
         "en": "I didn't catch that. Please ask again.",
         "fr": "Je n'ai pas compris. Pouvez-vous répéter ?",
+        "ar": "لم أفهم. من فضلك اسأل مرة أخرى.",
     },
     "nothing_to_repeat": {
         "en": "I haven't answered anything yet. Please ask your question.",
         "fr": "Je n'ai encore rien répondu. Posez votre question.",
+        "ar": "لم أُجب عن أي شيء بعد. من فضلك اطرح سؤالك.",
     },
     "provider_error": {
         "en": "I can't answer right now.",
         "fr": "Je ne peux pas répondre pour le moment.",
+        "ar": "لا أستطيع الإجابة الآن.",
     },
     "rate_limited": {
         "en": "I can't answer right now: too many questions in the last minute. "
         "Please ask again in a moment.",
         "fr": "Je ne peux pas répondre pour le moment : trop de questions dans la dernière "
         "minute. Redemandez dans un instant.",
+        "ar": "لا أستطيع الإجابة الآن: أسئلة كثيرة في الدقيقة الأخيرة. اسأل مرة أخرى بعد لحظة.",
     },
     "daily_limit": {
         "en": "I can't answer any more questions today: the daily limit has been reached.",
         "fr": "Je ne peux plus répondre aujourd'hui : la limite quotidienne est atteinte.",
+        "ar": "لا أستطيع الإجابة عن مزيد من الأسئلة اليوم: بلغتُ الحد اليومي.",
     },
 }
 
@@ -84,6 +96,11 @@ def system_instruction(language: str) -> str:
 def age_text(age_s: float, language: str) -> str:
     """Human age for the model to repeat ("about 3 minutes ago")."""
     seconds = max(0, round(age_s))
+    if language == "ar":
+        if seconds < 60:
+            return f"منذ {_arabic_count(seconds, 'ثانية', 'ثانيتين', 'ثوانٍ')}"
+        minutes = round(seconds / 60)
+        return f"منذ حوالي {_arabic_count(minutes, 'دقيقة', 'دقيقتين', 'دقائق')}"
     if language == "fr":
         if seconds < 60:
             return f"il y a {seconds} secondes"
@@ -93,6 +110,16 @@ def age_text(age_s: float, language: str) -> str:
         return f"{seconds} seconds ago"
     minutes = round(seconds / 60)
     return f"about {minutes} minute{'s' if minutes > 1 else ''} ago"
+
+
+def _arabic_count(n: int, one: str, two: str, few: str) -> str:
+    """Arabic counted noun: 1 and 2 have their own forms, 3-10 take the plural, 11 and up
+    the singular."""
+    if n == 1:
+        return f"{one} واحدة"
+    if n == 2:
+        return two
+    return f"{n} {few if 3 <= n <= 10 else one}"
 
 
 def describe_frames(frames: list[Evidence], language: str) -> str:

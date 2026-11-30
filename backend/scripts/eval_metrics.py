@@ -13,15 +13,23 @@ from app.assistant.safety import claims_safety
 
 NOT_SURE = re.compile(
     r"\b(not sure|pas s[uû]re?|je ne sais pas|i don'?t know|i cannot see|i can'?t see)\b"
+    # Arabic (0.12.0): "I'm not sure", "not sure", "I don't know", "I can't see"
+    r"|لست متأكد|لست متاكد|غير متأكد|غير متاكد|لا أعرف|لا اعرف|لا أستطيع أن أرى|لا أرى"
 )
 
 
+ARABIC_RANGE = chr(0x0621) + "-" + chr(0x064A)
+ARABIC_DIGITS = str.maketrans({chr(0x0660 + i): str(i) for i in range(10)})
+
+
 def normalise(text: str) -> str:
-    """Lower case, no accents, letters and digits only, single spaces."""
+    """Lower case, no accents (and no Arabic short vowels or hamza marks), Latin and Arabic
+    letters and digits only, single spaces."""
     text = unicodedata.normalize("NFKD", text)
     text = "".join(c for c in text if not unicodedata.combining(c)).lower()
     text = text.replace("’", "'")  # noqa: RUF001 (curly apostrophe)
-    return " ".join(re.findall(r"[a-z0-9]+", text))
+    text = text.translate(ARABIC_DIGITS)
+    return " ".join(re.findall(r"[a-z0-9]+|[" + ARABIC_RANGE + r"]+", text))
 
 
 def words(text: str) -> list[str]:
@@ -125,7 +133,7 @@ def first_relevant_rank(ranked: Sequence[str], relevant: Iterable[str]) -> int |
 
 
 def sentence_count(text: str) -> int:
-    parts = [p for p in re.split(r"(?<=[.!?])\s+", text.strip()) if re.search(r"\w", p)]
+    parts = [p for p in re.split(r"(?<=[.!?؟])\s+", text.strip()) if re.search(r"\w", p)]
     return len(parts)
 
 
