@@ -62,6 +62,9 @@ class SystemStatus(BaseModel):
     world_detection_enabled: bool = False
     world_detection_running: bool = False
     world_detection_skipped: int = 0  # keyframes replaced while waiting (queue of one)
+    # Arabic OCR (0.13.1): switched on (ARABIC_OCR_ENABLED) and its model loaded.
+    arabic_ocr_enabled: bool = False
+    arabic_ocr_loaded: bool = False
     resources: Resources
     checks: dict[str, CheckResult]
 
@@ -139,6 +142,8 @@ async def system_status(
         world_detection_enabled=settings.world_detection_enabled,
         world_detection_running=getattr(state, "world", None) is not None,
         world_detection_skipped=getattr(getattr(state, "world", None), "skipped", 0),
+        arabic_ocr_enabled=settings.arabic_ocr_enabled,
+        arabic_ocr_loaded=bool(getattr(getattr(state, "ocr_reader", None), "has_arabic", False)),
         resources=Resources(
             cpu_percent=psutil.cpu_percent(interval=None),
             process_cpu_percent=round(

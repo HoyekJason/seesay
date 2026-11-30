@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # models
     # base on the office CPU (0.65-1.3 s per question; small 2.5 s); small or larger on a GPU
     whisper_model: str = "base"
+    # Arabic OCR (0.13.1): a second EasyOCR recognizer (Arabic + English) on the same boxes,
+    # only while the phone's language is Arabic. Off by default (Nov 30): with it, live blur
+    # p95 went from 592 to 1096 ms on the simulated phone. Off = the Arabic model is not loaded.
+    arabic_ocr_enabled: bool = False
     # Arabic questions only (0.12.0): a CTranslate2 folder under MODELS_DIR. Default: the
     # dialectal fine-tune of whisper-small (oddadmix/whisper-small-arabic-dialectal, int8).
     # "faster-whisper-small" is the fallback (stock small with language="ar"); empty = Arabic

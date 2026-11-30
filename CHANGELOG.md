@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.13.1 — unreleased, branch feature/keeper-warnings-arabic (Arabic OCR)
+
+- feat(ocr): Arabic OCR, off by default (`ARABIC_OCR_ENABLED=false`; shown in
+  `/api/system/status` and the dashboard's status panel). A second EasyOCR recognizer
+  (`arabic_g1`, Arabic + English, 215 MB) re-reads the boxes the first pass found, on the same
+  960 px copy, only while the phone's language is Arabic; per box the Arabic reading wins when it
+  has Arabic letters and beats the Latin one; stored with `language = "ar"`. Never blocks
+  storage, skipped when the queue is full.
+- Measured: word recall 5/6 (83 %) on 3 synthetic Arabic signs, French signs unchanged; the
+  Arabic pass adds 0.8-2.2 s on signs, 9.9 s on a dense sign, 38.6 s on a handwritten letter;
+  live blur p95 592 → 1096 ms with the phone in Arabic (+85 %) — hence off.
+- `publish_stills --language ar` reports a phone language like the app.
+- eval: 3 synthetic Arabic signs (`eval/make_synthetic_signs.py`, `arabic-reshaper` as a
+  development-only package); the French signs are unchanged.
+- docs: `docs/technical/arabic-ocr.md`, `docs/diagrams/arabic-ocr.md`.
+
 ## 0.13.0 — unreleased, branch feature/keeper-warnings-arabic (doors, stairs, paper)
 
 - feat(processing): YOLO-World v2 small on stored keyframes, off by default

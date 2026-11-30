@@ -163,6 +163,26 @@ counts in `gemini_requests_today`; this guide uses about 12).
 Report: X for each question, any question heard wrongly (the dashboard shows what Whisper
 heard), and whether the answer was heard on silent and through the speaker.
 
+## Doors, stairs and Arabic OCR (iPhone, 0.13.0 / 0.13.1) — section O
+
+Both are off by default; switch them on in `.env` for this test only, then restart the backend:
+`WORLD_DETECTION_ENABLED=true` and `ARABIC_OCR_ENABLED=true`.
+
+1. Dashboard → status panel shows "Doors / stairs: on" and "Arabic OCR: on (when the phone is
+   in Arabic)".
+2. Walk slowly towards a closed wooden door, then stand 1 m from it. Expected: "Door ahead."
+   (three beeps); the dashboard lists it with "keyframe 0.x s old". A glass door is expected
+   NOT to warn.
+3. Stand at the top of a staircase looking down, then at the bottom looking up. Expected:
+   "Stairs ahead." at least once.
+4. Dashboard search: "door", then "stairs". Expected: the frames from steps 2-3.
+5. Settings → Language → العربية. Point the camera at an Arabic sign (print one of
+   `eval/synthetic/ar_*.jpg` on A4). Expected after a few seconds: the frame's detail shows the
+   Arabic text right to left; asking "ماذا كُتب على اللافتة؟" answers with it.
+6. Watch the dashboard's live view during 2-5: report whether it stutters (both features were
+   measured to slow it on the office PC).
+7. Switch both back off in `.env` afterwards.
+
 ## Arabic (iPhone, 0.12.0) — section N
 
 1. iPhone: Settings → Accessibility → Spoken Content → Voices → Arabic: download a voice

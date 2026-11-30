@@ -55,6 +55,14 @@ export function StatusPanel({ state }: { state: SystemState }) {
                     ? 'switched on, model not loaded'
                     : 'off (WORLD_DETECTION_ENABLED=false)'}
               </dd>
+              <dt className="text-muted-foreground">Arabic OCR</dt>
+              <dd>
+                {status.arabic_ocr_loaded
+                  ? 'on (when the phone is in Arabic)'
+                  : status.arabic_ocr_enabled
+                    ? 'switched on, model not loaded'
+                    : 'off (ARABIC_OCR_ENABLED=false)'}
+              </dd>
               <dt className="text-muted-foreground">Models</dt>
               <dd>
                 {Object.entries(status.models_loaded)

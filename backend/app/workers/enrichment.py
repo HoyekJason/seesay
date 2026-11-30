@@ -38,6 +38,7 @@ import contextlib
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -127,6 +128,8 @@ class EnrichmentQueue:
         self._last_ocr: dict[UUID, _LastOcr] = {}  # per session
         self._waiting: deque[EnrichmentJob] = deque()
         self._wake = asyncio.Event()
+        # Arabic OCR (0.13.1): asked once per frame; set by the app (the phone's language).
+        self.arabic_wanted: Callable[[], bool] | None = None
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="enrichment")
         self._task: asyncio.Task[None] | None = None
         self._side_tasks: set[asyncio.Task[None]] = set()
@@ -291,13 +294,27 @@ class EnrichmentQueue:
             self._forget_reference(job)
             event("ocr_skipped_question", True, None, job.ocr_reason)
         else:
+            # Arabic (0.13.1): a second recognizer on the same boxes, only while the phone's
+            # language is Arabic.
+            arabic = bool(self.arabic_wanted and self.arabic_wanted())
+            arabic = arabic and getattr(self._reader, "has_arabic", False)
             try:
                 texts = await loop.run_in_executor(
-                    self._executor, read_downscaled, self._reader, image, self._policy.max_side
+                    self._executor,
+                    read_downscaled,
+                    self._reader,
+                    image,
+                    self._policy.max_side,
+                    arabic,
                 )
                 ocr_ok = True
                 self.ocr_runs += 1
-                event("ocr", True, _ms(start), {"texts": len(texts), **(job.ocr_reason or {})})
+                detail = {"texts": len(texts), **(job.ocr_reason or {})}
+                if arabic:
+                    detail["arabic"] = True
+                    detail["arabic_ms"] = getattr(self._reader, "last_arabic_ms", None)
+                    detail["arabic_texts"] = sum(t.language == "ar" for t in texts)
+                event("ocr", True, _ms(start), detail)
             except Exception as exc:
                 self._forget_reference(job)
                 logger.exception("OCR failed for frame %s; kept without text", job.frame_id)

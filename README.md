@@ -130,6 +130,14 @@ view on the office PC (live blur p95 592 → 1572 ms inside the server, 2242 ms 
 one-thread process: 4 physical cores, none idle); see
 `docs/technical/world.md`. The dashboard's status panel shows whether it is on.
 
+## Arabic OCR (0.13.1, off by default)
+
+`ARABIC_OCR_ENABLED=true` reads Arabic text too, while the phone's language is Arabic: a
+second EasyOCR recognizer (Arabic + English) re-reads the text boxes the normal pass found. On
+three synthetic Arabic signs it read 5 of 6 words. Off by default because it slowed the live
+view on the office PC (live blur p95 592 → 1096 ms) and can take up to 39 s on a page full of
+handwriting; see `docs/technical/arabic-ocr.md`.
+
 ## Privacy
 
 - **Faces are blurred before storage.** The server checks every frame for faces and persons and

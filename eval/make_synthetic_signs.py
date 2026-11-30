@@ -9,6 +9,12 @@ result is NOT a real photo — results on these images are reported separately a
 
 Writes eval/synthetic/*.jpg and eval/synthetic/ground_truth.json (same format as the scene
 photos: file name -> the lines of text in it). Deterministic (fixed seed).
+
+Arabic signs (0.13.1, ar_*.jpg): Pillow here has no complex-text layout, so each Arabic line is
+shaped with `arabic-reshaper` (a development-only package, not in requirements.txt:
+`pip install arabic-reshaper==3.1.0`) and reversed into visual order before drawing; the ground
+truth keeps the normal (logical) text. They are added after the French signs, so the French
+images stay the same.
 """
 
 import json
@@ -36,10 +42,27 @@ SIGNS = [
      (25, 25, 25), (255, 250, 235), (220, 214, 200), 0.05, 0.6, 1.0),
     ("fr_defense_de_fumer.jpg", ["DÉFENSE DE FUMER"], "verdana.ttf", (200, 20, 20),
      (250, 250, 250), (205, 200, 195), -0.14, 0.6, 0.85),
+    # Arabic (0.13.1)
+    ("ar_makhraj_tawari.jpg", ["مخرج الطوارئ"], "arialbd.ttf", (255, 255, 255),
+     (0, 128, 60), (214, 206, 190), 0.07, 0.7, 0.9),
+    ("ar_mamnou_tadkhin.jpg", ["ممنوع التدخين"], "arialbd.ttf", (200, 20, 20),
+     (250, 250, 250), (205, 200, 195), -0.10, 0.6, 0.85),
+    ("ar_qaat_ijtimaat.jpg", ["قاعة الاجتماعات", "204"], "arial.ttf", (30, 30, 30),
+     (235, 235, 235), (196, 170, 130), 0.05, 0.6, 1.0),
 ]
 
 
+def for_drawing(line: str) -> str:
+    """Arabic: joined letter forms, right-to-left (visual order); anything else unchanged."""
+    if not any("\u0600" <= ch <= "\u06ff" for ch in line):
+        return line
+    import arabic_reshaper  # development-only package (see the module docstring)
+
+    return arabic_reshaper.reshape(line)[::-1]
+
+
 def draw_sign(lines, font_file, text_rgb, sign_rgb, wall_rgb, rng) -> np.ndarray:
+    lines = [for_drawing(line) for line in lines]
     wall = np.full((H, W, 3), wall_rgb, np.float32)
     wall += rng.normal(0, 6, (H, W, 1))  # plaster texture
     image = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8))

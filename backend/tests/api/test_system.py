@@ -64,6 +64,8 @@ def test_status_reports_models_and_queue(client: TestClient) -> None:
     assert body["gemini_daily_limit"] == 500
     # YOLO-World (0.13.0) is off by default and then not running
     assert body["world_detection_enabled"] is False and body["world_detection_running"] is False
+    # Arabic OCR (0.13.1) is off by default
+    assert body["arabic_ocr_enabled"] is False and body["arabic_ocr_loaded"] is False
     assert "gemini_requests_today" in body  # None here: no database in this test
 
 

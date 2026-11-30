@@ -157,6 +157,7 @@ def load_enrichers(settings: Settings) -> Enrichers:
         settings.device,
         settings.thresholds.ocr_keep_confidence,
         settings.processing_threads,
+        settings.arabic_ocr_enabled,
     )
     with _cache_lock:
         if key not in _enricher_cache:
@@ -179,6 +180,7 @@ def _load_enrichers(settings: Settings, ocr_dir: Path, clip_dir: Path) -> Enrich
             settings.ocr_languages,
             settings.device,
             settings.thresholds.ocr_keep_confidence,
+            arabic=settings.arabic_ocr_enabled,
         )
         reader.read(np.zeros((64, 64, 3), np.uint8))  # warm up
     except Exception as exc:

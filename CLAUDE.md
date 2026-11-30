@@ -257,6 +257,8 @@ Installed and in use (exact pins in `backend/requirements*.txt` and the `package
   poles on keyframes (0.13.0), off by default (`WORLD_DETECTION_ENABLED`)
 - OpenCV SFace (`face_recognition_sface_2021dec.onnx`, 38.7 MB) — only for the keeper
   exception (0.10.0); without it everyone is blurred
+- EasyOCR Arabic (0.13.1): `arabic_g1` (`arabic.pth`, 215 MB), a second recognizer on the same
+  boxes while the phone is in Arabic; off by default (`ARABIC_OCR_ENABLED`)
 - EasyOCR 1.7 (en, fr; `craft_mlt_25k` + `latin_g2`), installed with `--no-deps` because it
   asks for the headless OpenCV build; its real dependencies are in `requirements.txt`
 - sentence-transformers 6 with `clip-ViT-B-32` (image embedding, 512-dim, normalised) and
@@ -312,6 +314,7 @@ OBSTACLE_CLASSES=["person","car","bicycle","motorcycle","bus","truck","chair","b
 OBSTACLE_MIN_AREA=0.15       OBSTACLE_MIN_GROWTH=0.30  OBSTACLE_GROWTH_PICTURES=3   OBSTACLE_COOLDOWN_S=8
 OBSTACLE_APPROACH_MIN_AREA=0.05
 WORLD_DETECTION_ENABLED=false WORLD_MIN_CONFIDENCE=0.2  WORLD_WARNING_MAX_AGE_S=2   # 0.13.0
+ARABIC_OCR_ENABLED=false                                                           # 0.13.1
 FACE_RECHECK_THRESHOLD=0.3   FACE_RECHECK_MAX_ROUNDS=2
 PUBLISH_MAX_FRAME_BYTES=4194304   PUBLISH_MAX_SIDE=1920   STREAM_STALL_SECONDS=3
 OBJECT_STORE_CONFIDENCE=0.4  ENRICHMENT_QUEUE_SIZE=4
@@ -570,7 +573,8 @@ The phone app must be usable without looking at the screen.
 
 ## Current phase
 
-Version 0.13.0 (doors / stairs / paper with YOLO-World, off by default; 0.12.0: Arabic;
+Version 0.13.1 (Arabic OCR, off by default; 0.13.0: doors / stairs / paper with YOLO-World,
+off by default; 0.12.0: Arabic;
 0.11.0: obstacle warnings; 0.10.0: keeper exception, off by default) on branch `feature/keeper-warnings-arabic`, not merged; `main` and the demo tag
 `v0.9.3-demo` are 0.9.3. Pushed to
 github.com/HoyekJason/seesay. Evaluation
@@ -650,3 +654,6 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   doors and stairs found on Commons photos, glass doors and paper not; live blur p95 592 ms →
   1572 ms in the server process and 2242 ms in its own one-thread process (4 physical cores,
   no idle one), so `WORLD_DETECTION_ENABLED=false` (`docs/technical/world.md`).
+- **Built, measured on the PC (0.13.1, branch, off by default):** Arabic OCR — word recall 5/6
+  on 3 synthetic Arabic signs, French unchanged; live blur p95 592 → 1096 ms with the phone in
+  Arabic, so `ARABIC_OCR_ENABLED=false` (`docs/technical/arabic-ocr.md`).

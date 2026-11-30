@@ -26,6 +26,9 @@ export interface SystemStatus {
   /** 0.13.0: YOLO-World on keyframes (doors, stairs, poles): switched on, and running. */
   world_detection_enabled?: boolean
   world_detection_running?: boolean
+  /** 0.13.1: Arabic OCR (only while the phone's language is Arabic). */
+  arabic_ocr_enabled?: boolean
+  arabic_ocr_loaded?: boolean
   elevenlabs_chars_today?: number | null
   elevenlabs_credits_today?: number | null
   elevenlabs_daily_char_limit?: number

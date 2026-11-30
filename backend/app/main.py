@@ -122,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         await _load_keeper(state)
         enrichers = await asyncio.to_thread(load_enrichers, settings)
+        state.ocr_reader = enrichers.reader  # for the status: is the Arabic pass loaded
         state.text_embedder, _ = await asyncio.to_thread(load_text_embedder, settings)
         state.transcriber, _ = await asyncio.to_thread(load_transcriber, settings)
         world_detector, state.world_error = await asyncio.to_thread(load_world_detector, settings)
@@ -182,6 +183,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state.phone = PhoneSettingsHub(state.bus)
         state.alerts = AlertBook(state.bus)
         state.streams.on_obstacle = state.phone.notify  # obstacle warnings to the phone (0.11.0)
+        # Arabic OCR (0.13.1) only while the phone's language is Arabic
+        state.enrichment.arabic_wanted = lambda: (
+            (state.phone.settings or {}).get("questionLanguage") == "ar"
+        )
         if state.world is not None:  # keyframe warnings (0.13.0): same phone, same recent list
             state.world.on_obstacle = state.phone.notify
             state.world.recent = state.streams.obstacles.recent

@@ -157,6 +157,21 @@ Standard Arabic) and 5 Arabic search queries added, and 7 Arabic voice clips (El
   spelling variants as errors ("عالباب" heard as "على الباب"). The clips are synthetic, so this
   is a best case; real Lebanese speech is not measured.
 
+## Doors, stairs and Arabic OCR (0.13.0 / 0.13.1) — Nov 30, office PC
+
+Both are **off by default** because they slowed the live view beyond +30 % (live blur p95,
+simulated phone, 60 s at 2 pictures/s, baseline 592 ms):
+
+| Feature | Quality | Live blur p95 |
+|---|---|---|
+| YOLO-World in the server process | doors 2/2, stairs 3/3, plain wall clean; glass doors 0/3, paper 0/2 | 1572 ms |
+| YOLO-World in its own 1-thread process | same | 2242 ms |
+| Arabic OCR (phone in Arabic) | word recall 5/6 on 3 synthetic Arabic signs; French unchanged | 1096 ms |
+
+Details: `docs/technical/world.md`, `docs/technical/arabic-ocr.md`. Note for the OCR table of
+`scripts/evaluate.py`: `eval/synthetic` now has 3 Arabic signs, read without the Arabic pass
+there (it runs only while the phone is in Arabic), so the synthetic OCR recall drops.
+
 ## Limits of this evaluation
 
 - Small sets: 12 real photos, 22 queries, 20 questions — enough to compare versions, not to

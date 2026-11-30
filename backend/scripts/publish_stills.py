@@ -202,6 +202,11 @@ async def main() -> None:
     parser.add_argument("--height", type=int, default=720)
     parser.add_argument("--quality", type=int, default=70)
     parser.add_argument("--images", type=Path, help="send the .jpg files of this folder")
+    parser.add_argument(
+        "--language",
+        choices=["auto", "en", "fr", "ar"],
+        help="report this phone language, like the app (ar: the Arabic OCR pass runs, 0.13.1)",
+    )
     args = parser.parse_args()
 
     token = os.environ.get("API_TOKEN", "")
@@ -268,6 +273,12 @@ async def main() -> None:
         ) as ws:
             await ws.send(json.dumps({"type": "hello", "now_ms": int(time.time() * 1000)}))
             print("hello:", await ws.recv())
+            if args.language:  # the app reports its settings right after hello
+                await ws.send(
+                    json.dumps(
+                        {"type": "settings", "settings": {"questionLanguage": args.language}}
+                    )
+                )
             cpu_task = asyncio.create_task(sample_cpu())
             started = time.monotonic()
             next_at = started
