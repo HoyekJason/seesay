@@ -37,11 +37,15 @@ office scene photos.
 | paper (letter, card) | — / 0.17 | **no** |
 | office glass doors (3 photos) | ≤ 0.06 | **no** |
 
-**Keyframe age (iPhone test, Dec 1):** on the office PC a keyframe is 2.5-3.5 s old when
-YOLO-World has finished with it (storage pipeline ~1.4 s + detection ~1.2 s + up to 1 s until
-the next sample), so most door / stairs warnings are dropped by `WORLD_WARNING_MAX_AGE_S=2`
-(logged: "keyframe warning door dropped: 3.4 s old"); the dashboard still shows the keyframe's
-labels (`frame.world`). Raising the limit, or a faster machine, lets them through.
+**Keyframe age — the trade-off (iPhone test, Dec 1):** on the office PC a keyframe is 2.5-3.5 s
+old when YOLO-World has finished with it (storage pipeline ~1.4 s + detection ~1.2 s + up to
+1 s until the next sample). With the first limit of 2 s every door / stairs warning was dropped
+(logged: "keyframe warning door dropped: 3.4 s old"). The limit is now **4 s**
+(`WORLD_WARNING_MAX_AGE_S=4`): **on this CPU a door or stairs warning can be up to 4 s old** —
+at walking pace (~1.2 m/s) the door may then be up to ~5 m closer than the warning implies. On
+a GPU the same steps are expected to take under 1 s (not measured yet: the GPU laptop is not
+set up). The live obstacle warnings (person, car, chair, ...) are not affected: they come from
+every live picture and are never older than the picture itself.
 
 **Known limits:** glass doors are not detected (Gemini answers about them when asked); paper is
 not found on these photos; open and closed doors are not told apart (Gemini does that). The next
@@ -60,8 +64,8 @@ MobileCLIP text encoder once).
   their own monitor. Phrases: "Door ahead." / "Une porte devant vous." / "باب أمامك.", "Stairs
   ahead." / "Un escalier devant vous." / "درج أمامك.", "Pole ahead." / "Un poteau devant
   vous." / "عمود أمامك." and the "coming closer" forms — all pass the safety filter. The event
-  says `source: "keyframe"` and `age_s`; a keyframe older than 2 s (`WORLD_WARNING_MAX_AGE_S`)
-  does not warn. Paper and sign never warn.
+  says `source: "keyframe"` and `age_s`; a keyframe older than 4 s (`WORLD_WARNING_MAX_AGE_S`,
+  see the trade-off above) does not warn. Paper and sign never warn.
 
 ## Performance (simulated phone, 60 s at 2 pictures/s, the 8 Commons photos)
 

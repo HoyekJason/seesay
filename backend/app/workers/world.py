@@ -9,7 +9,8 @@ Results:
 - the labels are stored in `detected_objects` with `source = 'world'` (search finds them);
 - door, stairs and pole go through their own obstacle monitor (Part 1's rules: size + middle
   third, approaching, cooldown); a warning says it comes from a keyframe and how old that
-  keyframe is, and is not sent when it is older than WORLD_WARNING_MAX_AGE_S (2 s);
+  keyframe is, and is not sent when it is older than WORLD_WARNING_MAX_AGE_S (4 s: on the office
+  CPU a keyframe is 2.5-3.5 s old by the time it has been stored and analysed);
 - a `world` step with its duration goes to `pipeline_events` (busy time per second).
 
 A failure is recorded and the frame stays stored without these labels.
@@ -68,7 +69,7 @@ class WorldQueue:
         sink: WorldSink,
         bus: EventBus,
         monitor: ObstacleMonitor,
-        max_warning_age_s: float = 2.0,
+        max_warning_age_s: float = 4.0,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._detector = detector

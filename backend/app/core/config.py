@@ -287,7 +287,9 @@ class Settings(BaseSettings):
     world_separate_process: bool = True
     world_imgsz: int = Field(default=640, ge=320, le=1280)
     world_warn_classes: list[str] = ["door", "stairs", "pole"]  # paper and sign: search only
-    world_warning_max_age_s: float = Field(default=2.0, gt=0)  # older keyframes do not warn
+    # Older keyframes do not warn. 4 s (Dec 1): on the office CPU a keyframe is 2.5-3.5 s old
+    # when YOLO-World has finished with it, so 2 s let no door / stairs warning through.
+    world_warning_max_age_s: float = Field(default=4.0, gt=0)
 
     # enrichment (stage 2: OCR + embedding, on its own worker)
     ocr_languages: list[str] = ["en", "fr"]

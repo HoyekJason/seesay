@@ -59,7 +59,10 @@ def job(age_s: float = 0.5) -> WorldJob:
 def queue(found: list[Detection], fail: bool = False) -> tuple[WorldQueue, FakeSink, EventBus]:
     sink, bus = FakeSink(), EventBus()
     rule = Settings(_env_file=None).world_obstacle_rule
-    q = WorldQueue(FakeDetector(found, fail), sink, bus, ObstacleMonitor(rule), 2.0, lambda: NOW)
+    max_age = Settings(_env_file=None).world_warning_max_age_s  # the default, 4 s
+    q = WorldQueue(
+        FakeDetector(found, fail), sink, bus, ObstacleMonitor(rule), max_age, lambda: NOW
+    )
     return q, sink, bus
 
 
@@ -152,12 +155,31 @@ def test_paper_and_signs_never_warn(label: str) -> None:
     assert not [e for e in events if e["type"] == "obstacle.warning"]
 
 
-def test_a_keyframe_older_than_2_s_does_not_warn_but_is_stored() -> None:
+def test_the_default_age_limit_is_4_s() -> None:
+    assert Settings(_env_file=None).world_warning_max_age_s == 4.0
+
+
+def test_a_keyframe_3_4_s_old_still_warns() -> None:
+    """The age measured on the office CPU (Dec 1): with the old 2 s limit it was dropped."""
+    q, _, bus = queue([big("door")])
+
+    async def run():
+        try:
+            return await _events(bus, lambda: q.process(job(age_s=3.4)))
+        finally:
+            await q.stop()
+
+    _, events = asyncio.run(run())
+    warnings = [e for e in events if e["type"] == "obstacle.warning"]
+    assert [w["label"] for w in warnings] == ["door"] and warnings[0]["age_s"] == 3.4
+
+
+def test_a_keyframe_older_than_4_s_does_not_warn_but_is_stored() -> None:
     q, sink, bus = queue([big("stairs")])
 
     async def run():
         try:
-            return await _events(bus, lambda: q.process(job(age_s=2.5)))
+            return await _events(bus, lambda: q.process(job(age_s=4.5)))
         finally:
             await q.stop()
 

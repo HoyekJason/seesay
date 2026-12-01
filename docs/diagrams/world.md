@@ -14,7 +14,7 @@ live picture ─► live filter (YuNet + YOLO) ─► dashboard view          (u
                          YOLO-World s (offline vocabulary, ≥ 0.2)
                           ├─► detected_objects source='world' ─► text search "door"/"stairs"
                           └─► door / stairs / pole ─► own ObstacleMonitor (Part 1 rules)
-                                    │ keyframe age ≤ 2 s?
+                                    │ keyframe age ≤ 4 s?
                                     ▼
                     obstacle.warning {source: keyframe, age_s, phrases en/fr/ar}
                           ├─► /ws/events (dashboard)   └─► phone (same rules as Part 1)

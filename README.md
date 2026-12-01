@@ -130,6 +130,11 @@ view on the office PC (live blur p95 592 → 1572 ms inside the server, 2242 ms 
 one-thread process: 4 physical cores, none idle); see
 `docs/technical/world.md`. The dashboard's status panel shows whether it is on.
 
+Trade-off: a door or stairs warning comes from a keyframe that has been stored and analysed
+first, so **on this CPU it can be up to 4 s old** (`WORLD_WARNING_MAX_AGE_S=4`; measured 2.5-3.5
+s). On a GPU it is expected to be under 1 s (not measured yet). Live warnings (person, car,
+chair, ...) come from every live picture and are not delayed like this.
+
 ## Arabic OCR (0.13.1, off by default)
 
 `ARABIC_OCR_ENABLED=true` reads Arabic text too, while the phone's language is Arabic: a

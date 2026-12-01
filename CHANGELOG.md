@@ -24,6 +24,11 @@
   stored frames with the matched text, score parts and age; a result opens the frame's detail
   drawer. (There had only been an empty placeholder, `src/search/index.ts`, since the first
   dashboard commit.)
+- change(processing): `WORLD_WARNING_MAX_AGE_S` default 2 → **4 s**. On the office CPU a keyframe
+  is 2.5-3.5 s old when YOLO-World finishes, so with 2 s no door / stairs warning could ever be
+  spoken. Trade-off documented (README, `docs/technical/world.md`): on this CPU such a warning
+  can be up to 4 s old; on a GPU it is expected under 1 s (not measured). Doors / stairs stay
+  off by default.
 
 ## 0.13.2 — unreleased, branch feature/keeper-warnings-arabic (Lebanese style)
 
