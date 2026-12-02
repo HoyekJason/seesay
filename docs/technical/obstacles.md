@@ -48,4 +48,12 @@ safety filter, and a test checks that every one passes unchanged.
 - The growth rule starts at 5 % of the frame; below that, a growing box is ignored. Tune
   `OBSTACLE_MIN_GROWTH` and `OBSTACLE_APPROACH_MIN_AREA` with real walks.
 - YOLO sees the classes it was trained on. A wall, a step, a pole or a hole gives no warning.
-- Nothing has been tried on the iPhone yet (`mobile/README.md`, section M).
+- Verified on the iPhone (Dec 2, 0.13.4, e954831): chair, person and door warnings are spoken
+  and the thinking tone plays. **Known limit:** with several obstacles close together the
+  warnings come one after another with some delay — the phone says one at a time, holds one
+  waiting warning (dropped when older than 2 s) and waits until the iPhone's voice is silent
+  before the next beep — and a phrase is occasionally cut off a little. iOS speech
+  (`expo-speech`) sometimes stops a phrase without reporting its end; the phone then clears it
+  after at most 3 s (`mobile/src/lib/warningSpeaker.ts`). Accepted for the demo.
+- YOLO-World door / stairs / pole warnings need `WORLD_DETECTION_ENABLED=true`, which is off by
+  default (CPU cost, `docs/technical/world.md`).

@@ -40,6 +40,10 @@
   warning phrase could leave the session where the tone was not heard); a tick that gets no
   answer from the mode change or the rewind plays anyway after 300 ms. Not verified on the
   iPhone: which iOS step silenced the tone is not proven.
+- docs: verified on the iPhone (Dec 2, e954831, after a full reload): warnings and the thinking
+  tone work. Known limit: with several obstacles close together the warnings are spoken one
+  after another with some delay, and a phrase is occasionally cut off a little
+  (`docs/technical/obstacles.md`).
 
 ## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
 

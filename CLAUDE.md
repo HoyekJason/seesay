@@ -649,6 +649,9 @@ results: `docs/technical/evaluation.md` and `eval/results/`.
   the live filter's YOLO result, `obstacle.warning` to the phone and the dashboards, phone
   sound + phrase (en/fr/ar) and setting, dashboard panel and switch; unit-tested only, not yet
   on the iPhone (`mobile/README.md`, section M).
+- **Verified on the iPhone (Dec 2, 0.13.4):** obstacle warnings (chair, person, door) spoken and
+  the thinking tone heard. Known limit: several obstacles close together → warnings one after
+  another with some delay, occasionally a phrase cut off a little (`docs/technical/obstacles.md`).
 - **Built, checked on the PC only (0.12.0, branch):** Arabic — detection, routing, MSA
   answers, safety filter, the dialectal Whisper model (7 synthetic ElevenLabs clips: WER 0.36
   vs 0.66 for base, 2.5 s median), phone messages and RTL, dashboard RTL, evaluation with 5
