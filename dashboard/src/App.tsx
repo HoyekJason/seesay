@@ -122,14 +122,16 @@ function Dashboard({ dark, onDark, large, onLarge }: DashboardProps) {
           </Suspense>
         </main>
       ) : (
-        <main className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)_minmax(16rem,20rem)]">
+        // 0.13.3: on wide screens the first row is one window high (minus the header); the three
+        // columns fill it and scroll inside, so no column stops halfway.
+        <main className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4 xl:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)_minmax(16rem,20rem)] xl:grid-rows-[minmax(32rem,calc(100dvh-8rem))_auto_auto]">
           <LiveView
             stalled={stream?.live === true && stream.stalled === true}
             lastFrameAgeS={stream?.last_frame_age_s ?? null}
             privacyNotice={privacyMessage(stream)}
           />
           <QuestionHistory events={events} />
-          <div className="flex flex-col gap-4">
+          <div className="flex min-h-0 flex-col gap-4 xl:overflow-y-auto xl:pr-1">
             <PrivacyPanel status={system.status} config={system.config} frames={frames.frames} stream={stream} />
             <PhoneSettingsPanel events={events} />
             <ObstaclePanel events={events} />

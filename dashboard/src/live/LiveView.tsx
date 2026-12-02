@@ -51,7 +51,7 @@ export function LiveView({ stalled = false, lastFrameAgeS = null, privacyNotice 
 
   const { text, tone } = stateText(state, stats)
   return (
-    <Card className="gap-3 py-4" aria-labelledby="live-title" id="live" tabIndex={-1}>
+    <Card className="min-h-0 gap-3 py-4 xl:h-full" aria-labelledby="live-title" id="live" tabIndex={-1}>
       <CardHeader className="px-4">
         <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
           <h2 id="live-title">Live view</h2>
@@ -60,8 +60,8 @@ export function LiveView({ stalled = false, lastFrameAgeS = null, privacyNotice 
           </Badge>
         </CardTitle>
       </CardHeader>
-      <CardContent className="px-4">
-        <div className="relative mx-auto aspect-[9/16] max-h-[68vh] w-full max-w-sm overflow-hidden rounded-lg bg-black">
+      <CardContent className="flex min-h-0 flex-1 flex-col justify-center px-4">
+        <div className="relative mx-auto aspect-[9/16] max-h-[68vh] w-full max-w-sm overflow-hidden rounded-lg bg-black xl:max-h-full">
           <video
             ref={videoRef}
             autoPlay

@@ -24,6 +24,12 @@
   stored frames with the matched text, score parts and age; a result opens the frame's detail
   drawer. (There had only been an empty placeholder, `src/search/index.ts`, since the first
   dashboard commit.)
+- fix(dashboard): on wide screens (≥ 1280 px) the first row is one window high and the live view,
+  the questions and the side panels fill it and scroll inside (no column stopping halfway;
+  checked at 1366×768, 1872 and 1920×1080); "Retention" no longer stays "?" (the config is
+  asked for again until it arrives); the privacy note says faces are blurred except an enrolled,
+  consenting keeper while the keeper exception is on; the ask box says "English, French or
+  Arabic".
 - change(processing): `WORLD_WARNING_MAX_AGE_S` default 2 → **4 s**. On the office CPU a keyframe
   is 2.5-3.5 s old when YOLO-World finishes, so with 2 s no door / stairs warning could ever be
   spoken. Trade-off documented (README, `docs/technical/world.md`): on this CPU such a warning

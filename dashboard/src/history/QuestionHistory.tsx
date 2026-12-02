@@ -185,14 +185,14 @@ export function QuestionHistory({ events }: { events: EventStream }) {
 
   const newest = items[0]
   return (
-    <Card className="min-h-0 gap-3 py-4" aria-labelledby="questions-title">
+    <Card className="min-h-0 gap-3 py-4 xl:h-full" aria-labelledby="questions-title">
       <CardHeader className="px-4">
         <CardTitle className="flex items-center gap-2 text-lg">
           <h2 id="questions-title">Questions</h2>
           <Badge variant="outline">{items.length} shown</Badge>
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-col gap-3 px-4">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4">
         <form className="flex gap-2" onSubmit={onAsk}>
           <label htmlFor="ask-text" className="visually-hidden">
             Question
@@ -201,7 +201,7 @@ export function QuestionHistory({ events }: { events: EventStream }) {
             id="ask-text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask in English or French, e.g. What was written on the wall earlier?"
+            placeholder="Ask in English, French or Arabic, e.g. What was written on the wall earlier?"
             maxLength={500}
             dir="auto"
             className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
@@ -222,7 +222,7 @@ export function QuestionHistory({ events }: { events: EventStream }) {
         {items.length === 0 ? (
           <p className="text-muted-foreground">No questions yet.</p>
         ) : (
-          <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+          <ol className="max-h-[70vh] min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 xl:max-h-none">
             {items.map((item) => (
               <AnswerCard key={item.question_id} item={item} onSource={setSelected} />
             ))}

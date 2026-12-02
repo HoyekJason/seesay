@@ -1,4 +1,4 @@
-// GET /api/system/status every 5 s and GET /api/system/config once, shared by the header,
+// GET /api/system/status every 5 s and GET /api/system/config until it arrives, shared by the header,
 // the privacy panel and the system panel (one poll for the whole page).
 import { useEffect, useState } from 'react'
 import { fetchSystemConfig, fetchSystemStatus, type SystemConfig, type SystemStatus } from '../api/system.ts'
@@ -18,8 +18,20 @@ export function useSystemStatus(): SystemState {
 
   useEffect(() => {
     let cancelled = false
-    const load = () =>
-      fetchSystemStatus()
+    let haveConfig = false
+    // The config is asked for until it arrives (0.13.3: fetched only once, a dashboard opened
+    // before the backend — or before signing in — kept showing "Retention ?").
+    const loadConfig = () =>
+      fetchSystemConfig()
+        .then((c) => {
+          if (cancelled) return
+          haveConfig = true
+          setConfig(c)
+        })
+        .catch(() => undefined) // tried again with the next status poll
+    const load = () => {
+      if (!haveConfig) void loadConfig()
+      return fetchSystemStatus()
         .then((s) => {
           if (cancelled) return
           setStatus(s)
@@ -28,13 +40,9 @@ export function useSystemStatus(): SystemState {
         .catch((err: unknown) => {
           if (!cancelled) setError(err instanceof Error ? err.message : String(err))
         })
+    }
     void load()
     const id = window.setInterval(() => void load(), POLL_MS)
-    fetchSystemConfig()
-      .then((c) => {
-        if (!cancelled) setConfig(c)
-      })
-      .catch(() => undefined) // the retention line then says "unknown"
     return () => {
       cancelled = true
       window.clearInterval(id)

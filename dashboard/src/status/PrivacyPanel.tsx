@@ -50,7 +50,8 @@ export function PrivacyPanel({ status, config, frames, stream }: Props) {
           <Row label="Live pictures withheld" value={String(stream?.frames_withheld ?? 0)} />
         </dl>
         <p className="mt-2 text-xs text-muted-foreground">
-          Faces are blurred before anything is stored or shown. No face recognition. The live view is never recorded.
+          Faces are blurred before anything is stored or shown, except an enrolled keeper who consented, when the
+          keeper exception is on. The live view is never recorded.
         </p>
       </CardContent>
     </Card>
