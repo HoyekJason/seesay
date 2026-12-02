@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.4 — unreleased, branch feature/keeper-warnings-arabic (door-walk findings, Dec 2)
+
+- fix(mobile): one waiting obstacle warning. The door walk (Dec 2) showed the server sent 4 door
+  warnings (keyframe age 0.84-1.06 s, under the 4 s limit), but a door warning that arrived
+  0.17 s after a chair warning was dropped by the phone (one warning at a time, no queue). Now a
+  warning arriving while another is said waits in ONE slot and is said right after it if it is
+  under 2 s old (`WAITING_MAX_AGE_MS`); a second one, or a waiting one that got older, is
+  dropped. Still fully silent during a question or an answer (a question empties the slot).
+
 ## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
 
 - fix(mobile): obstacle warnings — the phrase was often lost after the beep. Now one warning at a
