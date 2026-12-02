@@ -18,6 +18,14 @@
   announced, busy, stopped, dropped-extra, dropped-old, warnings-off). Sent with the existing
   `POST /api/questions/{id}/timings` (no migration: JSONB), shown under each answer in the
   dashboard's question history. Playback behaviour unchanged.
+- fix(mobile): obstacle warnings stuck after the first one. The playback log (iPhone, Dec 2)
+  showed every warning 4-8 s after the first as `dropped-extra`: one step of the first warning
+  never reported its end, so the warning stayed "active" for good. Every step now has a safety
+  timer and whichever comes first — the step's callback or the timer — moves on: audio mode
+  4 s, beep 1.45 s, VoiceOver check 1 s, phrase = 80 ms per character + 1 s, at most 4 s
+  (outcome `timed-out`; the phrase is not cut). `stop()` ends the step in progress at once.
+  Which callback hung is not proven (expo-speech `onDone` on iOS is the likely one); the log's
+  `timed-out` count will tell.
 
 ## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
 

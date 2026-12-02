@@ -1,5 +1,5 @@
 // Obstacle warnings on the phone (0.13.2 fix): beep, then the phrase; never during a question.
-import { BEEP_MS, WAITING_MAX_AGE_MS, WarningSpeaker, type WarningDeps } from './warningSpeaker'
+import { BEEP_MS, phraseTimeoutMs, STEP_MAX_MS, WAITING_MAX_AGE_MS, WarningSpeaker, type WarningDeps } from './warningSpeaker'
 
 function deps(overrides: Partial<WarningDeps> = {}) {
   const log: string[] = []
@@ -131,7 +131,7 @@ describe('WarningSpeaker', () => {
     speaker.stop() // onQuestionStart
     await new Promise((r) => setTimeout(r, 0))
     expect(log.filter((l) => l.startsWith('speak:'))).toEqual(['speak:Chair ahead.'])
-    expect(outcomes).toEqual(['Door ahead.=busy'])
+    expect(outcomes).toEqual(['Door ahead.=busy', 'Chair ahead.=stopped'])
     expect(speaker.hasWaiting).toBe(false)
   })
 
@@ -144,5 +144,65 @@ describe('WarningSpeaker', () => {
     expect(log).toContain('stop')
     expect(speaker.speaking).toBe(false)
     void pending
+  })
+
+  // iPhone log (Dec 2): after one warning every later one was "dropped-extra" — the speech-done
+  // callback never came, so the slot was never cleared.
+  describe('safety timers', () => {
+    beforeEach(() => jest.useFakeTimers())
+    afterEach(() => jest.useRealTimers())
+
+    it('estimates the phrase: length + 1 s, at most 4 s', () => {
+      expect(phraseTimeoutMs('Door ahead.')).toBe(11 * 80 + 1000)
+      expect(phraseTimeoutMs('x'.repeat(200))).toBe(STEP_MAX_MS)
+    })
+
+    it('clears the slot when the speech-done callback never fires', async () => {
+      const outcomes: string[] = []
+      const spoken: string[] = []
+      const { d } = deps({
+        speak: (text) => {
+          spoken.push(text) // never calls done
+        },
+        onOutcome: (text, outcome) => outcomes.push(`${text}=${outcome}`),
+        now: () => 0, // the waiting one stays recent
+      })
+      const speaker = new WarningSpeaker(d)
+      const first = speaker.say('Person ahead.')
+      await jest.advanceTimersByTimeAsync(0)
+      expect(speaker.speaking).toBe(true)
+      await expect(speaker.say('Door coming closer.')).resolves.toBe('waiting')
+      await jest.advanceTimersByTimeAsync(phraseTimeoutMs('Person ahead.'))
+      await expect(first).resolves.toBe('timed-out')
+      await jest.advanceTimersByTimeAsync(50) // the waiting one (under 2 s old by the fake clock)
+      expect(spoken).toEqual(['Person ahead.', 'Door coming closer.'])
+      await jest.advanceTimersByTimeAsync(STEP_MAX_MS)
+      expect(speaker.speaking).toBe(false)
+      // A warning 8 s later is said, not "dropped-extra".
+      await jest.advanceTimersByTimeAsync(8000)
+      void speaker.say('Chair ahead.')
+      await jest.advanceTimersByTimeAsync(0)
+      expect(spoken.at(-1)).toBe('Chair ahead.')
+      expect(outcomes).not.toContain('Chair ahead.=dropped-extra')
+      expect(outcomes.slice(0, 2)).toEqual(['Person ahead.=timed-out', 'Door coming closer.=timed-out'])
+    })
+
+    it('moves on when setting the audio mode or the beep wait never ends', async () => {
+      const spoken: string[] = []
+      const { d } = deps({
+        setPlaybackMode: () => new Promise<void>(() => undefined), // hangs
+        wait: () => new Promise<void>(() => undefined), // hangs
+        speak: (text, done) => {
+          spoken.push(text)
+          done()
+        },
+      })
+      const speaker = new WarningSpeaker(d)
+      const result = speaker.say('Stairs ahead.')
+      await jest.advanceTimersByTimeAsync(STEP_MAX_MS + BEEP_MS + 1000)
+      await expect(result).resolves.toBe('spoken')
+      expect(spoken).toEqual(['Stairs ahead.'])
+      expect(speaker.speaking).toBe(false)
+    })
   })
 })

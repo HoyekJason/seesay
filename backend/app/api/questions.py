@@ -58,7 +58,14 @@ class WarningLogEntry(BaseModel):
 
     text: str = Field(max_length=80)
     outcome: Literal[
-        "spoken", "announced", "busy", "stopped", "dropped-extra", "dropped-old", "warnings-off"
+        "spoken",
+        "announced",
+        "busy",
+        "stopped",
+        "dropped-extra",
+        "dropped-old",
+        "warnings-off",
+        "timed-out",  # 0.13.4: the phrase never reported its end
     ]
     ago_s: float = Field(ge=0, le=86_400)
 
