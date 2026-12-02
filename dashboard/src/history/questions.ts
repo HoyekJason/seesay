@@ -46,7 +46,7 @@ export interface AnswerItem {
   /** Requests sent to Gemini for this answer: 2 means it was retried once after a 503. */
   provider_requests?: number
   /** The phone's own timings, from releasing the button to hearing the answer. */
-  client_latency_ms?: Record<string, number> | null
+  client_latency_ms?: ClientLog | null
   /** 0.9.1: spoken by ElevenLabs or by the phone's own voice; credits and MP3 size. */
   voice?: 'elevenlabs' | 'device'
   voice_note?: string | null
@@ -154,8 +154,44 @@ export function describeVoice(item: AnswerItem): string | null {
   return `voice · Whisper ${stt.model ?? '?'} · ${lang}${audio}`
 }
 
+/** The phone's timings and (0.13.4) its playback log. */
+export interface ClientLog {
+  stop_to_file_ms?: number
+  upload_ms?: number
+  response_to_speech_ms?: number
+  speech_ms?: number
+  stop_to_speech_ms?: number
+  audio_bytes?: number
+  speech_end?: string
+  audio_s?: number
+  audio_position_s?: number
+  ios_paused?: boolean
+  warnings?: { text: string; outcome: string; ago_s: number }[]
+}
+
+/** "phone playback: played 6.4 of 8.9 s (player), 6.5 s by the clock · stopped: ios-ended · iOS paused it" */
+export function describePlayback(log: ClientLog | null | undefined): string | null {
+  if (!log || log.speech_end === undefined) return null
+  const s = (v: number) => v.toFixed(1)
+  const parts: string[] = []
+  if (log.audio_position_s !== undefined && log.audio_s !== undefined) {
+    parts.push(`played ${s(log.audio_position_s)} of ${s(log.audio_s)} s`)
+  } else if (log.speech_ms !== undefined) {
+    parts.push(`spoke ${s(log.speech_ms / 1000)} s`)
+  }
+  parts.push(`stopped: ${log.speech_end}`)
+  if (log.ios_paused) parts.push('iOS paused it')
+  return `phone playback: ${parts.join(' · ')}`
+}
+
+/** "phone warnings: Door ahead. spoken (12.3 s before) · Chair ahead. dropped-extra (…)" */
+export function describeWarnings(log: ClientLog | null | undefined): string | null {
+  if (!log?.warnings?.length) return null
+  return `phone warnings: ${log.warnings.map((w) => `${w.text} ${w.outcome} (${w.ago_s.toFixed(1)} s before)`).join(' · ')}`
+}
+
 /** "phone: answer heard 3.4 s after the question ended (round trip 2.9 s)" */
-export function describeClient(latency: Record<string, number> | null | undefined): string | null {
+export function describeClient(latency: ClientLog | null | undefined): string | null {
   if (!latency || latency.stop_to_speech_ms === undefined) return null
   const round = latency.upload_ms === undefined ? '' : ` (round trip ${(latency.upload_ms / 1000).toFixed(1)} s)`
   return `phone: answer heard ${(latency.stop_to_speech_ms / 1000).toFixed(1)} s after the question ended${round}`

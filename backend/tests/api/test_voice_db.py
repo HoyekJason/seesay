@@ -135,3 +135,29 @@ def test_phone_timings_are_stored_with_the_answer(app_world) -> None:  # noqa: F
     assert client.post(url, json={"oops": 1}).status_code == 422
     missing = "/api/questions/00000000-0000-0000-0000-000000000000/timings"
     assert client.post(missing, json={"upload_ms": 1}).status_code == 404
+
+
+def test_the_phone_playback_log_is_stored_and_checked(app_world) -> None:  # noqa: F811
+    """0.13.4: why the answer stopped, the player's length / position, the warnings' outcomes."""
+    client, world = app_world
+    use_service(client, world, MockProvider(), transcriber=FakeTranscriber())
+    body = post_voice(client, world, lang="en").json()
+    log = {
+        "speech_ms": 6500,
+        "speech_end": "ios-ended",
+        "audio_s": 8.9,
+        "audio_position_s": 6.4,
+        "ios_paused": True,
+        "warnings": [
+            {"text": "Chair ahead.", "outcome": "spoken", "ago_s": 12.4},
+            {"text": "Door ahead.", "outcome": "dropped-old", "ago_s": 10.1},
+        ],
+    }
+    url = f"/api/questions/{body['answer_id']}/timings"
+    assert client.post(url, json=log).status_code == 204
+    history = client.get("/api/questions/history", params={"limit": 50}).json()["items"]
+    stored = next(i for i in history if i["answer_id"] == body["answer_id"])
+    assert stored["client_latency_ms"] == log
+    assert client.post(url, json={"speech_end": "exploded"}).status_code == 422
+    bad_warning = {"warnings": [{"text": "x", "outcome": "spoken", "ago_s": 1, "extra": 1}]}
+    assert client.post(url, json=bad_warning).status_code == 422

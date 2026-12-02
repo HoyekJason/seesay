@@ -12,6 +12,8 @@ import { FrameDetailSheet } from '../timeline/FrameDetailSheet.tsx'
 import {
   askQuestion,
   describeClient,
+  describePlayback,
+  describeWarnings,
   describeLatency,
   describeSource,
   describeTts,
@@ -60,6 +62,8 @@ function AnswerCard({ item, onSource }: { item: AnswerItem; onSource: (frameId: 
   const note = statusLabel(item.status)
   const voice = describeVoice(item)
   const client = describeClient(item.client_latency_ms)
+  const playbackLog = describePlayback(item.client_latency_ms) // 0.13.4
+  const warningLog = describeWarnings(item.client_latency_ms)
   return (
     <li className="space-y-2 rounded-lg border p-3">
       <p className="flex flex-wrap items-baseline gap-2">
@@ -99,6 +103,8 @@ function AnswerCard({ item, onSource }: { item: AnswerItem; onSource: (frameId: 
         {retryLabel(item) && <Badge variant="outline">{retryLabel(item)}</Badge>}
       </p>
       {client && <p className="text-sm font-medium">{client}</p>}
+      {playbackLog && <p className="text-xs text-muted-foreground">{playbackLog}</p>}
+      {warningLog && <p className="text-xs text-muted-foreground">{warningLog}</p>}
       {voice && <p className="text-xs text-muted-foreground">{voice}</p>}
       {describeTts(item) && <p className="text-xs text-muted-foreground">{describeTts(item)}</p>}
       <TimingBar latency={item.latency_ms} />

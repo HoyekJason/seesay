@@ -14,7 +14,7 @@ The audio is read into memory, transcribed and dropped; it is never stored.
 
 import base64
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -51,6 +51,18 @@ class VoiceFields(BaseModel):
     tts: bool = False  # the phone wants the answer as ElevenLabs audio (0.9.1)
 
 
+class WarningLogEntry(BaseModel):
+    """One obstacle warning on the phone: said or dropped, and why (0.13.4)."""
+
+    model_config = {"extra": "forbid"}
+
+    text: str = Field(max_length=80)
+    outcome: Literal[
+        "spoken", "announced", "busy", "stopped", "dropped-extra", "dropped-old", "warnings-off"
+    ]
+    ago_s: float = Field(ge=0, le=86_400)
+
+
 class ClientTimings(BaseModel):
     """Measured on the phone, in ms. Every field is optional; unknown fields are refused."""
 
@@ -62,6 +74,14 @@ class ClientTimings(BaseModel):
     speech_ms: float | None = Field(default=None, ge=0, le=120_000)  # how long it spoke
     stop_to_speech_ms: float | None = Field(default=None, ge=0, le=120_000)  # the whole wait
     audio_bytes: int | None = Field(default=None, ge=0, le=50_000_000)
+    # Playback log (0.13.4): why the answer stopped and what the player reported.
+    speech_end: Literal["finished", "tap", "sos", "new-question", "ios-ended", "error"] | None = (
+        None
+    )
+    audio_s: float | None = Field(default=None, ge=0, le=600)  # the MP3's length
+    audio_position_s: float | None = Field(default=None, ge=0, le=600)  # how far it played
+    ios_paused: bool | None = None  # the player paused without a stop or the end
+    warnings: list[WarningLogEntry] | None = Field(default=None, max_length=20)
 
 
 class SourceOut(BaseModel):
@@ -94,7 +114,7 @@ class AnswerOut(BaseModel):
     input: Literal["text", "voice"] = "text"
     stt: dict | None = None  # voice: model, language, confidence, audio length
     provider_requests: int = 0  # requests sent to Gemini: 2 = retried once after a 503
-    client_latency_ms: dict[str, float] | None = None  # the phone's timings, when sent
+    client_latency_ms: dict[str, Any] | None = None  # the phone's timings and log, when sent
     # The spoken answer (0.9.1): ElevenLabs MP3 as base64 when asked for and available; else
     # null and the phone speaks with its own voice. voice_note says why there is no audio.
     voice: Literal["elevenlabs", "device"] = "device"

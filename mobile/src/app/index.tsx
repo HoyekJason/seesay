@@ -22,6 +22,7 @@ import { BigButton } from '../components/BigButton'
 import { announce, cue, playSound } from '../lib/cues'
 import { warningToSay, type ObstacleWarning } from '../lib/obstacles'
 import { WarningSpeaker } from '../lib/warningSpeaker'
+import { logWarning } from '../lib/phoneLog'
 import { setLiveStats } from '../lib/liveStats'
 import { applyChanges, reportOf } from '../lib/remoteSettings'
 import { StillPublisher, type Picture, type PublisherState, type PublisherStats } from '../lib/publisher'
@@ -206,6 +207,7 @@ export default function MainScreen() {
       },
       stopSpeech: () => void Speech.stop(),
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      onOutcome: (text, outcome) => logWarning(text, outcome), // playback log (0.13.4)
     }),
   ).current
 
@@ -221,6 +223,7 @@ export default function MainScreen() {
         language: wording(lang, current.arabicStyle), // Lebanese phrases with that style
       })
       if (text) void warnings.say(text)
+      else logWarning(warning.label, current.obstacleWarnings ? 'busy' : 'warnings-off')
     },
     [warningBusy, warnings],
   )

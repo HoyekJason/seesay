@@ -8,6 +8,8 @@ import { AudioQuality, IOSOutputFormat, type RecordingOptions } from 'expo-audio
 import { File } from 'expo-file-system'
 import { authHeaders, type ServerUrls } from './server'
 import type { QuestionLanguage } from './settings'
+import type { SpeechEnd } from './answerAudio'
+import type { WarningLogEntry } from './phoneLog'
 
 export const RECORDING_OPTIONS: RecordingOptions = {
   extension: '.m4a',
@@ -183,6 +185,11 @@ export interface Marks {
   speechStarted?: number
   speechDone?: number
   audioBytes?: number
+  /** Playback log (0.13.4): why the answer stopped and what the player reported. */
+  speechEnd?: SpeechEnd
+  audioS?: number
+  audioPositionS?: number
+  iosPaused?: boolean
 }
 
 export interface ClientTimings {
@@ -192,7 +199,14 @@ export interface ClientTimings {
   speech_ms?: number
   stop_to_speech_ms?: number
   audio_bytes?: number
+  speech_end?: SpeechEnd
+  audio_s?: number
+  audio_position_s?: number
+  ios_paused?: boolean
+  warnings?: WarningLogEntry[]
 }
+
+const round1 = (s?: number): number | undefined => (s === undefined ? undefined : Math.round(s * 10) / 10)
 
 const gap = (from?: number, to?: number): number | undefined =>
   from !== undefined && to !== undefined && to >= from ? to - from : undefined
@@ -206,6 +220,10 @@ export function clientTimings(marks: Marks): ClientTimings {
     speech_ms: gap(marks.speechStarted, marks.speechDone),
     stop_to_speech_ms: gap(marks.stopPressed, marks.speechStarted),
     audio_bytes: marks.audioBytes,
+    speech_end: marks.speechEnd,
+    audio_s: round1(marks.audioS),
+    audio_position_s: round1(marks.audioPositionS),
+    ios_paused: marks.iosPaused,
   }
   return Object.fromEntries(Object.entries(timings).filter(([, v]) => v !== undefined)) as ClientTimings
 }

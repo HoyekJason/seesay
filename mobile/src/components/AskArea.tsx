@@ -27,7 +27,8 @@ import * as Speech from 'expo-speech'
 import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type Ref } from 'react'
 import { AccessibilityInfo, Linking, Pressable, Text, View } from 'react-native'
 import { BigButton } from './BigButton'
-import { playAnswerAudio, type AnswerPlayback } from '../lib/answerAudio'
+import { playAnswerAudio, type AnswerPlayback, type SpeechEnd } from '../lib/answerAudio'
+import { takeWarningLog } from '../lib/phoneLog'
 import { prepareRecording } from '../lib/recording'
 import { announce, cue, cuePlayer, silenceCues } from '../lib/cues'
 import type { ServerUrls } from '../lib/server'
@@ -125,6 +126,8 @@ export function AskArea({
   const startedAt = useRef(0)
   const meterTimer = useRef<ReturnType<typeof setInterval> | null>(null)
   const playback = useRef<AnswerPlayback | null>(null)
+  // Who stopped the answer, for the playback log (0.13.4); null = nobody yet.
+  const stopReason = useRef<SpeechEnd | null>(null)
   // SOS (0.9.2): the countdown, then the result with the call offer. While it is shown, an
   // answer that arrives is not spoken (it stays on the dashboard).
   type SosView = { kind: 'countdown'; left: number } | { kind: 'sending' } | { kind: 'sent'; text: string; call: string | null }
@@ -223,13 +226,16 @@ export function AskArea({
       })
       marks.responseReceived = Date.now()
       phaseRef.current = 'speaking'
+      stopReason.current = null
       dispatch({ type: 'answer', text: answer.answer })
       let reported = false
       const finish = () => {
         // Timings are sent once, whether the answer ended or was stopped with a tap.
         if (!reported) {
           reported = true
-          const timings = clientTimings(marks)
+          // Playback log (0.13.4): the warnings since the last answer go with these timings.
+          const warningLog = takeWarningLog()
+          const timings = { ...clientTimings(marks), ...(warningLog.length ? { warnings: warningLog } : {}) }
           onResult?.(`“${answer.question}” → ${describeTimings(timings)}`)
           void sendTimings(urls, token, answer.answer_id, timings).catch(() => undefined)
         }
@@ -259,13 +265,24 @@ export function AskArea({
               },
               onDone: () => {
                 marks.speechDone = Date.now()
+                marks.speechEnd = 'finished'
                 finish()
               },
-              onStopped: finish,
-              onError: finish,
+              onStopped: () => {
+                marks.speechDone = Date.now()
+                marks.speechEnd = stopReason.current ?? 'tap'
+                finish()
+              },
+              onError: () => {
+                marks.speechEnd = 'error'
+                finish()
+              },
             })
           const { voiceEnabled, speechRate, speechVolume } = settingsRef.current
-          if (sosActive.current) return finish() // an SOS is under way: not spoken
+          if (sosActive.current) {
+            marks.speechEnd = 'sos'
+            return finish() // an SOS is under way: not spoken
+          }
           if (!answer.audio_base64 || !voiceEnabled) return speakOwnVoice()
           // ElevenLabs (0.9.1): play the MP3; no sound in 3 s or any error -> own voice.
           playback.current = playAnswerAudio({
@@ -282,9 +299,13 @@ export function AskArea({
             onStart: () => {
               marks.speechStarted = Date.now()
             },
-            onDone: () => {
+            onDone: (end) => {
               playback.current = null
               marks.speechDone = Date.now()
+              marks.speechEnd = end.reason
+              marks.audioS = end.audioS
+              marks.audioPositionS = end.positionS
+              marks.iosPaused = end.iosPaused
               finish()
             },
             onFail: () => {
@@ -318,7 +339,7 @@ export function AskArea({
       // retry after resetting the audio mode) — lib/recording.ts, 0.13.3.
       await prepareRecording({
         stopPlayback: () => {
-          playback.current?.stop()
+          playback.current?.stop('new-question')
           playback.current = null
         },
         stopSpeech: () => Speech.stop(),
@@ -375,7 +396,8 @@ export function AskArea({
         void stopAndSend()
         break
       case 'stop-speech':
-        if (!playback.current?.stop()) void Speech.stop() // either voice → Ready, timings sent
+        stopReason.current = 'tap'
+        if (!playback.current?.stop('tap')) void Speech.stop() // either voice → Ready, timings sent
         announce(message('stopped', words))
         break
       case 'still-thinking':
@@ -402,7 +424,8 @@ export function AskArea({
       }
       dispatch({ type: 'nothing-heard', text: '' })
     }
-    playback.current?.stop()
+    stopReason.current = 'sos'
+    playback.current?.stop('sos')
     void Speech.stop()
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
     cue('error')

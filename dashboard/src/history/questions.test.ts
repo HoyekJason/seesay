@@ -3,6 +3,8 @@ import { voiceUsage } from '../api/system.ts'
 import {
   askQuestion,
   describeClient,
+  describePlayback,
+  describeWarnings,
   describeLatency,
   describeSource,
   describeVoice,
@@ -163,5 +165,22 @@ describe('ElevenLabs voice (0.9.1)', () => {
 
   it('puts the voice step after the safety filter', () => {
     expect(timingSegments({ store: 5, tts: 700, safety: 2, model: 900 }).map((s) => s.step)).toEqual(['model', 'safety', 'tts', 'store'])
+  })
+})
+
+describe('phone playback log (0.13.4)', () => {
+  it('describes a cut answer and the warnings', () => {
+    const log = {
+      speech_ms: 6500,
+      speech_end: 'ios-ended',
+      audio_s: 8.9,
+      audio_position_s: 6.4,
+      ios_paused: true,
+      warnings: [{ text: 'Door ahead.', outcome: 'dropped-extra', ago_s: 12.3 }],
+    }
+    expect(describePlayback(log)).toBe('phone playback: played 6.4 of 8.9 s · stopped: ios-ended · iOS paused it')
+    expect(describeWarnings(log)).toBe('phone warnings: Door ahead. dropped-extra (12.3 s before)')
+    expect(describePlayback({ stop_to_speech_ms: 3000 })).toBeNull()
+    expect(describeWarnings({})).toBeNull()
   })
 })

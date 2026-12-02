@@ -8,6 +8,16 @@
   warning arriving while another is said waits in ONE slot and is said right after it if it is
   under 2 s old (`WAITING_MAX_AGE_MS`); a second one, or a waiting one that got older, is
   dropped. Still fully silent during a question or an answer (a question empties the slot).
+- feat(mobile, backend, dashboard): the phone's playback log, logging only (answers were cut
+  off with YOLO-World on: the server sent the whole MP3 every time — 8.9 s of audio, 6.4 s played
+  — so the cause is on the phone). Each answer's timings now carry why it stopped
+  (`speech_end`: finished, tap, sos, new-question, ios-ended = the player said "finished" more
+  than 0.5 s before the end, error), the MP3 length and the furthest position the player
+  reported (`audio_s`, `audio_position_s`) and `ios_paused` (it stopped playing without a stop or
+  the end); plus every obstacle warning's outcome since the last answer (`warnings`: spoken,
+  announced, busy, stopped, dropped-extra, dropped-old, warnings-off). Sent with the existing
+  `POST /api/questions/{id}/timings` (no migration: JSONB), shown under each answer in the
+  dashboard's question history. Playback behaviour unchanged.
 
 ## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
 
