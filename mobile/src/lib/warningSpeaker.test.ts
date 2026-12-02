@@ -1,5 +1,14 @@
 // Obstacle warnings on the phone (0.13.2 fix): beep, then the phrase; never during a question.
-import { BEEP_MS, phraseTimeoutMs, STEP_MAX_MS, WAITING_MAX_AGE_MS, WarningSpeaker, type WarningDeps } from './warningSpeaker'
+import {
+  BEEP_MS,
+  PHRASE_MAX_MS,
+  phraseTimeoutMs,
+  SPEECH_DRAIN_MAX_MS,
+  STEP_MAX_MS,
+  WAITING_MAX_AGE_MS,
+  WarningSpeaker,
+  type WarningDeps,
+} from './warningSpeaker'
 
 function deps(overrides: Partial<WarningDeps> = {}) {
   const log: string[] = []
@@ -152,9 +161,66 @@ describe('WarningSpeaker', () => {
     beforeEach(() => jest.useFakeTimers())
     afterEach(() => jest.useRealTimers())
 
-    it('estimates the phrase: length + 1 s, at most 4 s', () => {
-      expect(phraseTimeoutMs('Door ahead.')).toBe(11 * 80 + 1000)
-      expect(phraseTimeoutMs('x'.repeat(200))).toBe(STEP_MAX_MS)
+    it('estimates the phrase at the set speech rate + 1.5 s, at most 8 s', () => {
+      expect(phraseTimeoutMs('Door ahead.')).toBe(11 * 80 + 1500)
+      expect(phraseTimeoutMs('Person ahead.', 0.5)).toBe(13 * 160 + 1500) // slow voice: longer
+      expect(phraseTimeoutMs('x'.repeat(200))).toBe(PHRASE_MAX_MS)
+    })
+
+    // iPhone check of 97e523a (Dec 2): "Person ahead." cut off, "Door ahead." only beeped.
+    it('a second warning waits until the first phrase has really ended', async () => {
+      let speaking = false
+      const log: string[] = []
+      const { d } = deps({
+        isSpeaking: async () => speaking,
+        playBeep: () => log.push(`beep (speaking=${speaking})`),
+        speak: (text, done) => {
+          log.push(`speak:${text}`)
+          speaking = true
+          setTimeout(() => {
+            speaking = false // iOS finished the phrase ...
+            log.push(`end:${text}`)
+          }, 3000)
+          done() // ... but reported "done" much earlier
+        },
+        now: () => 0,
+      })
+      const speaker = new WarningSpeaker(d)
+      void speaker.say('Person ahead.')
+      await jest.advanceTimersByTimeAsync(10)
+      await expect(speaker.say('Door ahead.')).resolves.toBe('waiting')
+      await jest.advanceTimersByTimeAsync(8000)
+      expect(log).toEqual([
+        'beep (speaking=false)',
+        'speak:Person ahead.',
+        'end:Person ahead.',
+        'beep (speaking=false)', // the door's beep only after the person phrase ended
+        'speak:Door ahead.',
+        'end:Door ahead.',
+      ])
+    })
+
+    it('the door phrase is spoken even when iOS left the previous phrase stuck', async () => {
+      let stuck = true // "Person ahead." cut off, never reports its end, isSpeaking stays true
+      const log: string[] = []
+      const outcomes: string[] = []
+      const { d } = deps({
+        isSpeaking: async () => stuck,
+        stopSpeech: () => {
+          log.push('clear stuck speech')
+          stuck = false
+        },
+        speak: (text, done) => {
+          log.push(`speak:${text}`)
+          done()
+        },
+        onOutcome: (text, outcome) => outcomes.push(`${text}=${outcome}`),
+      })
+      const result = new WarningSpeaker(d).say('Door ahead.')
+      await jest.advanceTimersByTimeAsync(SPEECH_DRAIN_MAX_MS + 2000)
+      await expect(result).resolves.toBe('spoken')
+      expect(log).toEqual(['clear stuck speech', 'speak:Door ahead.'])
+      expect(outcomes).toEqual(['Door ahead.=spoken'])
     })
 
     it('clears the slot when the speech-done callback never fires', async () => {

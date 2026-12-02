@@ -205,6 +205,8 @@ export function AskArea({
       // stop failed: uri below decides
     }
     marks.fileReady = Date.now()
+    // A warning phrase iOS left stuck must not hold the audio while we wait (0.13.4).
+    await Speech.stop().catch(() => undefined)
     // Speaker, not earpiece, for the answer; still audible on silent.
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined)
     const uri = recorder.uri
@@ -214,7 +216,12 @@ export function AskArea({
     if (!urls) return fail(message('noServer', words))
     cue('sent') // falling tone
     dispatch({ type: 'sent' })
-    const thinking = startThinkingTone(cuePlayer('thinking'), () => announce(message('thinking', words)))
+    const thinking = startThinkingTone(
+      cuePlayer('thinking'),
+      () => announce(message('thinking', words)),
+      globalThis,
+      () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }),
+    )
     const { token, questionLanguage } = settingsRef.current
     try {
       marks.requestSent = Date.now()

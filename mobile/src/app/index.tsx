@@ -206,6 +206,8 @@ export default function MainScreen() {
         })
       },
       stopSpeech: () => void Speech.stop(),
+      isSpeaking: () => Speech.isSpeakingAsync(), // 0.13.4: never start on top of a phrase
+      rate: () => settingsRef.current.speechRate,
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       onOutcome: (text, outcome) => logWarning(text, outcome), // playback log (0.13.4)
     }),

@@ -255,6 +255,9 @@ export interface TonePlayer {
   pause(): void
 }
 
+/** The longest a thinking tick waits for its rewind before playing anyway. */
+export const TONE_SEEK_MAX_MS = 300
+
 export interface ThinkingTone {
   /** Stops the timers, waits for a tick that is under way (it then stays silent) and pauses
    * the sound. After it resolves the tone cannot start again. */
@@ -271,14 +274,32 @@ export function startThinkingTone(
   player: TonePlayer,
   onFirst: () => void,
   timers: Pick<typeof globalThis, 'setTimeout' | 'clearTimeout' | 'setInterval' | 'clearInterval'> = globalThis,
+  /** Before the first tick (0.13.4): the playback audio mode again — a warning phrase stopped
+   * just before the question could leave the session where the tone was not heard. */
+  prepare?: () => Promise<void>,
 ): ThinkingTone {
   let stopped = false
+  let prepared = prepare === undefined
   let pending: Promise<void> = Promise.resolve()
   const tick = () => {
     if (stopped) return
     pending = (async () => {
+      if (!prepared) {
+        prepared = true
+        try {
+          await Promise.race([prepare!(), new Promise<void>((resolve) => timers.setTimeout(resolve, TONE_SEEK_MAX_MS))])
+        } catch {
+          // still try to play
+        }
+        if (stopped) return
+      }
       try {
-        await player.seekTo(0)
+        // A rewind that never reports back must not keep the tone silent (0.13.4): at most
+        // TONE_SEEK_MAX_MS, then play anyway.
+        await Promise.race([
+          player.seekTo(0),
+          new Promise<void>((resolve) => timers.setTimeout(resolve, TONE_SEEK_MAX_MS)),
+        ])
       } catch {
         // no rewind: still try to play
       }

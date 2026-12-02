@@ -26,6 +26,20 @@
   (outcome `timed-out`; the phrase is not cut). `stop()` ends the step in progress at once.
   Which callback hung is not proven (expo-speech `onDone` on iOS is the likely one); the log's
   `timed-out` count will tell.
+- fix(mobile): warning phrases cut off or never spoken, and the thinking tone not heard (iPhone
+  check of 97e523a, Dec 2). The phone log showed "Chair ahead." spoken, then "Person ahead."
+  cut off without a done callback and "Door ahead." only beeped: iOS left the cut phrase
+  "speaking" and the next phrase queued silently behind it; the phrase timer (80 ms per
+  character + 1 s) also ignored the speech-rate setting, so the slot could be freed while a
+  slow phrase was still playing. Now: the timer is the estimate at the set rate + 1.5 s (at most
+  8 s); a warning waits until the voice is really silent (`Speech.isSpeakingAsync`, polled,
+  at most 3 s) before changing the audio mode or beeping, and the slot is freed only then; a
+  phrase still "speaking" after that wait is stuck and is cleared (`Speech.stop()`) so the next
+  one is said. Question side: the phone's voice is stopped (awaited) when the question is
+  sent, and the playback audio mode is set again just before the first thinking tick (a stopped
+  warning phrase could leave the session where the tone was not heard); a tick that gets no
+  answer from the mode change or the rewind plays anyway after 300 ms. Not verified on the
+  iPhone: which iOS step silenced the tone is not proven.
 
 ## 0.13.3 — unreleased, branch feature/keeper-warnings-arabic (fixes from the iPhone test, Dec 1)
 

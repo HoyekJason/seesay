@@ -28,11 +28,22 @@ export const WAITING_MAX_AGE_MS = 2000 // a waiting warning older than this is a
 // finally clears the slot. A timed-out phrase is not stopped (it may still be playing).
 export const STEP_EXTRA_MS = 1000
 export const STEP_MAX_MS = 4000
-export const MS_PER_CHAR = 80 // about 12 characters a second, a little slower than the voice
+export const MS_PER_CHAR = 80 // about 12 characters a second at rate 1, a little slower than the voice
+// iPhone check of 97e523a (Dec 2): "Person ahead." cut off, "Door ahead." only beeped. The phrase
+// timer (2.04 s for "Person ahead.") ignored the speech rate setting (0.5-2), so the slot was freed
+// while iOS was still speaking and the next warning changed the audio mode, beeped and queued its
+// phrase on top of it. Now the timer is the estimate at the set rate + 1.5 s, and the slot is
+// freed only once the voice is really silent (`isSpeaking`, polled, at most SPEECH_DRAIN_MAX_MS
+// more) — the next warning never starts during a phrase.
+export const PHRASE_EXTRA_MS = 1500
+export const PHRASE_MAX_MS = 8000
+export const SPEECH_POLL_MS = 100
+export const SPEECH_DRAIN_MAX_MS = 3000
 
-/** How long the phrase may take: an estimate from its length + 1 s, at most 4 s. */
-export function phraseTimeoutMs(text: string): number {
-  return Math.min(STEP_MAX_MS, text.length * MS_PER_CHAR + STEP_EXTRA_MS)
+/** How long the phrase may take: an estimate from its length at this rate + 1.5 s, at most 8 s. */
+export function phraseTimeoutMs(text: string, rate = 1): number {
+  const r = rate > 0 ? rate : 1
+  return Math.min(PHRASE_MAX_MS, Math.round((text.length * MS_PER_CHAR) / r) + PHRASE_EXTRA_MS)
 }
 
 export interface WarningDeps {
@@ -46,6 +57,10 @@ export interface WarningDeps {
   speak: (text: string, done: () => void) => void
   stopSpeech: () => void
   wait: (ms: number) => Promise<void>
+  /** The phone's voice is still speaking (expo-speech isSpeakingAsync). */
+  isSpeaking?: () => Promise<boolean>
+  /** The speech rate setting (1 = normal), for the phrase timer. */
+  rate?: () => number
   /** Milliseconds clock (Date.now). */
   now?: () => number
   /** Every warning's final outcome, for the phone's log. */
@@ -137,12 +152,39 @@ export class WarningSpeaker {
     })
   }
 
+  /** Waits while the phone's voice is speaking, at most SPEECH_DRAIN_MAX_MS; true = silent. */
+  private async untilSilent(stopped: () => boolean): Promise<boolean> {
+    const { isSpeaking } = this.deps
+    if (!isSpeaking) return true
+    for (let i = 0; i < SPEECH_DRAIN_MAX_MS / SPEECH_POLL_MS && !stopped(); i++) {
+      let speaking = false
+      await this.guarded(SPEECH_POLL_MS * 5, (done) => {
+        isSpeaking().then((on) => {
+          speaking = on
+          done()
+        }, done)
+      })
+      if (!speaking) return true
+      await new Promise<void>((resolve) => setTimeout(resolve, SPEECH_POLL_MS))
+    }
+    return false
+  }
+
   private async sayNow(text: string): Promise<WarningOutcome> {
     const { deps } = this
     this.active = true
     const mine = ++this.generation
     const stopped = () => mine !== this.generation
     try {
+      // Nothing is changed while the voice is still speaking (a phrase that timed out, or any
+      // other speech): no audio mode change, no beep on top of it.
+      const silent = await this.untilSilent(stopped)
+      if (stopped()) return 'stopped'
+      if (deps.isBusy()) return 'busy'
+      // iPhone log (Dec 2, 10:04 UTC): after the first phrase iOS left one stuck "speaking"
+      // (cut off, no done callback) and every later phrase queued silently behind it. Not
+      // busy, so only a warning phrase can be speaking: clear it before this one.
+      if (!silent) deps.stopSpeech()
       await this.guarded(STEP_MAX_MS, (done) => {
         deps.setPlaybackMode().then(done, done)
       })
@@ -166,7 +208,10 @@ export class WarningSpeaker {
         deps.announceQueued(text)
         return 'announced'
       }
-      const ended = await this.guarded(phraseTimeoutMs(text), (done) => deps.speak(text, done))
+      const rate = deps.rate ? deps.rate() : 1
+      const ended = await this.guarded(phraseTimeoutMs(text, rate), (done) => deps.speak(text, done))
+      if (stopped()) return 'stopped'
+      await this.untilSilent(stopped) // the slot is freed only when the voice is silent
       if (stopped()) return 'stopped'
       return ended ? 'spoken' : 'timed-out'
     } finally {

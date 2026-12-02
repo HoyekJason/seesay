@@ -12,6 +12,9 @@ import {
   speechLanguage,
   startThinking,
   startThinkingTone,
+  THINKING_AFTER_MS,
+  THINKING_EVERY_MS,
+  TONE_SEEK_MAX_MS,
 } from './voice'
 
 jest.mock('expo-secure-store', () => ({ getItemAsync: jest.fn(), setItemAsync: jest.fn() }))
@@ -291,5 +294,33 @@ describe('speaking the answer', () => {
     // and nothing plays afterwards
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(log.at(-1)).toBe('speak')
+  })
+
+  // iPhone check of 97e523a (Dec 2): the thinking tone was not heard while waiting.
+  it('the thinking tone plays during a question: audio mode set again, then the tone', async () => {
+    jest.useFakeTimers()
+    const log: string[] = []
+    const tone = startThinkingTone(player(log), () => log.push('announced'), globalThis, async () => {
+      log.push('playback mode')
+    })
+    await jest.advanceTimersByTimeAsync(THINKING_AFTER_MS + 10)
+    expect(log).toEqual(['announced', 'playback mode', 'seek', 'tone plays'])
+    await jest.advanceTimersByTimeAsync(THINKING_EVERY_MS)
+    expect(log.filter((l) => l === 'tone plays')).toHaveLength(2) // mode set only once
+    expect(log.filter((l) => l === 'playback mode')).toHaveLength(1)
+    await tone.stop()
+    jest.useRealTimers()
+  })
+
+  it('the thinking tone still plays when setting the mode or the rewind never answers', async () => {
+    jest.useFakeTimers()
+    const log: string[] = []
+    const p = player(log)
+    p.hold = true // the rewind never reports back
+    const tone = startThinkingTone(p, () => undefined, globalThis, () => new Promise<void>(() => undefined))
+    await jest.advanceTimersByTimeAsync(THINKING_AFTER_MS + 2 * TONE_SEEK_MAX_MS + 10)
+    expect(log).toContain('tone plays')
+    void tone.stop()
+    jest.useRealTimers()
   })
 })
