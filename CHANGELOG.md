@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 — Dec 2, 2026 (course delivery, tag v1.0.0 on main)
+
+- chore: version 1.0.0 in the app, the dashboard and the backend, matching the tag. Same code
+  as 0.13.4; YOLO-World and Arabic OCR stay off by default.
+
 ## 0.13.4 — unreleased, branch feature/keeper-warnings-arabic (door-walk findings, Dec 2)
 
 - fix(mobile): one waiting obstacle warning. The door walk (Dec 2) showed the server sent 4 door
